@@ -21,6 +21,7 @@ import path from 'node:path';
 import { Logger, LogLevel as MatterLogLevel } from '@matter/general';
 import type { ServerNode } from '@matter/node';
 import { PowerSourceServer } from '@matter/node/behaviors/power-source';
+import { TimeSynchronizationClient } from '@matter/node/behaviors/time-synchronization';
 import { PowerSource } from '@matter/types/clusters/power-source';
 import { flushAsync } from '@matterbridge/test-utils';
 import { HOMEDIR, loggerLogSpy, loggerWarnSpy, originalProcessArgv, setDebug, setupTest } from '@matterbridge/test-utils/vitest/setup';
@@ -278,6 +279,7 @@ describe('Matterbridge', () => {
     // Without --root-camera, the Root endpoint SHALL NOT expose the Power Source and the camera Root Node clusters.
     expect(matterbridge.serverNode?.behaviors.has(PowerSourceServer.with(PowerSource.Feature.Wired))).toBeFalsy();
     expect(matterbridge.serverNode?.behaviors.has(MatterbridgeTimeSynchronizationServer)).toBeFalsy();
+    expect(matterbridge.serverNode?.type.clientClusters['timeSynchronization']).toBeUndefined();
     expect(matterbridge.serverNode?.behaviors.has(MatterbridgeTlsCertificateManagementServer)).toBeFalsy();
     expect(matterbridge.serverNode?.behaviors.has(MatterbridgeTlsClientManagementServer)).toBeFalsy();
     expect(matterbridge.aggregatorNode).toBeDefined();
@@ -482,6 +484,8 @@ describe('Matterbridge', () => {
     expect(invalidServerNode.state.commissioning.pairingCodes.qrPairingCode).toEqual(expect.any(String));
     expect(invalidServerNode.behaviors.has(PowerSourceServer.with(PowerSource.Feature.Wired))).toBe(true);
     expect(invalidServerNode.behaviors.has(MatterbridgeTimeSynchronizationServer)).toBe(true);
+    expect(invalidServerNode.type.clientClusters['timeSynchronization']).toBe(TimeSynchronizationClient);
+    expect(invalidServerNode.state.descriptor.clientList).toContain(TimeSynchronizationClient.cluster.id);
     expect(invalidServerNode.behaviors.has(MatterbridgeTlsCertificateManagementServer)).toBe(true);
     expect(invalidServerNode.behaviors.has(MatterbridgeTlsClientManagementServer)).toBe(true);
     expect(invalidServerNode.state.powerSource.status).toBe(PowerSource.PowerSourceStatus.Active);

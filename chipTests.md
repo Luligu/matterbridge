@@ -199,7 +199,7 @@ Root node clusters:
 - GroupKeyManagement
 - OperationalCredentials
 - PowerSource
-- TimeSynchronization (TimeZone, NTPClient and TimeSyncClient features)
+- TimeSynchronization (server with TimeZone, NTPClient and TimeSyncClient features, and client)
 - TlsCertificateManagement
 - TlsClientManagement
 

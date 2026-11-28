@@ -10,6 +10,7 @@ const NAME = 'MatterNodeHelpers';
 
 import { Lifecycle } from '@matter/general';
 import type { ServerNode, SessionsBehavior } from '@matter/node';
+import { TimeSynchronizationClient } from '@matter/node/behaviors/time-synchronization';
 import type { ExposedFabricInformation } from '@matter/protocol';
 import { ActivatedCarbonFilterMonitoring } from '@matter/types/clusters/activated-carbon-filter-monitoring';
 import { AirQuality } from '@matter/types/clusters/air-quality';
@@ -65,6 +66,7 @@ import { setupTest } from '@matterbridge/test-utils/vitest/setup';
 import type { Device } from '@matterbridge/types';
 import { AnsiLogger, stringify } from 'node-ansi-logger';
 
+import { MatterbridgeTimeSynchronizationServer } from '../src/behaviors/timeSynchronizationServer.js';
 import type { MatterbridgeEndpoint } from '../src/matterbridgeEndpoint.js';
 import {
   clearAdvertisingNodes,
@@ -78,6 +80,8 @@ import {
   sanitizeFabricInformations,
   sanitizeSessionInformation,
   setAdvertisingNode,
+  rootCameraEndpoint,
+  rootCameraOptions,
   toApiClusters,
   toApiDevice,
   toDevice,
@@ -701,6 +705,15 @@ describe('matterNodeHelpers', () => {
       expect(truncateUtf8('Caffè', 6)).toBe('Caffè');
       expect(truncateUtf8('ab😀', 5)).toBe('ab'); // 😀 is 4 bytes and one character
       expect(truncateUtf8('ab😀', 6)).toBe('ab😀');
+    });
+  });
+
+  describe('root camera Root Node', () => {
+    test('adds the Time Synchronization server, client and initial state', () => {
+      const endpoint = rootCameraEndpoint();
+      expect((endpoint.behaviors as Record<string, unknown>)['timeSynchronization']).toBe(MatterbridgeTimeSynchronizationServer);
+      expect((endpoint.clientClusters as Record<string, unknown>)['timeSynchronization']).toBe(TimeSynchronizationClient);
+      expect(rootCameraOptions().timeSynchronization.timeZone).toHaveLength(1);
     });
   });
 

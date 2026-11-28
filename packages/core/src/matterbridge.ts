@@ -2843,7 +2843,7 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
     if (rootCamera) {
       this.log.warn(' ****************************************************************************************');
       this.log.warn(' * Adding the PowerSource, TimeSynchronization, TlsCertificateManagement and            *');
-      this.log.warn(' * TlsClientManagement cluster servers to the root endpoint (root camera).              *');
+      this.log.warn(' * TlsClientManagement clusters (with TimeSynchronization client) to the root endpoint. *');
       this.log.warn(' ****************************************************************************************');
       rootEndpoint = rootCameraEndpoint();
     } else {

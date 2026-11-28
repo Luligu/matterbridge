@@ -26,7 +26,7 @@ TIMESYNC.S.C02.Rsp=1 # SetTimeZone
 TIMESYNC.S.C04.Rsp=1 # SetDSTOffset
 TIMESYNC.S.C05.Rsp=1 # SetDefaultNTP
 TIMESYNC.S.C03.Tx=1 # SetTimeZoneResponse
-TIMESYNC.C=0
+TIMESYNC.C=1
 
 # TLS Certificate Management: MatterbridgeTlsCertificateManagementServer (packages/core/src/behaviors/tlsCertificateManagementServer.ts)
 TLSCERT.S=1

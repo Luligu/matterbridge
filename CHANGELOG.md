@@ -42,6 +42,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Changed
 
+- [core]: Add the Time Synchronization client to camera root nodes as required by `TimeSyncWithClientCond`.
 - [dgram]: `isFirstOnPort` uses `isPortFree` from `@matterbridge/utils/port`.
 - [core]: The WebRTC media track port and the werift range tests use `getFreePort` and `getFreePortRange` from `@matterbridge/utils/port`.
 - [dgram]: The `MdnsScanner`, `MdnsMonitor`, `CoapMonitor` and `MatterbridgeAdvertise` tests get their ports from `getFreePort('udp')` instead of a random port.
