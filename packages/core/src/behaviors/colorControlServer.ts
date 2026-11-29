@@ -28,7 +28,7 @@
  * (effectiveExecuteIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : state.options.executeIfOff)
  * (while a color loop is active, the device MAY ignore commands that change the hue; only ColorLoopSet with Deactivate stops the loop, § 3.2.8.1)
  *
- * Transitions: managedTransitionTimeHandling is false (true only under MATTERBRIDGE_CHIP_TEST), so matter.js does not run
+ * Transitions: managedTransitionTimeHandling is false, so matter.js does not run
  * transitions and sets the end value at once:
  * - MoveTo* and Step* commands: the attributes are set to the final target (clipped, step applied, color mode converted).
  * - MoveHue, EnhancedMoveHue, MoveSaturation (Up/Down) and MoveColor: there is no target, so the hue/saturation/X/Y attributes do not change.

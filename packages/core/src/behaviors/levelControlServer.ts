@@ -27,7 +27,7 @@
  * Level Control Cluster (0x0008) commands (Matter 1.6.1):
  * (effectiveExecuteIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : state.options.executeIfOff)
  *
- * Transitions: managedTransitionTimeHandling is false (true only under MATTERBRIDGE_CHIP_TEST), so matter.js does not run
+ * Transitions: managedTransitionTimeHandling is false, so matter.js does not run
  * transitions and sets the end value at once:
  * - MoveToLevel and Step (and their WithOnOff variants): currentLevel is set to the final target (clipped to MinLevel..MaxLevel).
  * - Move Up/Down (and MoveWithOnOff): the target is ±Infinity, so currentLevel jumps to MaxLevel/MinLevel at once.
