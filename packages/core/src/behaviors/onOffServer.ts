@@ -21,6 +21,55 @@
  * limitations under the License.
  */
 
+/*
+ * On/Off Cluster (0x0006) commands (Matter 1.6.1):
+ *
+ * Timers: there are no transitions (no managedTransitionTimeHandling), but with the LT feature matter.js always runs a 100 ms
+ * periodic timer for the onTime countdown (OnWithTimedOff) and one for the offWaitTime countdown, plus a one-shot timer for a
+ * scene recall with a transition time. Every LT path ends in this.on()/this.off(), so the overridden on()/off() below run:
+ * the command handler and the on/off command observable fire every time:
+ * - OnWithTimedOff: 'on', then 'onWithTimedOff'.
+ * - onTime countdown expiry: 'off', with a local context (context.fabric === undefined).
+ * - OffWithEffect: 'off', then 'offWithEffect'.
+ * - OnWithRecallGlobalScene: 'on', then 'onWithRecallGlobalScene' (only 'onWithRecallGlobalScene', without 'on', when discarded because globalSceneControl is true).
+ * - Scene recall: 'on' or 'off' (delayed by the scene transition time).
+ * A plugin that forwards On/Off to a device should subscribeCommand only 'on', 'off' and 'toggle': this covers every LT path
+ * without double events, and it must not drop the local-context 'off' of the timer expiry. Do not subscribeAttribute
+ * onTime/offWaitTime: they change every 100 ms while a countdown is running.
+ *
+ * - Off (0x00) [M]:
+ *     request: {}
+ *     skipped if: never
+ *
+ * - On (0x01) [!OFFONLY]:
+ *     request: {}
+ *     skipped if: never (UNSUPPORTED_COMMAND if OFFONLY feature is set)
+ *
+ * - Toggle (0x02) [!OFFONLY]:
+ *     request: {}
+ *     skipped if: never (UNSUPPORTED_COMMAND if OFFONLY feature is set)
+ *
+ * - OffWithEffect (0x40) [LT]:
+ *     request: OnOff.OffWithEffectRequest {
+ *       effectIdentifier: OnOff.EffectIdentifier (0 = DelayedAllOff, 1 = DyingLight),
+ *       effectVariant: number (DelayedAllOff: 0 = DelayedOffFastFade, 1 = NoFade, 2 = DelayedOffSlowFade; DyingLight: 0 = DyingLightFadeOff),
+ *     }
+ *     skipped if: never (global scene store is skipped when state.globalSceneControl is false, but Off still runs)
+ *
+ * - OnWithRecallGlobalScene (0x41) [LT]:
+ *     request: {}
+ *     skipped if: state.globalSceneControl is true
+ *
+ * - OnWithTimedOff (0x42) [LT]:
+ *     request: OnOff.OnWithTimedOffRequest {
+ *       onOffControl: { acceptOnlyWhenOn?: boolean },
+ *       onTime: number (uint16, 0..0xFFFE, 1/10 s),
+ *       offWaitTime: number (uint16, 0..0xFFFE, 1/10 s),
+ *     }
+ *     skipped if: request.onOffControl.acceptOnlyWhenOn is true and state.onOff is false
+ *     partially applied if: state.offWaitTime > 0 and state.onOff is false (does not turn On; only updates state.offWaitTime = min(state.offWaitTime, request.offWaitTime))
+ */
+
 import type { MaybePromise } from '@matter/general';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
 import { OnOff } from '@matter/types/clusters/on-off';

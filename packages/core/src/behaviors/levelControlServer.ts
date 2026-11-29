@@ -23,6 +23,79 @@
 
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 
+/*
+ * Level Control Cluster (0x0008) commands (Matter 1.6.1):
+ * (effectiveExecuteIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : state.options.executeIfOff)
+ *
+ * Transitions: managedTransitionTimeHandling is false (true only under MATTERBRIDGE_CHIP_TEST), so matter.js does not run
+ * transitions and sets the end value at once:
+ * - MoveToLevel and Step (and their WithOnOff variants): currentLevel is set to the final target (clipped to MinLevel..MaxLevel).
+ * - Move Up/Down (and MoveWithOnOff): the target is ±Infinity, so currentLevel jumps to MaxLevel/MinLevel at once.
+ * - Stop (and StopWithOnOff): no transition is running, so no attribute changes.
+ * A plugin that forwards Move/Stop to a device must use subscribeCommand: the attributes only show the jump to MaxLevel/MinLevel.
+ *
+ * - MoveToLevel (0x00) [M]:
+ *     request: LevelControl.MoveToLevelRequest {
+ *       level: number (uint8, 0..254),
+ *       transitionTime: number | null (uint16, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - Move (0x01) [M]:
+ *     request: LevelControl.MoveRequest {
+ *       moveMode: LevelControl.MoveMode (0 = Up, 1 = Down),
+ *       rate: number | null (uint8, units/s),
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     skipped if:
+ *       - request.rate === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - Step (0x02) [M]:
+ *     request: LevelControl.StepRequest {
+ *       stepMode: LevelControl.StepMode (0 = Up, 1 = Down),
+ *       stepSize: number (uint8),
+ *       transitionTime: number | null (uint16, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     skipped if:
+ *       - request.stepSize === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - Stop (0x03) [M]:
+ *     request: LevelControl.StopRequest {
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveToLevelWithOnOff (0x04) [M]:
+ *     request: LevelControl.MoveToLevelRequest (same fields as MoveToLevel; also updates OnOff)
+ *     skipped if: never (ExecuteIfOff does not apply)
+ *
+ * - MoveWithOnOff (0x05) [M]:
+ *     request: LevelControl.MoveRequest (same fields as Move; also updates OnOff)
+ *     skipped if: request.rate === 0 (INVALID_COMMAND; ExecuteIfOff does not apply)
+ *
+ * - StepWithOnOff (0x06) [M]:
+ *     request: LevelControl.StepRequest (same fields as Step; also updates OnOff)
+ *     skipped if: request.stepSize === 0 (INVALID_COMMAND; ExecuteIfOff does not apply)
+ *
+ * - StopWithOnOff (0x07) [M]:
+ *     request: LevelControl.StopRequest (same fields as Stop)
+ *     skipped if: never (ExecuteIfOff does not apply)
+ *
+ * - MoveToClosestFrequency (0x08) [FQ]:
+ *     request: LevelControl.MoveToClosestFrequencyRequest {
+ *       frequency: number (uint16, Hz),
+ *     }
+ *     skipped if: requested frequency cannot be approximated (CONSTRAINT_ERROR per spec § 1.6.7.5.1)
+ */
+
 import type { MaybePromise } from '@matter/general';
 import { LevelControlServer } from '@matter/node/behaviors/level-control';
 import { LevelControl } from '@matter/types/clusters/level-control';

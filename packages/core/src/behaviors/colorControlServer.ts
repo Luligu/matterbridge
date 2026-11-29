@@ -23,6 +23,226 @@
 
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 
+/*
+ * Color Control Cluster (0x0300) commands (Matter 1.6.1):
+ * (effectiveExecuteIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : state.options.executeIfOff)
+ * (while a color loop is active, the device MAY ignore commands that change the hue; only ColorLoopSet with Deactivate stops the loop, § 3.2.8.1)
+ *
+ * Transitions: managedTransitionTimeHandling is false (true only under MATTERBRIDGE_CHIP_TEST), so matter.js does not run
+ * transitions and sets the end value at once:
+ * - MoveTo* and Step* commands: the attributes are set to the final target (clipped, step applied, color mode converted).
+ * - MoveHue, EnhancedMoveHue, MoveSaturation (Up/Down) and MoveColor: there is no target, so the hue/saturation/X/Y attributes do not change.
+ * - MoveColorTemperature (Up/Down): colorTemperatureMireds jumps at once to request.colorTemperatureMaximumMireds/MinimumMireds
+ *   (0 selects the physical limit; the result is clipped to the physical range).
+ * - StopMoveStep (and the Move* commands with Stop): no transition is running, so no attribute changes.
+ * A plugin that forwards Move/Stop to a device must use subscribeCommand: the attributes show either no change or only the jump to the limit.
+ *
+ * - MoveToHue (0x00) [HS]:
+ *     request: ColorControl.MoveToHueRequest {
+ *       hue: number (uint8, 0..254),
+ *       direction: ColorControl.Direction (0 = Shortest, 1 = Longest, 2 = Up, 3 = Down),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveHue (0x01) [HS]:
+ *     request: ColorControl.MoveHueRequest {
+ *       moveMode: ColorControl.MoveMode (0 = Stop, 1 = Up, 3 = Down),
+ *       rate: number (uint8, units/s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - (request.moveMode === Up || request.moveMode === Down) and request.rate === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - StepHue (0x02) [HS]:
+ *     request: ColorControl.StepHueRequest {
+ *       stepMode: ColorControl.StepMode (1 = Up, 3 = Down),
+ *       stepSize: number (uint8),
+ *       transitionTime: number (uint8, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - request.stepSize === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveToSaturation (0x03) [HS]:
+ *     request: ColorControl.MoveToSaturationRequest {
+ *       saturation: number (uint8, 0..254),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveSaturation (0x04) [HS]:
+ *     request: ColorControl.MoveSaturationRequest {
+ *       moveMode: ColorControl.MoveMode (0 = Stop, 1 = Up, 3 = Down),
+ *       rate: number (uint8, units/s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - (request.moveMode === Up || request.moveMode === Down) and request.rate === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - StepSaturation (0x05) [HS]:
+ *     request: ColorControl.StepSaturationRequest {
+ *       stepMode: ColorControl.StepMode (1 = Up, 3 = Down),
+ *       stepSize: number (uint8),
+ *       transitionTime: number (uint8, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - request.stepSize === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveToHueAndSaturation (0x06) [HS]:
+ *     request: ColorControl.MoveToHueAndSaturationRequest {
+ *       hue: number (uint8, 0..254),
+ *       saturation: number (uint8, 0..254),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveToColor (0x07) [XY]:
+ *     request: ColorControl.MoveToColorRequest {
+ *       colorX: number (uint16, 0..65279),
+ *       colorY: number (uint16, 0..65279),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveColor (0x08) [XY]:
+ *     request: ColorControl.MoveColorRequest {
+ *       rateX: number (int16, units/s),
+ *       rateY: number (int16, units/s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - StepColor (0x09) [XY]:
+ *     request: ColorControl.StepColorRequest {
+ *       stepX: number (int16),
+ *       stepY: number (int16),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - request.stepX === 0 and request.stepY === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveToColorTemperature (0x0A) [CT]:
+ *     request: ColorControl.MoveToColorTemperatureRequest {
+ *       colorTemperatureMireds: number (uint16, 0..65279),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - EnhancedMoveToHue (0x40) [EHUE]:
+ *     request: ColorControl.EnhancedMoveToHueRequest {
+ *       enhancedHue: number (uint16),
+ *       direction: ColorControl.Direction (0 = Shortest, 1 = Longest, 2 = Up, 3 = Down),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - EnhancedMoveHue (0x41) [EHUE]:
+ *     request: ColorControl.EnhancedMoveHueRequest {
+ *       moveMode: ColorControl.MoveMode (0 = Stop, 1 = Up, 3 = Down),
+ *       rate: number (uint16, units/s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - (request.moveMode === Up || request.moveMode === Down) and request.rate === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - EnhancedStepHue (0x42) [EHUE]:
+ *     request: ColorControl.EnhancedStepHueRequest {
+ *       stepMode: ColorControl.StepMode (1 = Up, 3 = Down),
+ *       stepSize: number (uint16),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - request.stepSize === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - EnhancedMoveToHueAndSaturation (0x43) [EHUE]:
+ *     request: ColorControl.EnhancedMoveToHueAndSaturationRequest {
+ *       enhancedHue: number (uint16),
+ *       saturation: number (uint8, 0..254),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - ColorLoopSet (0x44) [CL]:
+ *     request: ColorControl.ColorLoopSetRequest {
+ *       updateFlags: { updateAction?: boolean, updateDirection?: boolean, updateTime?: boolean, updateStartHue?: boolean },
+ *       action: ColorControl.ColorLoopAction (0 = Deactivate, 1 = ActivateFromColorLoopStartEnhancedHue, 2 = ActivateFromEnhancedCurrentHue),
+ *       direction: ColorControl.ColorLoopDirection (0 = Decrement, 1 = Increment),
+ *       time: number (uint16, s),
+ *       startHue: number (uint16),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - StopMoveStep (0x47) [HS | XY | CT]:
+ *     request: ColorControl.StopMoveStepRequest {
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *     note: has no effect on an active color loop (§ 3.2.8.20)
+ *
+ * - MoveColorTemperature (0x4B) [CT]:
+ *     request: ColorControl.MoveColorTemperatureRequest {
+ *       moveMode: ColorControl.MoveMode (0 = Stop, 1 = Up, 3 = Down),
+ *       rate: number (uint16, mireds/s),
+ *       colorTemperatureMinimumMireds: number (uint16, 0..65279),
+ *       colorTemperatureMaximumMireds: number (uint16, 0..65279),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - (request.moveMode === Up || request.moveMode === Down) and request.rate === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - StepColorTemperature (0x4C) [CT]:
+ *     request: ColorControl.StepColorTemperatureRequest {
+ *       stepMode: ColorControl.StepMode (1 = Up, 3 = Down),
+ *       stepSize: number (uint16, mireds),
+ *       transitionTime: number (uint16, 0..65534, 1/10 s),
+ *       colorTemperatureMinimumMireds: number (uint16, 0..65279),
+ *       colorTemperatureMaximumMireds: number (uint16, 0..65279),
+ *       optionsMask: { executeIfOff?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean },
+ *     }
+ *     skipped if:
+ *       - request.stepSize === 0 (INVALID_COMMAND)
+ *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ */
+
 import type { MaybePromise } from '@matter/general';
 import { ColorControlServer } from '@matter/node/behaviors/color-control';
 import { ColorControl } from '@matter/types/clusters/color-control';
