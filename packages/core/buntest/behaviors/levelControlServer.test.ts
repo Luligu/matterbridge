@@ -105,6 +105,97 @@ describe('MatterbridgeLevelControlServer', () => {
     }
   });
 
+  test('should emit the command observable only when matter.js executes the command when the light is off', async () => {
+    const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'executeIfOffLevel' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffLevel', 'SN-executeIfOffLevel');
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
+    await device.setAttribute(OnOff, 'onOff', false);
+
+    // The 'without On/Off' commands: matter.js skips them silently while off unless the effective ExecuteIfOff is 1.
+    const commands = [
+      ['moveToLevel', (executeIfOff: boolean): object => getMoveToLevelRequest(100, 0, executeIfOff)],
+      ['move', (executeIfOff: boolean): object => getMoveRequest(LevelControl.MoveMode.Up, 5, executeIfOff)],
+      ['step', (executeIfOff: boolean): object => getStepRequest(LevelControl.StepMode.Up, 10, 0, executeIfOff)],
+      ['stop', (executeIfOff: boolean): object => getStopRequest(executeIfOff)],
+    ] as const;
+    const names = commands.map(([command]) => command);
+    const emitted: string[] = [];
+    for (const command of [...names, 'moveToLevelWithOnOff', 'moveWithOnOff', 'stepWithOnOff', 'stopWithOnOff']) {
+      device.subscribeCommand('LevelControl', command, () => {
+        emitted.push(command);
+      });
+    }
+    const invokeAll = async (request: (command: (typeof commands)[number]) => object): Promise<string[]> => {
+      await device.setAttribute(LevelControl, 'currentLevel', 50);
+      emitted.length = 0;
+      for (const entry of commands) await device.invokeBehaviorCommand(LevelControl, entry[0], request(entry) as never);
+      return [...emitted];
+    };
+
+    // ExecuteIfOff is 0 in the request (OptionsMask not set) and in the Options attribute: every command is skipped.
+    expect(await invokeAll(([, request]): object => request(false))).toEqual([]);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(50);
+    // OptionsMask and OptionsOverride set ExecuteIfOff: every command is executed.
+    expect(await invokeAll(([, request]): object => request(true))).toEqual(names);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(254);
+    // The Options attribute sets ExecuteIfOff and OptionsMask is not set: every command is executed.
+    await device.setAttribute(LevelControl, 'options', { executeIfOff: true, coupleColorTempToLevel: false });
+    expect(await invokeAll(([, request]): object => request(false))).toEqual(names);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(254);
+    // OptionsMask set with OptionsOverride 0 wins over the Options attribute: every command is skipped.
+    const masked = { optionsMask: { executeIfOff: true, coupleColorTempToLevel: false }, optionsOverride: { executeIfOff: false, coupleColorTempToLevel: false } };
+    expect(await invokeAll(([, request]): object => Object.assign(request(false), masked))).toEqual([]);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(50);
+
+    // The 'with On/Off' variants are never skipped, so they always emit and apply, even while off.
+    emitted.length = 0;
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(100, 0, false));
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(100);
+    await device.setAttribute(OnOff, 'onOff', false);
+    await device.invokeBehaviorCommand(LevelControl, 'stepWithOnOff', getStepRequest(LevelControl.StepMode.Up, 10, 0, false));
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(110);
+    await device.setAttribute(OnOff, 'onOff', false);
+    await device.invokeBehaviorCommand(LevelControl, 'moveWithOnOff', getMoveRequest(LevelControl.MoveMode.Down, 5, false));
+    await device.invokeBehaviorCommand(LevelControl, 'stopWithOnOff', getStopRequest(false));
+    expect(emitted).toEqual(['moveToLevelWithOnOff', 'stepWithOnOff', 'moveWithOnOff', 'stopWithOnOff']);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(1);
+
+    // With the light on every command is executed, whatever ExecuteIfOff is.
+    await device.setAttribute(OnOff, 'onOff', true);
+    expect(await invokeAll(([, request]): object => Object.assign(request(false), masked))).toEqual(names);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(254);
+
+    // Without the OnOff feature, matter.js still executes while OnOff is false: pin both state and emission.
+    const noOnOffFeature = new MatterbridgeEndpoint([bridgedNode, bridge], { id: 'executeIfOffLevelNoOnOffFeature' });
+    noOnOffFeature.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffLevelNoOnOffFeature', 'SN-executeIfOffLevelNoOnOffFeature');
+    noOnOffFeature.createOnOffClusterServer(false);
+    noOnOffFeature.createLevelControlClusterServer(50);
+    noOnOffFeature.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, noOnOffFeature, 0, 0, 0, 0)).toBeTruthy();
+    const noFeatureEmitted: string[] = [];
+    noOnOffFeature.subscribeCommand('LevelControl', 'moveToLevel', () => {
+      noFeatureEmitted.push('moveToLevel');
+    });
+    await noOnOffFeature.invokeBehaviorCommand(LevelControl, 'moveToLevel', getMoveToLevelRequest(100, 0, false));
+    expect(noFeatureEmitted).toEqual(['moveToLevel']);
+    expect(noOnOffFeature.getAttribute(LevelControl, 'currentLevel')).toBe(100);
+
+    // Without an OnOff cluster on the endpoint, commands always execute and emit.
+    const noOnOffCluster = new MatterbridgeEndpoint([bridgedNode, bridge], { id: 'executeIfOffLevelNoOnOff' });
+    noOnOffCluster.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffLevelNoOnOff', 'SN-executeIfOffLevelNoOnOff');
+    noOnOffCluster.createDefaultLevelControlClusterServer(50);
+    noOnOffCluster.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, noOnOffCluster, 0, 0, 0, 0)).toBeTruthy();
+    const noClusterEmitted: string[] = [];
+    noOnOffCluster.subscribeCommand('LevelControl', 'moveToLevel', () => {
+      noClusterEmitted.push('moveToLevel');
+    });
+    await noOnOffCluster.invokeBehaviorCommand(LevelControl, 'moveToLevel', getMoveToLevelRequest(100, 0, false));
+    expect(noClusterEmitted).toEqual(['moveToLevel']);
+    expect(noOnOffCluster.getAttribute(LevelControl, 'currentLevel')).toBe(100);
+  });
+
   test.each([
     ['an explicit level', 100, 200, 200],
     ['0 (minimum level)', 100, 0, 1],

@@ -23,6 +23,7 @@ import {
 } from '@matterbridge/test-utils/vitest/matter';
 import { setupTest } from '@matterbridge/test-utils/vitest/setup';
 
+import { MatterbridgeOnOffServer } from '../../src/behaviors/onOffServer.js';
 import { bridge, bridgedNode, extendedColorLight, lightSensor, occupancySensor, onOffPlugInUnit, powerSource } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
 import { expectCommand } from '../vitestUtils.js';
@@ -127,6 +128,66 @@ describe('MatterbridgeOnOffServer', () => {
       expect(data.attributes.onOff).toBe(false);
     });
     expectOnOff(true);
+  });
+
+  test('should emit the command observables only when matter.js executes OnWithTimedOff and OnWithRecallGlobalScene', async () => {
+    const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'executeOnOff' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('executeOnOff', 'SN-executeOnOff');
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
+
+    const emitted: string[] = [];
+    for (const command of ['on', 'onWithTimedOff', 'onWithRecallGlobalScene']) {
+      device.subscribeCommand('OnOff', command, () => {
+        emitted.push(command);
+      });
+    }
+    const invoke = async (command: 'onWithTimedOff' | 'onWithRecallGlobalScene', request?: object): Promise<string[]> => {
+      emitted.length = 0;
+      await device.invokeBehaviorCommand(OnOff, command, request as never);
+      return [...emitted];
+    };
+
+    // OnWithRecallGlobalScene with GlobalSceneControl TRUE: discarded, nothing is emitted.
+    await device.setStateOf(OnOffBaseServer, { globalSceneControl: true });
+    expect(await invoke('onWithRecallGlobalScene')).toEqual([]);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
+
+    // OnWithTimedOff with AcceptOnlyWhenOn while off: discarded, nothing is emitted.
+    expect(await invoke('onWithTimedOff', getOnWithTimedOffRequest(true, 10, 10))).toEqual([]);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
+
+    // OnWithTimedOff in the delayed-off state (OffWaitTime > 0 while off): only OffWaitTime is lowered, nothing is emitted.
+    await device.setAttribute(OnOff, 'offWaitTime', 50);
+    expect(await invoke('onWithTimedOff', getOnWithTimedOffRequest(false, 10, 20))).toEqual([]);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
+    expect(device.getAttribute(OnOff, 'offWaitTime')).toBe(20);
+    // Parking OffWaitTime at 0 stops the delayed-off timer matter.js started.
+    await device.setAttribute(OnOff, 'offWaitTime', 0);
+
+    // OnWithTimedOff executed: the device turns on through on().
+    expect(await invoke('onWithTimedOff', getOnWithTimedOffRequest(false, 0, 0))).toEqual(['on', 'onWithTimedOff']);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(true);
+
+    // OnWithTimedOff while already on: neither AcceptOnlyWhenOn nor OffWaitTime > 0 blocks execution.
+    expect(await invoke('onWithTimedOff', getOnWithTimedOffRequest(true, 0, 0))).toEqual(['on', 'onWithTimedOff']);
+    await device.setAttribute(OnOff, 'offWaitTime', 50);
+    expect(await invoke('onWithTimedOff', getOnWithTimedOffRequest(false, 0, 20))).toEqual(['on', 'onWithTimedOff']);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(true);
+    expect(device.getAttribute(OnOff, 'offWaitTime')).toBe(0);
+
+    // OnWithRecallGlobalScene with GlobalSceneControl FALSE: executed and emitted. The base server recall needs a fabric session,
+    // so it is stubbed here: the stub does not call on(), hence only 'onWithRecallGlobalScene' is emitted.
+    await device.setStateOf(OnOffBaseServer, { globalSceneControl: false });
+    const base = Object.getPrototypeOf(MatterbridgeOnOffServer.prototype) as Record<'onWithRecallGlobalScene', () => Promise<void>>;
+    const recall = vi.spyOn(base, 'onWithRecallGlobalScene').mockImplementation(async () => Promise.resolve());
+    try {
+      expect(await invoke('onWithRecallGlobalScene')).toEqual(['onWithRecallGlobalScene']);
+      expect(recall).toHaveBeenCalledTimes(1);
+    } finally {
+      recall.mockRestore();
+    }
   });
 
   describe('StartUpOnOff', () => {

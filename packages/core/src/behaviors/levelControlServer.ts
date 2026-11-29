@@ -33,6 +33,7 @@
  * - Move Up/Down (and MoveWithOnOff): the target is ±Infinity, so currentLevel jumps to MaxLevel/MinLevel at once.
  * - Stop (and StopWithOnOff): no transition is running, so no attribute changes.
  * A plugin that forwards Move/Stop to a device must use subscribeCommand: the attributes only show the jump to MaxLevel/MinLevel.
+ * The command observables are emitted only for executed commands: never when skipped by ExecuteIfOff while off.
  *
  * - MoveToLevel (0x00) [M]:
  *     request: LevelControl.MoveToLevelRequest {
@@ -98,6 +99,7 @@
 
 import type { MaybePromise } from '@matter/general';
 import { LevelControlServer } from '@matter/node/behaviors/level-control';
+import { OnOffServer } from '@matter/node/behaviors/on-off';
 import { LevelControl } from '@matter/types/clusters/level-control';
 
 import type { MatterbridgeEndpoint } from '../matterbridgeEndpoint.js';
@@ -110,6 +112,22 @@ import { isSoftwareUpdateBoot, MatterbridgeServer } from './matterbridgeServer.j
 export class MatterbridgeLevelControlServer extends LevelControlServer {
   /** The endpoint that owns this behavior. Narrowed to MatterbridgeEndpoint: this server is only ever added to a Matterbridge endpoint. */
   declare readonly endpoint: MatterbridgeEndpoint;
+
+  /**
+   * Returns true when matter.js executes a 'without On/Off' command (MoveToLevel, Move, Step, Stop) and false on the ExecuteIfOff skip.
+   *
+   * matter.js returns silently on the skip, so the override cannot tell it from a success: this mirrors line by line its private
+   * #calculateEffectiveOptions() and #optionsAllowExecution() (matter.js 0.18), including the OO feature condition that the
+   * spec does not have (Matter 1.6.1 § 1.6.6.9). Call it right before super, where matter.js runs the same check.
+   * The tests pin this behavior, so a matter.js upgrade that changes it fails them.
+   *
+   * @param {Pick<LevelControl.StopRequest, 'optionsMask' | 'optionsOverride'>} request - The request with the OptionsMask and OptionsOverride fields.
+   * @returns {boolean} True if the command is executed, false if it is skipped because the device is off.
+   */
+  #executesIfOff(request: Pick<LevelControl.StopRequest, 'optionsMask' | 'optionsOverride'>): boolean {
+    const executeIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : this.state.options?.executeIfOff;
+    return !!executeIfOff || !this.features.onOff || !this.agent.has(OnOffServer) || this.agent.get(OnOffServer).state.onOff;
+  }
 
   /**
    * Enables managed transition-time handling under MATTERBRIDGE_CHIP_TEST only, so Move/MoveTo/Step
@@ -174,9 +192,11 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: moveToLevel called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
+    const executes = this.#executesIfOff(request);
     // Matter 1.6.1 § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress.
     await super.moveToLevel(request);
-    this.endpoint.emitCommand(LevelControl, 'moveToLevel', request, this.context);
+    // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
+    if (executes) this.endpoint.emitCommand(LevelControl, 'moveToLevel', request, this.context);
   }
 
   /**
@@ -238,9 +258,11 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: move called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
+    const executes = this.#executesIfOff(request);
     // Matter 1.6.1 § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached.
     await super.move(request);
-    this.endpoint.emitCommand(LevelControl, 'move', request, this.context);
+    // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
+    if (executes) this.endpoint.emitCommand(LevelControl, 'move', request, this.context);
   }
 
   /**
@@ -302,9 +324,11 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: step called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
+    const executes = this.#executesIfOff(request);
     // Matter 1.6.1 § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device.
     await super.step(request);
-    this.endpoint.emitCommand(LevelControl, 'step', request, this.context);
+    // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
+    if (executes) this.endpoint.emitCommand(LevelControl, 'step', request, this.context);
   }
 
   /**
@@ -364,9 +388,11 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: stop called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
+    const executes = this.#executesIfOff(request);
     // Matter 1.6.1 § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
     await super.stop(request);
-    this.endpoint.emitCommand(LevelControl, 'stop', request, this.context);
+    // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
+    if (executes) this.endpoint.emitCommand(LevelControl, 'stop', request, this.context);
   }
 
   /**

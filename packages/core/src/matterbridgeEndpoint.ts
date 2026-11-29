@@ -1210,6 +1210,10 @@ export class MatterbridgeEndpoint extends Endpoint {
    * @remarks
    * The listener is called by the cluster server as the last action of the command implementation, after the command has been validated and the cluster state updated.
    * It is therefore not called for a command rejected with a Matter status error or discarded by the cluster conformance.
+   * It is not called either for a LevelControl or ColorControl command that matter.js skips because the device is off and the effective
+   * ExecuteIfOff option is 0 (Matter 1.6.1 § 1.6.6.9 and § 3.2.7.11): the 'with On/Off' LevelControl commands are never skipped.
+   * Nor for an OnOff OnWithRecallGlobalScene discarded because GlobalSceneControl is TRUE (§ 1.5.7.5.1), or an OnWithTimedOff
+   * discarded by AcceptOnlyWhenOn or that only lowers OffWaitTime while off (§ 1.5.7.6.4): the listener only sees executed commands.
    * This is the opposite of `addCommandHandler()`, which is called first and always receives the raw incoming command.
    *
    * @remarks

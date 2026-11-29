@@ -28,14 +28,15 @@
  * periodic timer for the onTime countdown (OnWithTimedOff) and one for the offWaitTime countdown, plus a one-shot timer for a
  * scene recall with a transition time. Every LT path ends in this.on()/this.off(), so the overridden on()/off() below run:
  * the command handler and the on/off command observable fire every time:
- * - OnWithTimedOff: 'on', then 'onWithTimedOff'.
+ * - OnWithTimedOff: 'on', then 'onWithTimedOff' (neither when discarded or when it only lowers offWaitTime: see below).
  * - onTime countdown expiry: 'off', with a local context (context.fabric === undefined).
  * - OffWithEffect: 'off', then 'offWithEffect'.
- * - OnWithRecallGlobalScene: 'on', then 'onWithRecallGlobalScene' (only 'onWithRecallGlobalScene', without 'on', when discarded because globalSceneControl is true).
+ * - OnWithRecallGlobalScene: 'on', then 'onWithRecallGlobalScene' (neither when discarded because globalSceneControl is true).
  * - Scene recall: 'on' or 'off' (delayed by the scene transition time).
  * A plugin that forwards On/Off to a device should subscribeCommand only 'on', 'off' and 'toggle': this covers every LT path
  * without double events, and it must not drop the local-context 'off' of the timer expiry. Do not subscribeAttribute
  * onTime/offWaitTime: they change every 100 ms while a countdown is running.
+ * The command observables are emitted only for executed commands: never for the skipped and partially applied cases below.
  *
  * - Off (0x00) [M]:
  *     request: {}
@@ -257,9 +258,12 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       context: this.context,
     });
     device.log.debug(`MatterbridgeOnOffServer: onWithRecallGlobalScene called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
+    // matter.js returns silently when it discards the command, so read its condition right before super: GlobalSceneControl TRUE.
+    const executes = !this.state.globalSceneControl;
     // Matter 1.6.1 § 1.5.7.5.1: On receipt of OnWithRecallGlobalScene the server SHALL discard the command when GlobalSceneControl is TRUE, otherwise recall the global scene and set GlobalSceneControl to TRUE.
     await super.onWithRecallGlobalScene();
-    this.endpoint.emitCommand(OnOff, 'onWithRecallGlobalScene', {}, this.context);
+    // Emit only when the command was executed.
+    if (executes) this.endpoint.emitCommand(OnOff, 'onWithRecallGlobalScene', {}, this.context);
   }
 
   /**
@@ -289,8 +293,15 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       context: this.context,
     });
     device.log.debug(`MatterbridgeOnOffServer: onWithTimedOff called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
+    // matter.js returns silently, without turning the device on, in two cases, so read its conditions right before super:
+    // - discarded: AcceptOnlyWhenOn is set and OnOff is FALSE;
+    // - delayed off: OffWaitTime is greater than 0 and OnOff is FALSE (it only lowers OffWaitTime, the device stays off).
+    const discarded = request.onOffControl.acceptOnlyWhenOn && !this.state.onOff;
+    const delayedOff = this.state.offWaitTime > 0 && !this.state.onOff;
+    const executes = !discarded && !delayedOff;
     // Matter 1.6.1 § 1.5.7.6.4: On receipt of OnWithTimedOff the server SHALL discard the command when AcceptOnlyWhenOn is set and OnOff is FALSE, otherwise adjust OnTime and OffWaitTime as specified and set OnOff to TRUE.
     await super.onWithTimedOff(request);
-    this.endpoint.emitCommand(OnOff, 'onWithTimedOff', request, this.context);
+    // Emit only when the command was executed.
+    if (executes) this.endpoint.emitCommand(OnOff, 'onWithTimedOff', request, this.context);
   }
 }

@@ -31,9 +31,11 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [3.11.6] - Dev branch
 
-### Breaking changes
+### Development Breaking changes
 
 - [test-utils]: Remove `getFreePort`: use `getFreePort` from `@matterbridge/utils/port`.
+- [core]: `subscribeCommand` listeners no longer fire for the `LevelControl` and `ColorControl` commands that matter.js skips because the device is off and the effective `ExecuteIfOff` is 0. The 'with On/Off' commands and `addCommandHandler` handlers are unchanged.
+- [core]: `subscribeCommand` listeners no longer fire for an `OnOff` `onWithRecallGlobalScene` discarded because `globalSceneControl` is true, or an `onWithTimedOff` discarded by `acceptOnlyWhenOn` or that only lowers `offWaitTime` while off. `addCommandHandler` handlers are unchanged.
 
 ### Added
 
