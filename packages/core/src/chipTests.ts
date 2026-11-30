@@ -1064,6 +1064,7 @@ async function handleElectricalEnergyTestEventTrigger(eventTrigger: bigint): Pro
   }
 
   const isFakeLoad = eventTrigger === electricalPowerMeasurementStartFakeLoadTrigger;
+  let periodicTick = 0;
 
   // TC_EPM_2_2 reads ActivePower/ActiveCurrent/Voltage twice, 3 seconds apart, and asserts both readings fall
   // within a fixed range around 1kW/4.348A/230V *and* differ from each other, so each tick must land on a
@@ -1101,11 +1102,13 @@ async function handleElectricalEnergyTestEventTrigger(eventTrigger: bigint): Pro
       );
     }
     // TC_EEM_2_4/2_5 read PeriodicEnergyImported/Exported twice, 3 seconds apart, and assert the energy differs,
-    // so each tick reports the energy of the last 1 second period with a small random variation, then fires
-    // PeriodicEnergyMeasured as the spec requires at the end of each measurement period.
+    // so each tick reports the energy of the last 1 second period with a small variation that changes on every
+    // tick (a random one could repeat and fail the test), then fires PeriodicEnergyMeasured as the spec requires
+    // at the end of each measurement period.
     const endTimestamp = Math.floor(Date.now() / 1000);
+    const variation = periodicTick++ % 50;
     const periodic = (energyPerTick: number): ElectricalEnergyMeasurement.EnergyMeasurement => ({
-      energy: energyPerTick + Math.floor(Math.random() * 51),
+      energy: energyPerTick + variation,
       startTimestamp: endTimestamp - 1,
       endTimestamp,
     });
