@@ -26,14 +26,15 @@
  *
  * Timers: there are no transitions (no managedTransitionTimeHandling), but with the LT feature matter.js always runs a 100 ms
  * periodic timer for the onTime countdown (OnWithTimedOff) and one for the offWaitTime countdown, plus a one-shot timer for a
- * scene recall with a transition time. Every LT path ends in this.on()/this.off(), so the overridden on()/off() below run:
+ * scene recall with a transition time. Every Toggle and LT path ends in this.on()/this.off(), so the overridden on()/off() below run:
  * the command handler and the on/off command observable fire every time:
+ * - Toggle: 'on' or 'off', then 'toggle'.
  * - OnWithTimedOff: 'on', then 'onWithTimedOff' (neither when discarded or when it only lowers offWaitTime: see below).
  * - onTime countdown expiry: 'off', with a local context (context.fabric === undefined).
  * - OffWithEffect: 'off', then 'offWithEffect'.
  * - OnWithRecallGlobalScene: 'on', then 'onWithRecallGlobalScene' (neither when discarded because globalSceneControl is true).
  * - Scene recall: 'on' or 'off' (delayed by the scene transition time).
- * A plugin that forwards On/Off to a device should subscribeCommand only 'on', 'off' and 'toggle': this covers every LT path
+ * A plugin that forwards On/Off to a device should subscribeCommand only 'on' and 'off': this covers Toggle and every LT path
  * without double events, and it must not drop the local-context 'off' of the timer expiry. Do not subscribeAttribute
  * onTime/offWaitTime: they change every 100 ms while a countdown is running.
  * The command observables are emitted only for executed commands: never for the skipped and partially applied cases below.
