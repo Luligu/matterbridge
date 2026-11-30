@@ -1180,11 +1180,12 @@ function getCommandObservable(endpoint: MatterbridgeEndpoint, clusterName: strin
  * @param {MatterbridgeEndpoint} endpoint - The endpoint to subscribe the command on.
  * @param {Behavior.Type | ClusterType | ClusterId | string} cluster - The cluster to subscribe the command on.
  * @param {string} command - The name of the command to subscribe to.
- * @param {SubscribeCommandListener} listener - A callback function that will be called when the command is received.
+ * @param {SubscribeCommandListener} listener - A synchronous callback that receives {@link SubscribeCommandData} before the invoke commits.
  * @param {AnsiLogger} [log] - Optional logger for logging errors and information.
  * @returns {MatterbridgeEndpoint} - The endpoint, for chaining.
  *
- * @remarks The listener function (cannot be async) will receive a single {@link SubscribeCommandData} payload with the following properties:
+ * @remarks
+ * The synchronous listener receives a single {@link SubscribeCommandData} payload with the following properties:
  * - `command`: The camelCase name of the command that was executed (i.e. 'playChimeSound').
  * - `cluster`: The behavior id of the cluster that executed the command (i.e. 'chime').
  * - `request`: The request payload of the command. It is an empty object for commands without payload.
@@ -1192,9 +1193,8 @@ function getCommandObservable(endpoint: MatterbridgeEndpoint, clusterName: strin
  * - `context`: The action context of the invoke.
  *
  * @remarks
- * The command observable is emitted synchronously, so the listener runs on the stack of the invoke, before the command implementation returns and before the
- * invoke transaction is committed. The `context` is therefore fully live for the synchronous body of the listener, but must not be retained beyond it: once the
- * invoke completes the transaction is closed and any later use of the context throws `the owning context has exited`.
+ * The command observable is emitted synchronously, before the command implementation returns and the invoke transaction commits.
+ * `endpoint.getAttribute()` reads committed state. Use `endpoint.agentFor(context)` to access the pending behavior state during the listener.
  */
 export function subscribeCommand(
   endpoint: MatterbridgeEndpoint,
@@ -1246,12 +1246,12 @@ export function subscribeCommand(
  *
  * @remarks
  * The observable exists only when `subscribeCommand()` has been called for the command, so this is a no-op for unsubscribed commands.
- * It is called by the cluster servers as the last action of a command implementation, once the command has been validated and the cluster state updated.
+ * It is called by the cluster servers as the last action of a command implementation, after validation and any transactional state updates.
  * The `cluster` and `command` names are normalized to camelCase and forwarded to the listeners together with the endpoint, the request and the context.
  *
  * @remarks
- * The emission is synchronous, so the subscribed listeners run before the command implementation returns and before the invoke transaction is committed:
- * the `context` passed to them is live for the synchronous body of the listener only.
+ * The emission is synchronous, so the subscribed listeners run before the command implementation returns and the invoke transaction commits.
+ * The `context` passed to them is live for the synchronous body of the listener.
  */
 export function emitCommand(endpoint: MatterbridgeEndpoint, cluster: string, command: string, request: unknown, context: ActionContext): void {
   const clusterName = lowercaseFirstLetter(cluster);

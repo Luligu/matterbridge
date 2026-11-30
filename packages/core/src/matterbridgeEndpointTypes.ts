@@ -114,8 +114,8 @@ export interface MatterbridgeEndpointOptions {
 /**
  * Data passed to a listener subscribed with `subscribeCommand()` when the command has been executed.
  *
- * It mirrors the payload of `addCommandHandler()` without `attributes`: the listener is notified after the cluster state
- * has already been updated, so it has no transactional state to write to.
+ * The payload of `addCommandHandler()` also includes `attributes`. A `subscribeCommand()` listener can use `endpoint.agentFor(context)`
+ * to access the cluster behavior's pending state before the invoke transaction commits.
  */
 // oxlint-disable-next-line typescript/no-explicit-any
 export interface SubscribeCommandData<R = any> {
@@ -133,7 +133,7 @@ export interface SubscribeCommandData<R = any> {
 
 /**
  * Listener subscribed to a cluster command with `subscribeCommand()`.
- * It cannot be async: the command observable is emitted synchronously inside the still open invoke transaction.
+ * The command observable calls the listener synchronously inside the open invoke transaction and ignores its return value.
  */
 // oxlint-disable-next-line typescript/no-explicit-any
 export type SubscribeCommandListener<R = any> = (data: SubscribeCommandData<R>) => void;

@@ -130,6 +130,28 @@ describe('MatterbridgeOnOffServer', () => {
     expectOnOff(true);
   });
 
+  test('should read pending onOff as true through the command context when On turns the light on', async () => {
+    const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'pendingOnOff' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('pendingOnOff', 'SN-pendingOnOff');
+    device.createDefaultOnOffClusterServer(false);
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
+
+    let listenerCalls = 0;
+    device.subscribeCommand(OnOff, 'on', ({ endpoint, context }) => {
+      expect(endpoint.agentFor(context).get(MatterbridgeOnOffServer).state.onOff).toBe(true);
+      expect(endpoint.getAttribute(OnOff, 'onOff')).toBe(false);
+      listenerCalls += 1;
+    });
+
+    // Keep the original matter.js context so the command and listener share the same agent.
+    await device.act(async (agent) => agent.get(MatterbridgeOnOffServer).on());
+
+    expect(listenerCalls).toBe(1);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(true);
+  });
+
   test('should emit the command observables only when matter.js executes OnWithTimedOff and OnWithRecallGlobalScene', async () => {
     const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'executeOnOff' });
     device.createDefaultBridgedDeviceBasicInformationClusterServer('executeOnOff', 'SN-executeOnOff');
