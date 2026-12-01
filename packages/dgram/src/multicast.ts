@@ -94,7 +94,14 @@ export class Multicast extends Dgram {
     }
     this.log.debug(`Binding dgram multicast socket to ${BLUE}${this.interfaceAddress}${db}:${BLUE}${this.multicastPort}${db} on interface ${CYAN}${this.interfaceName}${db}`);
     this.socket.bind(this.multicastPort, this.interfaceAddress, () => {
-      const address = this.socket.address();
+      // The bind callback runs after the 'listening' and 'ready' listeners: a 'ready' listener may already have closed the socket.
+      let address: AddressInfo;
+      try {
+        address = this.socket.address();
+      } catch {
+        this.log.debug(`Dgram multicast socket closed before the bind callback ran`);
+        return;
+      }
       this.log.debug(`Dgram multicast socket bound to ${BLUE}${address.family}${db} ${BLUE}${address.address}${db}:${BLUE}${address.port}${db}`);
       this.emit('bound', address);
     });
@@ -137,10 +144,17 @@ export class Multicast extends Dgram {
     this.socket.setMulticastLoopback(true);
     this.log.debug(`Dgram multicast socket multicast loopback enabled`);
     // Find the correct network interfaces and join the multicast group on each interface. For IPv6, we will use the scope ID if available. If not available, we will use the Unique Local Address.
-    Object.entries(os.networkInterfaces()).forEach(([name, interfaces]) => {
+    Object.entries(os.networkInterfaces()).forEach(([name, nameInterfaces]) => {
       this.log.debug(`Dgram multicast socket processing interface ${CYAN}${name}${db}`);
-      if (!interfaces) return;
+      if (!nameInterfaces) return;
       if (this.interfaceName && name !== this.interfaceName) return; // Only process the specified interface
+      // Without an explicit interface, skip the excluded (VPN, virtual, AirDrop...) interfaces
+      if (!this.interfaceName && this.excludedInterfaceNamePattern.test(name)) {
+        this.log.debug(`Dgram multicast socket skipping excluded interface ${CYAN}${name}${db}`);
+        return;
+      }
+      // Without an explicit interface, ignore the internal (loopback) addresses
+      const interfaces = this.interfaceName ? nameInterfaces : nameInterfaces.filter((iface) => !iface.internal);
       let iface;
       let membershipInterface;
       // Find the first ipv4 interface

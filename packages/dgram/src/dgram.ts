@@ -65,7 +65,7 @@ export class Dgram extends EventEmitter<DgramEvents> {
   interfaceAddress?: string;
   interfaceNetmask?: string;
   excludedInterfaceNamePattern =
-    /(tailscale|wireguard|wintun|openvpn|\bwg\d*\b|\btun\d*\b|\btap\d*\b|\butun\d*\b|zerotier|hamachi|hyper-?v|v\s*ethernet|wsl|default switch|vmware|vmnet|vbox|virtualbox|virbr|docker|podman|\bveth\b|\bbr-\b|cni|kube|flannel|calico|teredo|isatap)/i;
+    /(tailscale|wireguard|wintun|openvpn|\bwg\d*\b|\btun\d*\b|\btap\d*\b|\butun\d*\b|zerotier|hamachi|hyper-?v|v\s*ethernet|wsl|default switch|vmware|vmnet|vbox|virtualbox|virbr|docker|podman|\bveth\b|\bbr-\b|cni|kube|flannel|calico|teredo|isatap|\bawdl\d*\b|\bllw\d*\b|\banpi\d*\b|\bbridge1\d\d\b)/i;
 
   /**
    * Creates an instance of Dgram.

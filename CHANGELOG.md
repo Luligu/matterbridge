@@ -63,6 +63,9 @@ If you like this project and find it useful, please consider giving it a star on
 - [dgram]: Fix the flaky `MdnsResponder` probe test: the random 0-250 ms first probe delay is pinned to 125 ms in the tests.
 - [dgram]: Await the socket close in the `MdnsMonitor` and `CoapMonitor` tests, so their `Socket closed` logs no longer leak after the test files.
 - [core]: Probe the free UDP port of the injected WebRTC media tracks on `0.0.0.0`, the address werift binds it on, instead of `127.0.0.1`.
+- [dgram]: `Multicast` without an interface name no longer joins its group on loopback addresses or on the excluded (VPN, virtual) interfaces.
+- [dgram]: Exclude the macOS `awdl`, `llw`, `anpi` and `bridge1xx` (Parallels, Internet Sharing) interfaces from the default interface selection.
+- [dgram]: `Multicast` and `Unicast` no longer throw `ERR_SOCKET_DGRAM_NOT_RUNNING` when stopped from a `'ready'` listener.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 
