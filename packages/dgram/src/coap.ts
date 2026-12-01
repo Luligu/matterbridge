@@ -3,7 +3,7 @@
  * @description This file contains the class Coap.
  * @author Luca Liguori
  * @created 2025-03-22
- * @version 1.0.3
+ * @version 1.1.0
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.
@@ -24,8 +24,10 @@
 /* oxlint-disable no-bitwise */
 
 // Node.js imports
+import { randomBytes, randomInt } from 'node:crypto';
 import type dgram from 'node:dgram';
 import type { SocketType } from 'node:dgram';
+import { isIPv4, isIPv6 } from 'node:net';
 
 // @matterbridge
 import { getErrorMessage } from '@matterbridge/utils/error';
@@ -158,14 +160,89 @@ interface CoapOption {
 }
 
 export const COAP_OPTION_URI_PATH = 11;
+export const COAP_OPTION_URI_QUERY = 15;
 export const COIOT_OPTION_DEVID = 3332;
 export const COIOT_OPTION_VALIDITY = 3412;
 export const COIOT_OPTION_SERIAL = 3420;
 export const COIOT_REQUEST_STATUS_ID = 56831;
 export const COIOT_REQUEST_DESCRIPTION_ID = 56832;
+/** Default timeout in ms of {@link Coap.request}. */
+export const COAP_REQUEST_DEFAULT_TIMEOUT_MS = 2000;
+
+/** Options of {@link Coap.request}. */
+export interface CoapRequestOptions {
+  /** Uri-Path segments, e.g. `['cit', 's']`. */
+  path?: string[];
+  /** Uri-Query arguments, one option each (RFC 7252 § 5.10.1), e.g. `['rt=temperature']`. */
+  query?: string[];
+  /** Additional CoAP options, merged with the Uri-Path and Uri-Query options. */
+  options?: CoapOption[];
+  /** Optional JSON payload. */
+  payload?: Record<string, unknown>;
+  /** Request code. Defaults to 1 (GET). */
+  code?: number;
+  /** Destination address. A unicast address sends a unicast request; omitted or a multicast address sends a multicast request. Defaults to the socket multicast address. */
+  address?: string;
+  /** Destination UDP port. Defaults to {@link COAP_MULTICAST_PORT}. */
+  port?: number;
+  /** Timeout in ms. Defaults to {@link COAP_REQUEST_DEFAULT_TIMEOUT_MS}. */
+  timeout?: number;
+  /** Optional abort signal: aborting rejects the request with `signal.reason`. */
+  signal?: AbortSignal;
+}
+
+/** A CoAP response received for a {@link Coap.request}. */
+export interface CoapResponse {
+  /** The decoded response message. */
+  message: CoapMessage;
+  /** The sender address information. */
+  rinfo: dgram.RemoteInfo;
+}
+
+interface PendingCoapRequest {
+  token: Buffer;
+  /** The normalized unicast destination, undefined for a multicast request. */
+  address: string | undefined;
+  multicast: boolean;
+  responses: CoapResponse[];
+  timer?: NodeJS.Timeout;
+  /** The abort signal and its listener, when the request has a signal. */
+  abort?: { signal: AbortSignal; listener: () => void };
+  resolve: (responses: CoapResponse[]) => void;
+  reject: (reason: unknown) => void;
+}
+
+/**
+ * Checks whether an IP address is an IPv4 (224.0.0.0/4) or IPv6 (ff00::/8) multicast address.
+ *
+ * @param {string} address - The IP address.
+ * @returns {boolean} True for a multicast address.
+ */
+function isMulticastAddress(address: string): boolean {
+  if (isIPv4(address)) {
+    const firstOctet = Number(address.split('.')[0]);
+    return firstOctet >= 224 && firstOctet <= 239;
+  }
+  return isIPv6(address.split('%')[0]) && address.toLowerCase().startsWith('ff');
+}
+
+/**
+ * Normalizes an IP address for comparison: drops the IPv6 zone, the IPv4-mapped IPv6 prefix and the case.
+ *
+ * @param {string} address - The IP address.
+ * @returns {string} The normalized address.
+ */
+function normalizeAddress(address: string): string {
+  return address
+    .split('%')[0]
+    .toLowerCase()
+    .replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
+}
 
 /** CoAP over multicast helper implementation. */
 export class Coap extends Multicast {
+  private readonly pendingRequests = new Set<PendingCoapRequest>();
+
   /**
    * Creates a CoAP multicast instance.
    *
@@ -211,6 +288,7 @@ export class Coap extends Multicast {
     this.log.info(`Dgram multicast socket received a CoAP message from ${BLUE}${rinfo.family}${nf} ${BLUE}${rinfo.address}${nf}:${BLUE}${rinfo.port}${nf}`);
     try {
       const result = this.decodeCoapMessage(msg);
+      this.matchPendingRequests(result, rinfo);
       this.onCoapMessage(result, rinfo);
       this.logCoapMessage(result);
     } catch (error) {
@@ -516,6 +594,103 @@ export class Coap extends Multicast {
   }
 
   /**
+   * Sends a Non-confirmable CoAP request (RFC 7252 § 8.1 requires NON for multicast) and collects the responses with the same token (RFC 7252 § 5.3.2).
+   * - Unicast: resolves with the first response from the destination address, rejects when no response arrives within the timeout.
+   * - Multicast: resolves with all the responses received within the timeout, possibly none.
+   *
+   * The request rejects with `signal.reason` when the signal aborts, with an error when the send fails or when the socket is stopped.
+   *
+   * @param {CoapRequestOptions} [requestOptions] - The request options.
+   * @returns {Promise<CoapResponse[]>} The responses received.
+   */
+  async request(requestOptions: CoapRequestOptions = {}): Promise<CoapResponse[]> {
+    const { path = [], query = [], options = [], payload, code = 1, port = COAP_MULTICAST_PORT, timeout = COAP_REQUEST_DEFAULT_TIMEOUT_MS, signal } = requestOptions;
+    const address = requestOptions.address ?? this.multicastAddress;
+    const multicast = address === this.multicastAddress || isMulticastAddress(address);
+    if (signal?.aborted) throw signal.reason;
+    const token = randomBytes(4);
+    const encoded = this.encodeCoapMessage({
+      version: 1,
+      type: 1, // Non-confirmable
+      tokenLength: token.length,
+      code,
+      messageId: randomInt(0, 0x10000),
+      token,
+      options: [
+        ...path.map((segment) => ({ number: COAP_OPTION_URI_PATH, value: Buffer.from(segment) })),
+        ...query.map((argument) => ({ number: COAP_OPTION_URI_QUERY, value: Buffer.from(argument) })),
+        ...options,
+      ],
+      payload: payload === undefined ? undefined : Buffer.from(JSON.stringify(payload)),
+    });
+    return new Promise<CoapResponse[]>((resolve, reject) => {
+      const pending: PendingCoapRequest = { token, address: multicast ? undefined : normalizeAddress(address), multicast, responses: [], resolve, reject };
+      if (signal) {
+        pending.abort = {
+          signal,
+          listener: (): void => {
+            this.log.debug(`Coap request to ${BLUE}${address}${db}:${BLUE}${port}${db} aborted`);
+            this.settleRequest(pending, signal.reason);
+          },
+        };
+        signal.addEventListener('abort', pending.abort.listener, { once: true });
+      }
+      pending.timer = setTimeout(() => {
+        if (multicast) this.log.debug(`Coap multicast request to ${BLUE}${address}${db}:${BLUE}${port}${db} received ${BLUE}${pending.responses.length}${db} responses`);
+        this.settleRequest(pending, multicast ? undefined : new Error(`CoAP request to ${address}:${port} timed out after ${timeout} ms`));
+      }, timeout);
+      this.pendingRequests.add(pending);
+      this.log.debug(`Sending coap ${multicast ? 'multicast' : 'unicast'} request to ${BLUE}${address}${db}:${BLUE}${port}${db} token ${BLUE}${token.toString('hex')}${db}`);
+      try {
+        this.send(encoded, address, port, (error) => {
+          if (error && this.pendingRequests.has(pending)) this.settleRequest(pending, error);
+        });
+      } catch (error) {
+        this.settleRequest(pending, error);
+      }
+    });
+  }
+
+  /**
+   * Settles a pending request: clears its timer and abort listener, removes it and resolves it with its responses, or rejects it with the error.
+   *
+   * @param {PendingCoapRequest} pending - The pending request.
+   * @param {unknown} [error] - The rejection reason, undefined to resolve.
+   */
+  private settleRequest(pending: PendingCoapRequest, error?: unknown): void {
+    clearTimeout(pending.timer);
+    if (pending.abort) pending.abort.signal.removeEventListener('abort', pending.abort.listener);
+    this.pendingRequests.delete(pending);
+    if (error === undefined) pending.resolve(pending.responses);
+    else pending.reject(error);
+  }
+
+  /**
+   * Delivers a decoded response to the pending requests with the same token.
+   * Requests (code class 0), like the own multicast requests looped back, are ignored.
+   *
+   * @param {CoapMessage} message - Decoded CoAP message.
+   * @param {dgram.RemoteInfo} rinfo - Sender address information.
+   */
+  private matchPendingRequests(message: CoapMessage, rinfo: dgram.RemoteInfo): void {
+    if (this.pendingRequests.size === 0 || message.code >> 5 === 0) return;
+    for (const pending of this.pendingRequests) {
+      if (!pending.token.equals(message.token)) continue;
+      if (pending.address !== undefined && pending.address !== normalizeAddress(rinfo.address)) continue;
+      pending.responses.push({ message, rinfo });
+      if (!pending.multicast) this.settleRequest(pending);
+    }
+  }
+
+  /**
+   * Stops the CoAP socket, rejecting the pending requests.
+   */
+  override stop(): void {
+    for (const pending of this.pendingRequests) this.settleRequest(pending, new Error('CoAP socket stopped'));
+    super.stop();
+  }
+
+  /**
    * Logs a decoded CoAP message.
    *
    * @param {CoapMessage} msg - Parsed CoAP message.
@@ -530,6 +705,8 @@ export class Coap extends Multicast {
     msg.options.forEach((option) => {
       if (option.number === COAP_OPTION_URI_PATH) {
         this.log.info(`Option: COAP_OPTION_URI_PATH => ${GREEN}${option.value.toString()}${nf}`);
+      } else if (option.number === COAP_OPTION_URI_QUERY) {
+        this.log.info(`Option: COAP_OPTION_URI_QUERY => ${GREEN}${option.value.toString()}${nf}`);
       } else if (option.number === COIOT_OPTION_DEVID) {
         /*
          * First defined option is COIOT_OPTION_GLOBAL_DEVID. This is a global option and must be present in all CoIoT packages with request or payload.

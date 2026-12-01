@@ -40,6 +40,9 @@ If you like this project and find it useful, please consider giving it a star on
 ### Added
 
 - [dgram]: Add subpath exports for each module, in kebab-case as in `@matterbridge/utils` (e.g. `@matterbridge/dgram/mdns-scanner`).
+- [dgram]: Add `Coap.request()`: a unicast or multicast CoAP request that returns a promise of the responses, with a timeout and an optional `AbortSignal`.
+- [dgram]: Add `COAP_OPTION_URI_QUERY` and the `query` option of `Coap.request()`; `logCoapMessage` decodes the Uri-Query options.
+- [dgram]: `Dgram.send()` accepts an optional callback with the send result; with a callback, a send error goes to the callback instead of the `'error'` event.
 - [utils]: Add `isPortFree`, `getFreePort` and `getFreePortRange` (`@matterbridge/utils/port`) for `tcp`, `udp4`, `udp6`, `udp` (both families) and `tcp+udp` ports.
 
 ### Changed

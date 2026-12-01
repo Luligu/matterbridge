@@ -9,7 +9,7 @@ import dgram from 'node:dgram';
 
 import { resetTest, setupTest } from '@matterbridge/test-utils/buntest/setup';
 
-import { Coap, COAP_OPTION_URI_PATH, type CoapMessage, COIOT_OPTION_DEVID, COIOT_OPTION_SERIAL, COIOT_OPTION_VALIDITY } from '../src/coap.js';
+import { Coap, COAP_OPTION_URI_PATH, COAP_OPTION_URI_QUERY, type CoapMessage, COIOT_OPTION_DEVID, COIOT_OPTION_SERIAL, COIOT_OPTION_VALIDITY } from '../src/coap.js';
 import { COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT } from '../src/multicast.js';
 
 /** A fake whose methods are bun:test mocks, typed like the object it stands in for. */
@@ -605,6 +605,128 @@ describe('Coap', () => {
     });
   });
 
+  describe('request', () => {
+    const sentMessage = (index = 0): CoapMessage => coap.decodeCoapMessage((mockSocket.send.mock.calls[index] as any[])[0] as Buffer);
+    const reply = (request: CoapMessage, address: string, code = 69, token = request.token): void => {
+      const message = coap.encodeCoapMessage({ version: 1, type: 1, tokenLength: token.length, code, messageId: 1, token, options: [], payload: Buffer.from('{"ok":true}') });
+      coap.onMessage(message, { address, family: 'IPv4', port: COAP_MULTICAST_PORT, size: message.length });
+    };
+
+    it('should resolve a unicast request with the first response from the destination', async () => {
+      const promise = coap.request({ path: ['cit', 's'], address: '192.168.1.100', timeout: 1000 });
+      const sendCall = mockSocket.send.mock.calls[0] as any[];
+      expect(sendCall[3]).toBe(COAP_MULTICAST_PORT);
+      expect(sendCall[4]).toBe('192.168.1.100');
+      const request = sentMessage();
+      expect(request.type).toBe(1);
+      expect(request.code).toBe(1);
+      expect(request.token.length).toBe(4);
+      expect(request.options.map((option) => option.value.toString())).toEqual(['cit', 's']);
+
+      reply(request, '192.168.1.200'); // Wrong sender
+      reply(request, '192.168.1.100', 69, Buffer.from('ffffffff', 'hex')); // Wrong token
+      reply(request, '192.168.1.100', 1); // A request, not a response
+      reply(request, '::ffff:192.168.1.100');
+
+      const responses = await promise;
+      expect(responses).toHaveLength(1);
+      expect(responses[0].rinfo.address).toBe('::ffff:192.168.1.100');
+      expect(responses[0].message.code).toBe(69);
+      expect(JSON.parse(responses[0].message.payload?.toString() ?? '')).toEqual({ ok: true });
+    });
+
+    it('should encode the query arguments as Uri-Query options after the Uri-Path options', async () => {
+      const promise = coap.request({ path: ['.well-known', 'core'], query: ['rt=temperature', 'if=sensor'], timeout: 10 });
+      const request = sentMessage();
+      expect(request.options.map((option) => [option.number, option.value.toString()])).toEqual([
+        [COAP_OPTION_URI_PATH, '.well-known'],
+        [COAP_OPTION_URI_PATH, 'core'],
+        [COAP_OPTION_URI_QUERY, 'rt=temperature'],
+        [COAP_OPTION_URI_QUERY, 'if=sensor'],
+      ]);
+      expect(await promise).toEqual([]);
+    });
+
+    it('should reject a unicast request when no response arrives within the timeout', async () => {
+      expect(coap.request({ address: '192.168.1.100', port: 5684, timeout: 10 })).rejects.toThrow('CoAP request to 192.168.1.100:5684 timed out after 10 ms');
+    });
+
+    it('should collect all the responses of a multicast request until the timeout', async () => {
+      const promise = coap.request({ path: ['cit', 'd'], payload: { query: 1 }, timeout: 50 });
+      const sendCall = mockSocket.send.mock.calls[0] as any[];
+      expect(sendCall[4]).toBe(COAP_MULTICAST_IPV4_ADDRESS);
+      const request = sentMessage();
+      expect(JSON.parse(request.payload?.toString() ?? '')).toEqual({ query: 1 });
+      reply(request, '192.168.1.101');
+      reply(request, '192.168.1.102');
+
+      const responses = await promise;
+      expect(responses.map((response) => response.rinfo.address)).toEqual(['192.168.1.101', '192.168.1.102']);
+    });
+
+    it('should treat a multicast destination address as a multicast request', async () => {
+      expect(await coap.request({ address: '224.0.1.188', timeout: 10 })).toEqual([]);
+      expect(await coap.request({ address: 'ff05::fd', timeout: 10 })).toEqual([]);
+    });
+
+    it('should reject without sending when the signal is already aborted', async () => {
+      const controller = new AbortController();
+      controller.abort(new Error('aborted before'));
+      expect(coap.request({ address: '192.168.1.100', signal: controller.signal })).rejects.toThrow('aborted before');
+      expect(mockSocket.send).not.toHaveBeenCalled();
+    });
+
+    it('should reject pending unicast and multicast requests when the signal aborts', async () => {
+      const controller = new AbortController();
+      const unicast = coap.request({ address: '192.168.1.100', timeout: 1000, signal: controller.signal });
+      const multicast = coap.request({ timeout: 1000, signal: controller.signal });
+      reply(sentMessage(1), '192.168.1.101');
+      const settled = Promise.allSettled([unicast, multicast]);
+      controller.abort(new Error('aborted while pending'));
+      const results = await settled;
+      expect(results.map((result) => (result.status === 'rejected' ? (result.reason as Error).message : result.status))).toEqual([
+        'aborted while pending',
+        'aborted while pending',
+      ]);
+    });
+
+    it('should remove the abort listener when the request settles', async () => {
+      const controller = new AbortController();
+      const removeEventListener = spyOn(controller.signal, 'removeEventListener');
+      const promise = coap.request({ address: '192.168.1.100', timeout: 1000, signal: controller.signal });
+      reply(sentMessage(), '192.168.1.100');
+      expect(await promise).toHaveLength(1);
+      expect(removeEventListener).toHaveBeenCalledWith('abort', expect.any(Function));
+      controller.abort();
+    });
+
+    it('should reject when the send fails', async () => {
+      mockSocket.send.mockImplementationOnce(((...args: any[]) => (args[5] as (error: Error | null) => void)(new Error('send failed'))) as any);
+      const errorListener = vi.fn();
+      coap.on('error', errorListener);
+      expect(coap.request({ address: '192.168.1.100', timeout: 1000 })).rejects.toThrow('send failed');
+      expect(errorListener).not.toHaveBeenCalled();
+    });
+
+    it('should reject when the send throws', async () => {
+      mockSocket.send.mockImplementationOnce(() => {
+        throw new Error('send throws');
+      });
+      expect(coap.request({ timeout: 1000 })).rejects.toThrow('send throws');
+    });
+
+    it('should reject when the message cannot be encoded', async () => {
+      expect(coap.request({ options: [{ number: 70000, value: Buffer.alloc(0) }] })).rejects.toThrow();
+      expect(mockSocket.send).not.toHaveBeenCalled();
+    });
+
+    it('should reject the pending requests when the socket is stopped', async () => {
+      const promise = coap.request({ timeout: 1000 });
+      coap.stop();
+      expect(promise).rejects.toThrow('CoAP socket stopped');
+    });
+  });
+
   describe('onMessage', () => {
     beforeEach(() => {
       spyOn(console, 'log').mockImplementation(() => {});
@@ -729,6 +851,22 @@ describe('Coap', () => {
 
       // Test passes if no exception is thrown
       expect(true).toBe(true);
+    });
+
+    it('should log CoAP message with URI_QUERY option', () => {
+      const message: CoapMessage = {
+        version: 1,
+        type: 0,
+        tokenLength: 0,
+        code: 1,
+        messageId: 1234,
+        token: Buffer.alloc(0),
+        options: [{ number: COAP_OPTION_URI_QUERY, value: Buffer.from('rt=temperature') }],
+      };
+
+      coap.logCoapMessage(message);
+
+      expect(coap.log.log).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/COAP_OPTION_URI_QUERY => .*rt=temperature/));
     });
 
     it('should log CoAP message with COIOT_OPTION_DEVID', () => {

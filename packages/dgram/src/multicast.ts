@@ -3,7 +3,7 @@
  * @description This file contains the class Multicast.
  * @author Luca Liguori
  * @created 2025-03-22
- * @version 1.0.2
+ * @version 1.0.3
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.

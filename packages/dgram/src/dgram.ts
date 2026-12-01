@@ -3,7 +3,7 @@
  * @description This file contains the class Dgram.
  * @author Luca Liguori
  * @created 2025-03-22
- * @version 1.1.0
+ * @version 1.1.1
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.
@@ -131,12 +131,15 @@ export class Dgram extends EventEmitter<DgramEvents> {
    * @param {Buffer} msg - The message buffer to send.
    * @param {string} serverAddress - The IPv4 address of the destination server.
    * @param {number} serverPort - The port of the destination server.
+   * @param {(error: Error | null) => void} [callback] - Optional callback invoked with the send result, before the 'sent' event. A send error is passed to the callback instead of the 'error' event.
    */
-  send(msg: Buffer, serverAddress: string, serverPort: number): void {
+  send(msg: Buffer, serverAddress: string, serverPort: number, callback?: (error: Error | null) => void): void {
     this.socket.send(msg, 0, msg.length, serverPort, serverAddress, (error: Error | null) => {
+      callback?.(error);
       if (error) {
         this.log.error(`Socket failed to send a message: ${getErrorMessage(error)}`);
-        this.emit('error', error);
+        // With a callback the caller handles the error: an 'error' event without listeners would throw.
+        if (!callback) this.emit('error', error);
         this.onError(error);
       } else {
         if (this.verbose) this.log.debug(`Socket sent ${BLUE}${msg.length}${db} bytes to ${BLUE}${serverAddress}${db}:${BLUE}${serverPort}${db}`);
