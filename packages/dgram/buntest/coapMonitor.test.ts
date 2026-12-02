@@ -102,17 +102,19 @@ describe('CoapMonitor', () => {
       expect(sendRequestSpy).toHaveBeenCalledTimes(sockets.length);
       for (const socket of sockets) {
         expect(sendRequestSpy).toHaveBeenCalledWith(socket);
-        expect(coapSendRequestSpy).toHaveBeenCalledWith(
-          COAP_MONITOR_REQUEST_MESSAGE_ID,
-          [
-            { number: COAP_OPTION_URI_PATH, value: Buffer.from('cit') },
-            { number: COAP_OPTION_URI_PATH, value: Buffer.from('d') },
-          ],
-          {},
-          undefined,
-          socket.multicastAddress,
-          socket.multicastPort,
-        );
+        for (const [index, segment] of ['s', 'd'].entries()) {
+          expect(coapSendRequestSpy).toHaveBeenCalledWith(
+            COAP_MONITOR_REQUEST_MESSAGE_ID + index,
+            [
+              { number: COAP_OPTION_URI_PATH, value: Buffer.from('cit') },
+              { number: COAP_OPTION_URI_PATH, value: Buffer.from(segment) },
+            ],
+            {},
+            undefined,
+            socket.multicastAddress,
+            socket.multicastPort,
+          );
+        }
       }
       expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Multicast loopback disabled'));
 

@@ -69,6 +69,8 @@ If you like this project and find it useful, please consider giving it a star on
 - [dgram]: `Multicast` without an interface name no longer joins its group on loopback addresses or on the excluded (VPN, virtual) interfaces.
 - [dgram]: Exclude the macOS `awdl`, `llw`, `anpi` and `bridge1xx` (Parallels, Internet Sharing) interfaces from the default interface selection.
 - [dgram]: `Multicast` and `Unicast` no longer throw `ERR_SOCKET_DGRAM_NOT_RUNNING` when stopped from a `'ready'` listener.
+- [dgram]: `logCoapMessage` decodes the Shelly Gen 1 `COIOT_OPTION_SERIAL` and `COIOT_OPTION_VALIDITY` options as little-endian, as the devices send them.
+- [dgram]: `CoapMonitor` with `--request` sends the multicast requests to both `/cit/s` and `/cit/d`, with consecutive message IDs.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

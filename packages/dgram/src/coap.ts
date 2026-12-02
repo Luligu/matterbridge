@@ -3,7 +3,7 @@
  * @description This file contains the class Coap.
  * @author Luca Liguori
  * @created 2025-03-22
- * @version 1.1.0
+ * @version 1.1.1
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.
@@ -721,21 +721,22 @@ export class Coap extends Multicast {
         );
       } else if (option.number === COIOT_OPTION_SERIAL) {
         /*
-         * This option is mandatory in status response and publishes. It is a uint16_t in network byte order which indicates a change in the status report.
+         * This option is mandatory in status response and publishes. It is a uint16_t which indicates a change in the status report.
+         * The spec says network byte order, but Shelly Gen 1 firmware sends it in little-endian byte order.
          * When a new status report is handled, all payload processing can be skipped if the serial number does not change from the last processed payload.
          * The value 0 is reserved and should not be sent. This allows easy initialization in the receiving devices.
          */
-        const serial = option.value.readUInt16BE(0);
+        const serial = option.value.readUInt16LE(0);
         this.log.info(`Option: COIOT_OPTION_SERIAL => 0x${option.value.toString('hex')} => serial: ${GREEN}${serial}${nf}`);
       } else if (option.number === COIOT_OPTION_VALIDITY) {
         /*
-         * COIOT_OPTION_STATUS_VALIDITY is a uint16_t in network byte order (big endian) that states the maximal time between this and the next status publish.
+         * COIOT_OPTION_STATUS_VALIDITY is a uint16_t (the spec says network byte order, but Shelly Gen 1 firmware sends little-endian) that states the maximal time between this and the next status publish.
          * This way a device can state its report interval. If a report is not received from this device after the interval has passed the device should be considered offline.
          * The LS bit of this option controls how the value is scaled:
          * - If the LS bit is 0, the value is number of 1/10 of seconds in the validity period, so 2 is 0.2 seconds, 10 is a second, 600 is a minute, 65534 is 109 minutes and 13 seconds.
          * - If the LS bit is 1, the value is number of 4 seconds interval in the whole interval. So 3 is 12 seconds, 11 is 44 seconds and 65535 is more than 3 days.
          */
-        const validity = option.value.readUInt16BE(0);
+        const validity = option.value.readUInt16LE(0);
         let validFor: number;
         if ((validity & 0x1) === 0) {
           validFor = Math.floor(validity / 10);

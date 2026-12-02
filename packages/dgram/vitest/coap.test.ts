@@ -6,7 +6,8 @@
 
 import dgram from 'node:dgram';
 
-import { setupTest } from '@matterbridge/test-utils/vitest/setup';
+import { loggerLogSpy, setupTest } from '@matterbridge/test-utils/vitest/setup';
+import { GREEN, LogLevel, nf } from 'node-ansi-logger';
 import type { Mocked } from 'vitest';
 
 import { Coap, COAP_OPTION_URI_PATH, COAP_OPTION_URI_QUERY, type CoapMessage, COIOT_OPTION_DEVID, COIOT_OPTION_SERIAL, COIOT_OPTION_VALIDITY } from '../src/coap.js';
@@ -884,7 +885,7 @@ describe('Coap', () => {
 
     it('should log CoAP message with COIOT_OPTION_SERIAL', () => {
       const serialBuffer = Buffer.alloc(2);
-      serialBuffer.writeUInt16BE(12345, 0);
+      serialBuffer.writeUInt16LE(12345, 0);
 
       const message: CoapMessage = {
         version: 1,
@@ -898,13 +899,12 @@ describe('Coap', () => {
 
       coap.logCoapMessage(message);
 
-      // Test passes if no exception is thrown
-      expect(true).toBe(true);
+      expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining(`=> 0x3930 => serial: ${GREEN}12345`));
     });
 
     it('should log CoAP message with COIOT_OPTION_VALIDITY', () => {
       const validityBuffer = Buffer.alloc(2);
-      validityBuffer.writeUInt16BE(100, 0); // Even number
+      validityBuffer.writeUInt16LE(100, 0); // Even number
 
       const message: CoapMessage = {
         version: 1,
@@ -918,13 +918,12 @@ describe('Coap', () => {
 
       coap.logCoapMessage(message);
 
-      // Test passes if no exception is thrown
-      expect(true).toBe(true);
+      expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining(`=> 0x6400 => valid for: ${GREEN}10${nf} seconds`));
     });
 
     it('should log CoAP message with COIOT_OPTION_VALIDITY (odd number)', () => {
       const validityBuffer = Buffer.alloc(2);
-      validityBuffer.writeUInt16BE(101, 0); // Odd number
+      validityBuffer.writeUInt16LE(101, 0); // Odd number
 
       const message: CoapMessage = {
         version: 1,
@@ -938,8 +937,7 @@ describe('Coap', () => {
 
       coap.logCoapMessage(message);
 
-      // Test passes if no exception is thrown
-      expect(true).toBe(true);
+      expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining(`=> 0x6500 => valid for: ${GREEN}404${nf} seconds`));
     });
 
     it('should log CoAP message with unknown option', () => {
