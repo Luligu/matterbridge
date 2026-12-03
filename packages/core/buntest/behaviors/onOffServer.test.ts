@@ -72,14 +72,14 @@ describe('MatterbridgeOnOffServer', () => {
     expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
 
     let listenerCalls = 0;
-    device.subscribeCommand(OnOff, 'on', ({ endpoint, context }) => {
+    device.subscribeCommand(OnOff, 'on', ({ attributes, endpoint, context }) => {
+      expect(attributes.onOff).toBe(true);
       expect(endpoint.agentFor(context).get(MatterbridgeOnOffServer).state.onOff).toBe(true);
       expect(endpoint.getAttribute(OnOff, 'onOff')).toBe(false);
       listenerCalls += 1;
     });
 
-    // Keep the original matter.js context so the command and listener share the same agent.
-    await device.act(async (agent) => agent.get(MatterbridgeOnOffServer).on());
+    await device.invokeBehaviorCommand(OnOff, 'on');
 
     expect(listenerCalls).toBe(1);
     expect(device.getAttribute(OnOff, 'onOff')).toBe(true);

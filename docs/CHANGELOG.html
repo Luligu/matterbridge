@@ -162,7 +162,11 @@
 <h3 id="added">Added</h3>
 <ul>
 <li>[dgram]: Add subpath exports for each module, in kebab-case as in <code>@matterbridge/utils</code> (e.g. <code>@matterbridge/dgram/mdns-scanner</code>).</li>
+<li>[dgram]: Add <code>Coap.request()</code>: a unicast or multicast CoAP request that returns a promise of the responses, with a timeout and an optional <code>AbortSignal</code>.</li>
+<li>[dgram]: Add <code>COAP_OPTION_URI_QUERY</code> and the <code>query</code> option of <code>Coap.request()</code>; <code>logCoapMessage</code> decodes the Uri-Query options.</li>
+<li>[dgram]: <code>Dgram.send()</code> accepts an optional callback with the send result; with a callback, a send error goes to the callback instead of the <code>&#39;error&#39;</code> event.</li>
 <li>[utils]: Add <code>isPortFree</code>, <code>getFreePort</code> and <code>getFreePortRange</code> (<code>@matterbridge/utils/port</code>) for <code>tcp</code>, <code>udp4</code>, <code>udp6</code>, <code>udp</code> (both families) and <code>tcp+udp</code> ports.</li>
+<li>[core]: <code>subscribeCommand()</code> listeners receive the executing cluster&#39;s typed pending state in <code>attributes</code>.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
@@ -180,11 +184,18 @@
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li>[core]: Share one mock remote context in <code>invokeBehaviorCommand()</code> so command listeners see pending attribute updates.</li>
+<li>[core]: Stabilize the Extractor Hood filter tests by writing a different timestamp and checking local and remote notifications separately.</li>
 <li>[core]: Work around a matter.js 0.18.1 spec violation that returns <code>CONSTRAINT_ERROR</code> for an invalid Closure Dimension <code>SetTarget.Speed</code> value even when Matter requires the field to be ignored because Speed is unsupported. See <a href="Matter.js-0.18.1.html#closure-dimension-settargetspeed-conformance">Matter.js 0.18.1</a>.</li>
 <li>[core]: Work around a matter.js 0.18.1 spec violation that returns <code>CONSTRAINT_ERROR</code> when an EVSE <code>SetTargets</code> request exceeds charging-target capacity, where Matter requires <code>RESOURCE_EXHAUSTED</code>. See <a href="Matter.js-0.18.1.html#energy-evse-settargets-conformance">Matter.js 0.18.1</a>.</li>
 <li>[dgram]: Fix the flaky <code>MdnsResponder</code> probe test: the random 0-250 ms first probe delay is pinned to 125 ms in the tests.</li>
 <li>[dgram]: Await the socket close in the <code>MdnsMonitor</code> and <code>CoapMonitor</code> tests, so their <code>Socket closed</code> logs no longer leak after the test files.</li>
 <li>[core]: Probe the free UDP port of the injected WebRTC media tracks on <code>0.0.0.0</code>, the address werift binds it on, instead of <code>127.0.0.1</code>.</li>
+<li>[dgram]: <code>Multicast</code> without an interface name no longer joins its group on loopback addresses or on the excluded (VPN, virtual) interfaces.</li>
+<li>[dgram]: Exclude the macOS <code>awdl</code>, <code>llw</code>, <code>anpi</code> and <code>bridge1xx</code> (Parallels, Internet Sharing) interfaces from the default interface selection.</li>
+<li>[dgram]: <code>Multicast</code> and <code>Unicast</code> no longer throw <code>ERR_SOCKET_DGRAM_NOT_RUNNING</code> when stopped from a <code>&#39;ready&#39;</code> listener.</li>
+<li>[dgram]: <code>logCoapMessage</code> decodes the Shelly Gen 1 <code>COIOT_OPTION_SERIAL</code> and <code>COIOT_OPTION_VALIDITY</code> options as little-endian, as the devices send them.</li>
+<li>[dgram]: <code>CoapMonitor</code> with <code>--request</code> sends the multicast requests to both <code>/cit/s</code> and <code>/cit/d</code>, with consecutive message IDs.</li>
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3115-2026-11-27">[3.11.5] - 2026-11-27</h2>

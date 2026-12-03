@@ -77,6 +77,8 @@
  * - MoveToLevelWithOnOff (0x04) [M]:
  *     request: LevelControl.MoveToLevelRequest (same fields as MoveToLevel; also updates OnOff)
  *     skipped if: never (ExecuteIfOff does not apply)
+ *     result (when the OnOff cluster is present): reaching MinLevel turns the device off.
+ *       A target above MinLevel turns the device on if it was off.
  *
  * - MoveWithOnOff (0x05) [M]:
  *     request: LevelControl.MoveRequest (same fields as Move; also updates OnOff)
@@ -85,6 +87,8 @@
  * - StepWithOnOff (0x06) [M]:
  *     request: LevelControl.StepRequest (same fields as Step; also updates OnOff)
  *     skipped if: request.stepSize === 0 (INVALID_COMMAND; ExecuteIfOff does not apply)
+ *     result (when the OnOff cluster is present): reaching MinLevel turns the device off.
+ *       A target above MinLevel turns the device on if it was off.
  *
  * - StopWithOnOff (0x07) [M]:
  *     request: LevelControl.StopRequest (same fields as Stop)

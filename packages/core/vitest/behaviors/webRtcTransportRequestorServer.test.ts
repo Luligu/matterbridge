@@ -125,7 +125,7 @@ describe('MatterbridgeWebRtcTransportRequestorServer', () => {
     });
 
     try {
-      await device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request));
+      await device.invokeBehaviorCommand(WebRtcTransportRequestor, command, request);
 
       expect(handler).toHaveBeenCalledWith(request);
       expect(loggerLogSpy).toHaveBeenCalledWith(
@@ -133,12 +133,19 @@ describe('MatterbridgeWebRtcTransportRequestorServer', () => {
         expect.stringMatching(new RegExp(`^MatterbridgeWebRtcTransportRequestorServer: .* \\(endpoint ${device.id}\\.${device.number}\\)$`)),
       );
       expect(listener).toHaveBeenCalledTimes(1);
-      expect(listener).toHaveBeenCalledWith({ command, cluster: 'webRtcTransportRequestor', request, endpoint: device, context: expect.anything() });
+      expect(listener).toHaveBeenCalledWith({
+        command,
+        cluster: 'webRtcTransportRequestor',
+        request,
+        endpoint: device,
+        attributes: expect.anything(),
+        context: expect.anything(),
+      });
 
       // A command rejected by the inherited handler does not notify the subscribers.
       listener.mockClear();
       handler.mockRejectedValueOnce(new Error('Rejected signaling'));
-      await expect(device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request))).rejects.toThrow('Rejected signaling');
+      await expect(device.invokeBehaviorCommand(WebRtcTransportRequestor, command, request)).rejects.toThrow('Rejected signaling');
 
       expect(listener).not.toHaveBeenCalled();
     } finally {

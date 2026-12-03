@@ -61,12 +61,19 @@ describe('MatterbridgeWebRtcTransportRequestorServer', () => {
     const handler = spyOn(WebRtcTransportRequestorServer.prototype, command).mockImplementation(async () => {
       expect(listener).not.toHaveBeenCalled();
     });
-    const invoke = async (): Promise<void> => device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request));
+    const invoke = async (): Promise<void> => device.invokeBehaviorCommand(WebRtcTransportRequestor, command, request);
     try {
       await invoke();
       expect(handler).toHaveBeenCalledWith(request);
       expect(listener).toHaveBeenCalledTimes(1);
-      expect(listener).toHaveBeenCalledWith({ command, cluster: 'webRtcTransportRequestor', request, endpoint: device, context: expect.anything() });
+      expect(listener).toHaveBeenCalledWith({
+        command,
+        cluster: 'webRtcTransportRequestor',
+        request,
+        endpoint: device,
+        attributes: expect.anything(),
+        context: expect.anything(),
+      });
 
       // Rejected by the inherited handler: not announced.
       listener.mockClear();
@@ -78,7 +85,9 @@ describe('MatterbridgeWebRtcTransportRequestorServer', () => {
     }
 
     // The real inherited handler rejects without a remote session: not announced either.
-    expect(invoke()).rejects.toThrow('This operation requires an authenticated remote session');
+    expect(device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request))).rejects.toThrow(
+      'This operation requires an authenticated remote session',
+    );
     expect(listener).not.toHaveBeenCalled();
   });
 });

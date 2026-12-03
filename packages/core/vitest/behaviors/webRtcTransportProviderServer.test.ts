@@ -114,16 +114,16 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([]);
     expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toEqual([]);
 
-    await expect(
-      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
-    ).resolves.toBeUndefined();
+    const response = await endpoint.act(async (agent) =>
+      agent.get(MatterbridgeWebRtcTransportProviderServer).solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+    );
+    expect(response.webRtcSessionId).toBe(0);
 
     clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
     expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining({ videoStreamId: 0, streamUsage: StreamUsage.LiveView })]);
     expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toEqual([expect.objectContaining({ audioStreamId: 0, streamUsage: StreamUsage.LiveView })]);
     const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-    expect(currentSessions[0].videoStreams).toEqual([0]);
-    expect(currentSessions[0].audioStreams).toEqual([0]);
+    expect(currentSessions[0]).toMatchObject({ peerNodeId: NodeId(0), fabricIndex: FabricIndex(1), videoStreams: [0], audioStreams: [0] });
   });
 
   it('should solicit an offer with automatically assigned video and audio streams when none are provided', async () => {

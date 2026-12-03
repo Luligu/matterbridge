@@ -44,6 +44,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [dgram]: Add `COAP_OPTION_URI_QUERY` and the `query` option of `Coap.request()`; `logCoapMessage` decodes the Uri-Query options.
 - [dgram]: `Dgram.send()` accepts an optional callback with the send result; with a callback, a send error goes to the callback instead of the `'error'` event.
 - [utils]: Add `isPortFree`, `getFreePort` and `getFreePortRange` (`@matterbridge/utils/port`) for `tcp`, `udp4`, `udp6`, `udp` (both families) and `tcp+udp` ports.
+- [core]: `subscribeCommand()` listeners receive the executing cluster's typed pending state in `attributes`.
 
 ### Changed
 
@@ -61,6 +62,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Fixed
 
+- [core]: Share one mock remote context in `invokeBehaviorCommand()` so command listeners see pending attribute updates.
+- [core]: Stabilize the Extractor Hood filter tests by writing a different timestamp and checking local and remote notifications separately.
 - [core]: Work around a matter.js 0.18.1 spec violation that returns `CONSTRAINT_ERROR` for an invalid Closure Dimension `SetTarget.Speed` value even when Matter requires the field to be ignored because Speed is unsupported. See [Matter.js 0.18.1](Matter.js-0.18.1.md#closure-dimension-settargetspeed-conformance).
 - [core]: Work around a matter.js 0.18.1 spec violation that returns `CONSTRAINT_ERROR` when an EVSE `SetTargets` request exceeds charging-target capacity, where Matter requires `RESOURCE_EXHAUSTED`. See [Matter.js 0.18.1](Matter.js-0.18.1.md#energy-evse-settargets-conformance).
 - [dgram]: Fix the flaky `MdnsResponder` probe test: the random 0-250 ms first probe delay is pinned to 125 ms in the tests.

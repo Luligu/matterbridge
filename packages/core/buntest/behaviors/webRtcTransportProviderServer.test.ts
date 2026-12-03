@@ -162,10 +162,13 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     await empty.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 0 });
     await empty.invokeBehaviorCommand(AV, 'audioStreamDeallocate', { audioStreamId: 0 });
     await empty.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
-    await solicit(empty);
+    const response = await empty.act(async (agent) =>
+      agent.get(MatterbridgeWebRtcTransportProviderServer).solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+    );
+    expect(response.webRtcSessionId).toBe(0);
     clearExpectedWarnings(NO_VIDEO_CODEC);
     expect([referenceCount(empty, 'allocatedVideoStreams'), referenceCount(empty, 'allocatedAudioStreams')]).toEqual([1, 1]);
-    expect(sessions(empty)[0]).toMatchObject({ videoStreams: [0], audioStreams: [0] });
+    expect(sessions(empty)[0]).toMatchObject({ peerNodeId: NodeId(0).toString(), fabricIndex: FabricIndex(1), videoStreams: [0], audioStreams: [0] });
   });
 
   test('sessions are solicited and provided, track the stream reference counts, and end', async () => {

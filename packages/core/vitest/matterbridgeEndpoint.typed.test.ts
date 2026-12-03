@@ -38,9 +38,10 @@ import {
   flushServerNode,
 } from '@matterbridge/test-utils/vitest/matter';
 import { setupTest } from '@matterbridge/test-utils/vitest/setup';
+import { expectTypeOf } from 'vitest';
 
 import { MatterbridgeBindingServer } from '../src/behaviors/bindingServer.js';
-import { genericSwitch, onOffPlugInUnit, rainSensor, thermostat } from '../src/matterbridgeDeviceTypes.js';
+import { genericSwitch, onOffPlugInUnit, rainSensor, speaker, thermostat } from '../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../src/matterbridgeEndpoint.js';
 import { internalFor } from '../src/matterbridgeEndpointHelpers.js';
 
@@ -599,15 +600,27 @@ describe('Matterbridge Endpoint Typed Checks', () => {
       });
       expect(subscribeFromServer).toBe(device);
 
-      const subscribeFromCluster: MatterbridgeEndpoint = device.subscribeCommand(Identify, 'identify', ({ command, cluster, request, endpoint, context }) => {
+      const subscribeFromCluster: MatterbridgeEndpoint = device.subscribeCommand(Identify, 'identify', ({ command, cluster, request, endpoint, context, attributes }) => {
         const identifyTime: number = request.identifyTime;
         const commandName: string = command;
         const clusterName: string = cluster;
         const commandEndpoint: MatterbridgeEndpoint = endpoint;
+        const identifyTimeAttribute: number = attributes.identifyTime;
       });
       expect(subscribeFromCluster).toBe(device);
 
+      const subscribeAttributesFromBehavior: MatterbridgeEndpoint = device.subscribeCommand(IdentifyBehavior, 'identify', ({ attributes }) => {
+        const identifyTypeAttribute: Identify.IdentifyType = attributes.identifyType;
+      });
+      expect(subscribeAttributesFromBehavior).toBe(device);
+
       if (await Promise.resolve(process.env.MATTERBRIDGE_TYPECHECK_NEGATIVE === '1')) {
+        // @ts-expect-error intentional type-check guard for the attributes of the ClusterType overload
+        device.subscribeCommand(Identify, 'identify', ({ attributes }) => attributes.notAnAttribute);
+        device.subscribeCommand(IdentifyBehavior, 'identify', ({ attributes }) => {
+          // @ts-expect-error intentional type-check guard for the attribute value type of the Behavior.Type overload
+          const identifyTime: string = attributes.identifyTime;
+        });
         // @ts-expect-error intentional type-check guard for Behavior.Type command overload
         device.subscribeCommand(IdentifyBehavior, 'moveToLevel', () => {});
         // @ts-expect-error intentional type-check guard for ClusterType command overload
@@ -617,6 +630,49 @@ describe('Matterbridge Endpoint Typed Checks', () => {
         // @ts-expect-error intentional type-check guard for ClusterType request type
         device.subscribeCommand(Identify, 'identify', (data: { request: { effectIdentifier: number } }) => {});
       }
+    } finally {
+      await deleteDevice(aggregator, device);
+    }
+  });
+
+  test('should expose supported OnOff attributes and allow feature-dependent attributes to be absent', async () => {
+    const device = new MatterbridgeEndpoint(speaker, { id: 'SpeakerSubscribeCommandTypeCheck', number: EndpointNumber(914) }, true);
+    device.createOnOffClusterServer();
+    device.createLevelControlClusterServer();
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBe(true);
+
+    try {
+      const lighting = OnOffServer.with(OnOff.Feature.Lighting);
+      const altered = lighting.alter({ attributes: { onTime: { optional: false } } });
+      const calls: string[] = [];
+
+      device.subscribeCommand(OnOff, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('cluster');
+      });
+
+      device.subscribeCommand(lighting, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('behavior');
+      });
+
+      device.subscribeCommand(altered, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('altered behavior');
+      });
+
+      await device.invokeBehaviorCommand(OnOff, 'on');
+      expect(calls).toEqual(['cluster', 'behavior', 'altered behavior']);
     } finally {
       await deleteDevice(aggregator, device);
     }

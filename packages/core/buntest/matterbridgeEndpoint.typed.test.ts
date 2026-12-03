@@ -17,7 +17,7 @@
 const MATTER_PORT = 11700;
 const NAME = 'EndpointTypeChecks';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, expectTypeOf, test, vi } from 'bun:test';
 
 import { OnOffServer } from '@matter/main/behaviors/on-off';
 import type { ActionContext } from '@matter/node';
@@ -42,7 +42,7 @@ import {
 import { setupTest } from '@matterbridge/test-utils/buntest/setup';
 
 import { MatterbridgeBindingServer } from '../src/behaviors/bindingServer.js';
-import { genericSwitch, onOffPlugInUnit, rainSensor, thermostat } from '../src/matterbridgeDeviceTypes.js';
+import { genericSwitch, onOffPlugInUnit, rainSensor, speaker, thermostat } from '../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../src/matterbridgeEndpoint.js';
 import { internalFor } from '../src/matterbridgeEndpointHelpers.js';
 
@@ -619,6 +619,49 @@ describe('Matterbridge Endpoint Typed Checks', () => {
         // @ts-expect-error intentional type-check guard for ClusterType request type
         device.subscribeCommand(Identify, 'identify', (data: { request: { effectIdentifier: number } }) => {});
       }
+    } finally {
+      await deleteDevice(aggregator, device);
+    }
+  });
+
+  test('should expose supported OnOff attributes and allow feature-dependent attributes to be absent', async () => {
+    const device = new MatterbridgeEndpoint(speaker, { id: 'SpeakerSubscribeCommandTypeCheck', number: EndpointNumber(914) }, true);
+    device.createOnOffClusterServer();
+    device.createLevelControlClusterServer();
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBe(true);
+
+    try {
+      const lighting = OnOffServer.with(OnOff.Feature.Lighting);
+      const altered = lighting.alter({ attributes: { onTime: { optional: false } } });
+      const calls: string[] = [];
+
+      device.subscribeCommand(OnOff, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('cluster');
+      });
+
+      device.subscribeCommand(lighting, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('behavior');
+      });
+
+      device.subscribeCommand(altered, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('altered behavior');
+      });
+
+      await device.invokeBehaviorCommand(OnOff, 'on');
+      expect(calls).toEqual(['cluster', 'behavior', 'altered behavior']);
     } finally {
       await deleteDevice(aggregator, device);
     }
