@@ -533,7 +533,7 @@ describe('Multicast', () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('join failed string'));
   });
 
-  test('should join only the external IPv6 interfaces when no interface name is given', () => {
+  test('should join loopback and skip the excluded IPv6 interfaces when no interface name is given', () => {
     mcast = new Multicast('Multicast', COAP_MULTICAST_IPV6_ADDRESS, COAP_MULTICAST_PORT, 'udp6', true, undefined, '::');
     vi.spyOn(os, 'networkInterfaces').mockReturnValue({
       // oxfmt-ignore
@@ -555,14 +555,16 @@ describe('Multicast', () => {
 
     mcast.onListening({ address: '::', family: 'IPv6', port: COAP_MULTICAST_PORT });
 
+    const lo0 = process.platform === 'win32' ? 'fe80::1%1' : 'fe80::1%lo0';
     const en0 = process.platform === 'win32' ? 'fe80::10%4' : 'fe80::10%en0';
-    expect(addMembershipSpy).toHaveBeenCalledTimes(1);
+    expect(addMembershipSpy).toHaveBeenCalledTimes(2);
+    expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, lo0);
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, en0);
-    expect(mcast.joinedInterfaces).toEqual([en0]);
+    expect(mcast.joinedInterfaces).toEqual([lo0, en0]);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('skipping excluded interface'));
   });
 
-  test('should join only the external IPv4 interfaces when no interface name is given', () => {
+  test('should join loopback and skip the excluded IPv4 interfaces when no interface name is given', () => {
     mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, undefined, '0.0.0.0', '192.168.1.10');
     vi.spyOn(os, 'networkInterfaces').mockReturnValue({
       // oxfmt-ignore
@@ -578,9 +580,10 @@ describe('Multicast', () => {
 
     mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
 
-    expect(addMembershipSpy).toHaveBeenCalledTimes(1);
+    expect(addMembershipSpy).toHaveBeenCalledTimes(2);
+    expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '127.0.0.1');
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '192.168.1.10');
-    expect(mcast.joinedInterfaces).toEqual(['192.168.1.10']);
+    expect(mcast.joinedInterfaces).toEqual(['127.0.0.1', '192.168.1.10']);
   });
 
   test('should join the loopback interface when it is named explicitly', () => {
@@ -600,6 +603,44 @@ describe('Multicast', () => {
     expect(addMembershipSpy).toHaveBeenCalledTimes(1);
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '127.0.0.1');
     expect(mcast.joinedInterfaces).toEqual(['127.0.0.1']);
+  });
+
+  test('should warn listing the excluded interfaces when no interface was joined', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, undefined, '0.0.0.0', '100.64.0.1');
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      // oxfmt-ignore
+      utun4: [{ address: '100.64.0.1', netmask: '255.192.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '100.64.0.1/10' }],
+      // oxfmt-ignore
+      'vEthernet (External)': [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:10', internal: false, cidr: '192.168.1.10/24' }],
+    });
+    const addMembershipSpy = vi.spyOn(mcast.socket as any, 'addMembership').mockImplementation(() => {});
+    for (const method of ['setBroadcast', 'setTTL', 'setMulticastTTL', 'setMulticastLoopback', 'setMulticastInterface'])
+      vi.spyOn(mcast.socket as any, method).mockImplementation(() => {});
+
+    mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
+
+    expect(addMembershipSpy).not.toHaveBeenCalled();
+    expect(mcast.joinedInterfaces).toEqual([]);
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('did not join multicast group'));
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('vEthernet (External)'));
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Set the interface name'));
+  });
+
+  test('should warn without the excluded interfaces when the named interface was not joined', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, 'eth9', '0.0.0.0', '192.168.1.10');
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      // oxfmt-ignore
+      en0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:10', internal: false, cidr: '192.168.1.10/24' }],
+    });
+    const addMembershipSpy = vi.spyOn(mcast.socket as any, 'addMembership').mockImplementation(() => {});
+    for (const method of ['setBroadcast', 'setTTL', 'setMulticastTTL', 'setMulticastLoopback', 'setMulticastInterface'])
+      vi.spyOn(mcast.socket as any, method).mockImplementation(() => {});
+
+    mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
+
+    expect(addMembershipSpy).not.toHaveBeenCalled();
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('did not join multicast group'));
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Set the interface name'));
   });
 
   test('should not throw when stopped from a ready listener', async () => {

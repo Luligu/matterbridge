@@ -191,7 +191,8 @@
 <li>[dgram]: Fix the flaky <code>MdnsResponder</code> probe test: the random 0-250 ms first probe delay is pinned to 125 ms in the tests.</li>
 <li>[dgram]: Await the socket close in the <code>MdnsMonitor</code> and <code>CoapMonitor</code> tests, so their <code>Socket closed</code> logs no longer leak after the test files.</li>
 <li>[core]: Probe the free UDP port of the injected WebRTC media tracks on <code>0.0.0.0</code>, the address werift binds it on, instead of <code>127.0.0.1</code>.</li>
-<li>[dgram]: <code>Multicast</code> without an interface name no longer joins its group on loopback addresses or on the excluded (VPN, virtual) interfaces.</li>
+<li>[dgram]: <code>Multicast</code> without an interface name no longer joins its group on the excluded (VPN, virtual) interfaces.</li>
+<li>[dgram]: <code>Multicast</code> warns when it joins its group on no interface, listing the skipped excluded interfaces.</li>
 <li>[dgram]: Exclude the macOS <code>awdl</code>, <code>llw</code>, <code>anpi</code> and <code>bridge1xx</code> (Parallels, Internet Sharing) interfaces from the default interface selection.</li>
 <li>[dgram]: <code>Multicast</code> and <code>Unicast</code> no longer throw <code>ERR_SOCKET_DGRAM_NOT_RUNNING</code> when stopped from a <code>&#39;ready&#39;</code> listener.</li>
 <li>[dgram]: <code>logCoapMessage</code> decodes the Shelly Gen 1 <code>COIOT_OPTION_SERIAL</code> and <code>COIOT_OPTION_VALIDITY</code> options as little-endian, as the devices send them.</li>

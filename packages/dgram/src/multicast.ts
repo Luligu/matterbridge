@@ -3,7 +3,7 @@
  * @description This file contains the class Multicast.
  * @author Luca Liguori
  * @created 2025-03-22
- * @version 1.0.3
+ * @version 1.0.4
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.
@@ -30,7 +30,7 @@ import os from 'node:os';
 
 import { getErrorMessage } from '@matterbridge/utils/error';
 // AnsiLogger imports
-import { BLUE, CYAN, db, RED, YELLOW } from 'node-ansi-logger';
+import { BLUE, CYAN, db, RED, wr, YELLOW } from 'node-ansi-logger';
 
 // Dgram imports
 import { Dgram, interfaceZone } from './dgram.js';
@@ -144,17 +144,17 @@ export class Multicast extends Dgram {
     this.socket.setMulticastLoopback(true);
     this.log.debug(`Dgram multicast socket multicast loopback enabled`);
     // Find the correct network interfaces and join the multicast group on each interface. For IPv6, we will use the scope ID if available. If not available, we will use the Unique Local Address.
-    Object.entries(os.networkInterfaces()).forEach(([name, nameInterfaces]) => {
+    const excludedInterfaces: string[] = [];
+    Object.entries(os.networkInterfaces()).forEach(([name, interfaces]) => {
       this.log.debug(`Dgram multicast socket processing interface ${CYAN}${name}${db}`);
-      if (!nameInterfaces) return;
+      if (!interfaces) return;
       if (this.interfaceName && name !== this.interfaceName) return; // Only process the specified interface
       // Without an explicit interface, skip the excluded (VPN, virtual, AirDrop...) interfaces
       if (!this.interfaceName && this.excludedInterfaceNamePattern.test(name)) {
         this.log.debug(`Dgram multicast socket skipping excluded interface ${CYAN}${name}${db}`);
+        excludedInterfaces.push(name);
         return;
       }
-      // Without an explicit interface, ignore the internal (loopback) addresses
-      const interfaces = this.interfaceName ? nameInterfaces : nameInterfaces.filter((iface) => !iface.internal);
       let iface;
       let membershipInterface;
       // Find the first ipv4 interface
@@ -204,6 +204,15 @@ export class Multicast extends Dgram {
         }
       }
     });
+    // A socket that joined no interface is ready but never receives the group traffic: warn instead of failing silently.
+    if (this.joinedInterfaces.length === 0) {
+      this.log.warn(
+        `Dgram multicast socket did not join multicast group ${BLUE}${this.multicastAddress}${wr} on any interface` +
+          (excludedInterfaces.length > 0
+            ? `: skipped the excluded interfaces ${excludedInterfaces.map((name) => `${CYAN}${name}${wr}`).join(', ')}. Set the interface name to use one of them`
+            : ''),
+      );
+    }
     let interfaceAddress = this.outgoingInterfaceAddress ?? this.interfaceAddress;
     // If the interfaceAddress is 0.0.0.0, we need to set the default outgoing multicast interface to the first found IPv4 address.
     if (!this.outgoingInterfaceAddress && this.socketType === 'udp4' && this.interfaceAddress === '0.0.0.0') {
