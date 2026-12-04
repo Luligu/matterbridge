@@ -16,6 +16,7 @@ import path from 'node:path';
 import { StorageContext } from '@matter/general';
 import { BasicInformationServer } from '@matter/node/behaviors/basic-information';
 import { PowerSourceServer } from '@matter/node/behaviors/power-source';
+import { TimeSynchronizationClient } from '@matter/node/behaviors/time-synchronization';
 import { Identify, PowerSource, PressureMeasurement, RelativeHumidityMeasurement, TemperatureMeasurement } from '@matter/types/clusters';
 import { FabricIndex } from '@matter/types/datatype';
 import { closeServerNodeStores, getSharedMatterbridge } from '@matterbridge/test-utils/buntest/matter';
@@ -403,6 +404,8 @@ describe('MatterNode', () => {
     expect(invalidServerNode.state.basicInformation.configurationVersion).toBe(1);
     expect(invalidServerNode.behaviors.has(PowerSourceServer.with(PowerSource.Feature.Wired))).toBe(true);
     expect(invalidServerNode.behaviors.has(MatterbridgeTimeSynchronizationServer)).toBe(true);
+    expect(invalidServerNode.type.clientClusters['timeSynchronization']).toBe(TimeSynchronizationClient);
+    expect(invalidServerNode.state.descriptor.clientList).toContain(TimeSynchronizationClient.cluster.id);
     expect(invalidServerNode.behaviors.has(MatterbridgeTlsCertificateManagementServer)).toBe(true);
     expect(invalidServerNode.behaviors.has(MatterbridgeTlsClientManagementServer)).toBe(true);
     const powerSourceState = invalidServerNode.stateOf(PowerSourceServer.with(PowerSource.Feature.Wired));
@@ -456,6 +459,7 @@ describe('MatterNode', () => {
     // Without --root-camera, the Root endpoint SHALL NOT expose the Power Source and the camera Root Node clusters.
     expect(matter.serverNode?.behaviors.has(PowerSourceServer.with(PowerSource.Feature.Wired))).toBeFalsy();
     expect(matter.serverNode?.behaviors.has(MatterbridgeTimeSynchronizationServer)).toBeFalsy();
+    expect(matter.serverNode?.type.clientClusters['timeSynchronization']).toBeUndefined();
     expect(matter.serverNode?.behaviors.has(MatterbridgeTlsCertificateManagementServer)).toBeFalsy();
     expect(matter.serverNode?.behaviors.has(MatterbridgeTlsClientManagementServer)).toBeFalsy();
   });

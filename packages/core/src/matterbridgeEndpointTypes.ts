@@ -113,18 +113,22 @@ export interface MatterbridgeEndpointOptions {
 
 /**
  * Data passed to a listener subscribed with `subscribeCommand()` when the command has been executed.
- *
- * It mirrors the payload of `addCommandHandler()` without `attributes`: the listener is notified after the cluster state
- * has already been updated, so it has no transactional state to write to.
  */
 // oxlint-disable-next-line typescript/no-explicit-any
-export interface SubscribeCommandData<R = any> {
+export interface SubscribeCommandData<R = any, A = Record<string, unknown>> {
   /** The camelCase name of the command that was executed (i.e. `playChimeSound`). */
   command: string;
   /** The behavior id of the cluster that executed the command (i.e. `chime`). */
   cluster: string;
   /** The request payload of the command. It is an empty object for commands without payload. */
   request: R;
+  /**
+   * The live pending state of the cluster behavior that executed the command.
+   * It reflects the writes already made by the command implementation. It is typed by the overload of `subscribeCommand()` used.
+   * Feature-dependent and optional attributes may be absent from the installed behavior.
+   * Use it within the synchronous listener and copy any values needed for deferred work.
+   */
+  attributes: A;
   /** The endpoint that executed the command. */
   endpoint: MatterbridgeEndpoint;
   /** The Matter action context of the invoke. It is valid only for the synchronous body of the listener. */
@@ -133,10 +137,10 @@ export interface SubscribeCommandData<R = any> {
 
 /**
  * Listener subscribed to a cluster command with `subscribeCommand()`.
- * It cannot be async: the command observable is emitted synchronously inside the still open invoke transaction.
+ * The command observable calls the listener synchronously inside the open invoke transaction and ignores its return value.
  */
 // oxlint-disable-next-line typescript/no-explicit-any
-export type SubscribeCommandListener<R = any> = (data: SubscribeCommandData<R>) => void;
+export type SubscribeCommandListener<R = any, A = Record<string, unknown>> = (data: SubscribeCommandData<R, A>) => void;
 
 /**
  * Observable added to the cluster events object for a cluster command subscribed with `subscribeCommand()`.

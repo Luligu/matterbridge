@@ -36,7 +36,7 @@ import { createHash } from 'node:crypto';
 
 // @matter
 import { Lifecycle, Observable } from '@matter/general';
-import { type ActionContext, type Behavior, ClusterBehavior, type Endpoint } from '@matter/node';
+import { type ActionContext, type Behavior, ClusterBehavior, type Endpoint, RemoteActorContext, ServerNode } from '@matter/node';
 // @matter behaviors
 import { ActivatedCarbonFilterMonitoringServer } from '@matter/node/behaviors/activated-carbon-filter-monitoring';
 import { AirQualityServer } from '@matter/node/behaviors/air-quality';
@@ -87,6 +87,7 @@ import { TotalVolatileOrganicCompoundsConcentrationMeasurementServer } from '@ma
 import { UserLabelServer } from '@matter/node/behaviors/user-label';
 import { WaterTankLevelMonitoringServer } from '@matter/node/behaviors/water-tank-level-monitoring';
 import { WindowCoveringClient } from '@matter/node/behaviors/window-covering';
+import { ProtocolMocks } from '@matter/protocol';
 // @matter types
 import { type ClusterType, getClusterNameById } from '@matter/types/cluster';
 import { ActivatedCarbonFilterMonitoring } from '@matter/types/clusters/activated-carbon-filter-monitoring';
@@ -147,7 +148,7 @@ import { UserLabel } from '@matter/types/clusters/user-label';
 import { ValveConfigurationAndControl } from '@matter/types/clusters/valve-configuration-and-control';
 import { WaterTankLevelMonitoring } from '@matter/types/clusters/water-tank-level-monitoring';
 import { WindowCovering } from '@matter/types/clusters/window-covering';
-import { type ClusterId, NodeId, type VendorId } from '@matter/types/datatype';
+import { type ClusterId, FabricIndex, NodeId, type VendorId } from '@matter/types/datatype';
 import { type MeasurementAccuracy, MeasurementType, type Semtag } from '@matter/types/globals';
 // @matterbridge
 import { deepEqual } from '@matterbridge/utils/deep-equal';
@@ -581,7 +582,7 @@ export function getBehavior(endpoint: MatterbridgeEndpoint, cluster: Behavior.Ty
 }
 
 /**
- * Invokes a command on the specified behavior of the endpoint. Used ONLY in Jest tests.
+ * Invokes a behavior command directly in a mock Matter command context.
  *
  * @param {MatterbridgeEndpoint} endpoint - The endpoint to invoke the command on.
  * @param {Behavior.Type | ClusterType | ClusterId | string} cluster - The cluster to invoke the command on.
@@ -591,7 +592,7 @@ export function getBehavior(endpoint: MatterbridgeEndpoint, cluster: Behavior.Ty
  *
  * @returns {Promise<boolean>} A promise that resolves to true if the command was invoked successfully, false otherwise.
  *
- * @deprecated Used ONLY in Jest tests.
+ * @deprecated For tests only.
  */
 export async function invokeBehaviorCommand(
   endpoint: MatterbridgeEndpoint,
@@ -608,45 +609,48 @@ export async function invokeBehaviorCommand(
 
   // oxlint-disable-next-line no-param-reassign
   command = command.includes('.') ? (command.split('.')[1] as CommandHandlers) : command;
-  let invoked = true;
-  await endpoint.act(async (agent) => {
-    const behavior = (agent as unknown as Record<string, Record<string, Function> | undefined>)[behaviorId];
-    const handler = behavior?.[command];
-    if (typeof handler !== 'function') {
-      endpoint.log?.error(
-        `invokeBehaviorCommand error: command ${hk}${command}${er} not found on agent for endpoint ${or}${endpoint.maybeId}${er}:${or}${endpoint.maybeNumber}${er}`,
-      );
-      invoked = false;
-      return;
-    }
+  endpoint.construction.assert(endpoint.toString());
+  // Resolve the node that owns the endpoint: the shared environment holds only the last ServerNode created.
+  let owner: Endpoint | undefined = endpoint.owner;
+  while (owner !== undefined && !(owner instanceof ServerNode)) owner = owner.owner;
+  /* v8 ignore next -- A constructed endpoint is always installed in a server node. */
+  if (owner === undefined) throw new Error(`invokeBehaviorCommand: endpoint ${endpoint.maybeId}:${endpoint.maybeNumber} is not installed in a server node`);
+  const node = owner as ServerNode;
+  const session = new ProtocolMocks.NodeSession({ fabricIndex: FabricIndex(1), peerNodeId: NodeId(100) });
+  const exchange = new ProtocolMocks.Exchange({ context: { session } });
+  let invoked: boolean;
+  try {
+    invoked = await RemoteActorContext({ node, exchange, command: true }).act(async (context) => {
+      // The command and its listeners resolve their agents using the same context and see the same pending state.
+      const agent = endpoint.agentFor(context);
+      const behavior = (agent as unknown as Record<string, Record<string, Function> | undefined>)[behaviorId];
+      const handler = behavior?.[command];
+      if (typeof handler !== 'function') {
+        endpoint.log?.error(
+          `invokeBehaviorCommand error: command ${hk}${command}${er} not found on agent for endpoint ${or}${endpoint.maybeId}${er}:${or}${endpoint.maybeNumber}${er}`,
+        );
+        return false;
+      }
 
-    // Pre-warm the lazy state cache with the real context so datasource.sessions keeps a stable Map key.
-    // Without this, overriding behavior.context with a Proxy causes the reactor to create a duplicate RootReference.
-    void behavior?.['state'];
+      // Mirror matter.js's invoke path by waiting for the behavior lock before calling the command.
+      if ((endpoint.behaviors.supported[behaviorId] as ClusterBehavior.Type | undefined)?.lockOnInvoke) {
+        await context.transaction.addResources(behavior as unknown as Parameters<typeof context.transaction.addResources>[0]);
+        await context.transaction.begin();
+      }
 
-    // Mirror the real invoke path (matter.js ProtocolService): a behavior that locks on invoke takes its lock
-    // before the command runs, asynchronously, so a command issued while another transaction still holds that lock
-    // (e.g. a behavior timer callback scheduled with `{ lock: true }`) waits for it instead of failing with a
-    // synchronous-transaction-conflict on the first state write.
-    if ((endpoint.behaviors.supported[behaviorId] as ClusterBehavior.Type | undefined)?.lockOnInvoke) {
-      const transaction = agent.context.transaction;
-      await transaction.addResources(behavior as unknown as Parameters<typeof transaction.addResources>[0]);
-      await transaction.begin();
-    }
-
-    // Inject fabric=1 and a node subject so behaviors that read context.fabric / context.subject (e.g. DoorLockServer) don't throw "Fabric required".
-    const injectedSubject = { kind: 'node' as const, id: NodeId(100) };
-    /* v8 ignore next -- This is only used in Jest tests, so we don't need to cover it in production. */
-    const patchedContext = new Proxy(agent.context, { get: (t, k): unknown => (k === 'fabric' ? 1 : k === 'subject' ? injectedSubject : Reflect.get(t, k, t)) });
-    Object.defineProperty(behavior, 'context', { configurable: true, value: patchedContext });
-    try {
       // Preserve `this` binding for behavior command handlers.
       const result = params === undefined ? handler.call(behavior) : handler.call(behavior, params);
       await Promise.resolve(result);
+      return true;
+    });
+  } finally {
+    try {
+      // A mock exchange that sent no messages skips the closing event used by matter.js to finish the interaction.
+      await exchange.closing.emit(true);
     } finally {
-      delete (behavior as unknown as Record<string, unknown>).context;
+      await exchange.close();
     }
-  });
+  }
   if (invoked && waiterCondition) return await waiter(`invokeBehaviorCommand ${command}`, waiterCondition, false, 1000, 50);
   return invoked;
 }
@@ -1179,21 +1183,24 @@ function getCommandObservable(endpoint: MatterbridgeEndpoint, clusterName: strin
  * @param {MatterbridgeEndpoint} endpoint - The endpoint to subscribe the command on.
  * @param {Behavior.Type | ClusterType | ClusterId | string} cluster - The cluster to subscribe the command on.
  * @param {string} command - The name of the command to subscribe to.
- * @param {SubscribeCommandListener} listener - A callback function that will be called when the command is received.
+ * @param {SubscribeCommandListener} listener - A synchronous callback that receives {@link SubscribeCommandData} before the invoke commits.
  * @param {AnsiLogger} [log] - Optional logger for logging errors and information.
  * @returns {MatterbridgeEndpoint} - The endpoint, for chaining.
  *
- * @remarks The listener function (cannot be async) will receive a single {@link SubscribeCommandData} payload with the following properties:
+ * @remarks
+ * The synchronous listener receives a single {@link SubscribeCommandData} payload with the following properties:
  * - `command`: The camelCase name of the command that was executed (i.e. 'playChimeSound').
  * - `cluster`: The behavior id of the cluster that executed the command (i.e. 'chime').
  * - `request`: The request payload of the command. It is an empty object for commands without payload.
+ * - `attributes`: The live pending state of the cluster behavior that executed the command. Feature-dependent and optional attributes may be absent.
  * - `endpoint`: The endpoint that executed the command.
  * - `context`: The action context of the invoke.
  *
  * @remarks
- * The command observable is emitted synchronously, so the listener runs on the stack of the invoke, before the command implementation returns and before the
- * invoke transaction is committed. The `context` is therefore fully live for the synchronous body of the listener, but must not be retained beyond it: once the
- * invoke completes the transaction is closed and any later use of the context throws `the owning context has exited`.
+ * The emitter calls listeners only when the cluster behavior is available.
+ * The command observable is emitted synchronously, before the command implementation returns and the invoke transaction commits.
+ * Use `attributes` to read pending values. `endpoint.getAttribute()` reads committed state.
+ * Use `attributes` and `context` within the synchronous listener and copy any values needed for deferred work.
  */
 export function subscribeCommand(
   endpoint: MatterbridgeEndpoint,
@@ -1245,17 +1252,25 @@ export function subscribeCommand(
  *
  * @remarks
  * The observable exists only when `subscribeCommand()` has been called for the command, so this is a no-op for unsubscribed commands.
- * It is called by the cluster servers as the last action of a command implementation, once the command has been validated and the cluster state updated.
- * The `cluster` and `command` names are normalized to camelCase and forwarded to the listeners together with the endpoint, the request and the context.
+ * It is called by the cluster servers as the last action of a command implementation, after validation and any transactional state updates.
+ * Listeners receive the `cluster` and `command` names in camelCase along with the request, pending attributes, endpoint and action context.
  *
  * @remarks
- * The emission is synchronous, so the subscribed listeners run before the command implementation returns and before the invoke transaction is committed:
- * the `context` passed to them is live for the synchronous body of the listener only.
+ * The emission is synchronous, so the subscribed listeners run before the command implementation returns and the invoke transaction commits.
+ * The pending attributes and action context are valid during the synchronous listener.
  */
 export function emitCommand(endpoint: MatterbridgeEndpoint, cluster: string, command: string, request: unknown, context: ActionContext): void {
   const clusterName = lowercaseFirstLetter(cluster);
   const commandName = lowercaseFirstLetter(command);
-  getCommandObservable(endpoint, clusterName, commandName, false)?.emit({ command: commandName, cluster: clusterName, request, endpoint, context });
+  const observable = getCommandObservable(endpoint, clusterName, commandName, false);
+  if (!observable) return;
+  const behavior = getBehavior(endpoint, clusterName);
+  /* v8 ignore next -- The observable exists only after subscribeCommand() has resolved the behavior. */
+  if (!behavior) return;
+  // Pending state of the behavior inside the invoke transaction: the listener sees the writes already made by the command implementation.
+  // The cast is the boundary between the untyped helper and the typed overloads of subscribeCommand(), which declare the attributes per cluster.
+  const attributes = endpoint.agentFor(context).get(behavior).state as Record<string, unknown>;
+  observable.emit({ command: commandName, cluster: clusterName, request, attributes, endpoint, context });
 }
 
 /**

@@ -31,6 +31,7 @@
 import { Lifecycle } from '@matter/general';
 import { ServerNode, type SessionsBehavior } from '@matter/node';
 import { PowerSourceServer } from '@matter/node/behaviors/power-source';
+import { TimeSynchronizationClient } from '@matter/node/behaviors/time-synchronization';
 import type { ExposedFabricInformation } from '@matter/protocol';
 import { getClusterNameById } from '@matter/types/cluster';
 import { AirQuality } from '@matter/types/clusters/air-quality';
@@ -618,24 +619,23 @@ export function truncateUtf8(value: string, maxBytes: number): string {
 
 /**
  * Returns the Root Node endpoint type of a server node that hosts camera device types (`--root-camera` or
- * `MATTERBRIDGE_CHIP_TEST`): the Root Node with the Power Source, Time Synchronization, TLS Certificate Management
- * and TLS Client Management cluster servers.
+ * `MATTERBRIDGE_CHIP_TEST`): the Root Node with the Power Source, Time Synchronization client and server, TLS
+ * Certificate Management and TLS Client Management clusters.
  *
  * Matter 1.6.1 § 2.1: Camera, Floodlight Camera and Video Doorbell (through their Camera), Intercom, Audio Doorbell and
  * Snapshot Camera assert PowerSourceCond, TimeSync*Cond, TLSCertificatesCond and TLSClientCond on the Root Node. These
  * clusters have Node scope and SHALL NOT be present on any other endpoint (§ 11.17, § 14.4, § 14.5 of the Core
  * specification), so a bridge exposing any of these device types needs them on its own Root Node.
  *
- * @returns {ReturnType<typeof rootCameraEndpoint>} The Root Node endpoint type with the four cluster servers.
+ * @returns {ServerNode.RootEndpoint} The Root Node endpoint type with the camera-required clusters.
  */
-// oxlint-disable-next-line typescript/explicit-module-boundary-types, typescript/explicit-function-return-type -- the endpoint type is inferred from the behaviors
-export function rootCameraEndpoint() {
+export function rootCameraEndpoint(): ServerNode.RootEndpoint {
   return ServerNode.RootEndpoint.with(
     PowerSourceServer.with(PowerSource.Feature.Wired),
     MatterbridgeTimeSynchronizationServer,
     MatterbridgeTlsCertificateManagementServer,
     MatterbridgeTlsClientManagementServer,
-  );
+  ).withClientClusters(TimeSynchronizationClient);
 }
 
 /**

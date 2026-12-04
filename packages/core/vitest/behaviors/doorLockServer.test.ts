@@ -11,6 +11,7 @@ const MATTER_PORT = 11600;
 const MATTER_CREATE_ONLY = true;
 
 import { DoorLock } from '@matter/types/clusters/door-lock';
+import { NodeId } from '@matter/types/datatype';
 import { Status } from '@matter/types/globals';
 import {
   addBridgedDevice,
@@ -577,7 +578,7 @@ describe('Client clusters and behaviors', () => {
       dataIndex: 1,
       operationSource: DoorLock.OperationSource.Remote,
       fabricIndex: expect.any(Number),
-      sourceNode: null,
+      sourceNode: NodeId(100),
     });
     expect(lockUserChange.mock.calls[1]?.[0]).toMatchObject({
       lockDataType: DoorLock.LockDataType.UserIndex,
@@ -650,7 +651,7 @@ describe('Client clusters and behaviors', () => {
       dataOperationType: DoorLock.DataOperationType.Add,
       userIndex: 1,
       fabricIndex: expect.any(Number),
-      sourceNode: null,
+      sourceNode: NodeId(100),
       dataIndex: 1,
     });
     expect(lockUserChange.mock.calls[1]?.[0]).toMatchObject({
@@ -658,7 +659,7 @@ describe('Client clusters and behaviors', () => {
       dataOperationType: DoorLock.DataOperationType.Modify,
       userIndex: 1,
       fabricIndex: expect.any(Number),
-      sourceNode: null,
+      sourceNode: NodeId(100),
       dataIndex: 1,
     });
     expect(lockUserChange.mock.calls[2]?.[0]).toMatchObject({
@@ -666,7 +667,7 @@ describe('Client clusters and behaviors', () => {
       dataOperationType: DoorLock.DataOperationType.Clear,
       userIndex: 0xfffe,
       fabricIndex: expect.any(Number),
-      sourceNode: null,
+      sourceNode: NodeId(100),
       dataIndex: 0xfffe,
     });
   });
@@ -824,7 +825,7 @@ describe('Client clusters and behaviors', () => {
       dataOperationType: DoorLock.DataOperationType.Clear,
       userIndex: 1,
       fabricIndex: expect.any(Number),
-      sourceNode: null,
+      sourceNode: NodeId(100),
       dataIndex: 1,
     });
   });

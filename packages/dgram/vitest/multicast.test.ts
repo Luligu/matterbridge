@@ -533,6 +533,132 @@ describe('Multicast', () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('join failed string'));
   });
 
+  test('should join loopback and skip the excluded IPv6 interfaces when no interface name is given', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV6_ADDRESS, COAP_MULTICAST_PORT, 'udp6', true, undefined, '::');
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      // oxfmt-ignore
+      lo0: [{ address: 'fe80::1', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:00', internal: true, cidr: 'fe80::1/64', scopeid: 1 }],
+      // oxfmt-ignore
+      en0: [{ address: 'fe80::10', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:10', internal: false, cidr: 'fe80::10/64', scopeid: 4 }],
+      // oxfmt-ignore
+      utun3: [{ address: 'fe80::20', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:00', internal: false, cidr: 'fe80::20/64', scopeid: 10 }],
+      // oxfmt-ignore
+      awdl0: [{ address: 'fe80::30', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:30', internal: false, cidr: 'fe80::30/64', scopeid: 11 }],
+      // oxfmt-ignore
+      llw0: [{ address: 'fe80::40', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:40', internal: false, cidr: 'fe80::40/64', scopeid: 12 }],
+      // oxfmt-ignore
+      bridge100: [{ address: 'fe80::50', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:50', internal: false, cidr: 'fe80::50/64', scopeid: 13 }],
+    });
+    const addMembershipSpy = vi.spyOn(mcast.socket as any, 'addMembership').mockImplementation(() => {});
+    for (const method of ['setBroadcast', 'setTTL', 'setMulticastTTL', 'setMulticastLoopback', 'setMulticastInterface'])
+      vi.spyOn(mcast.socket as any, method).mockImplementation(() => {});
+
+    mcast.onListening({ address: '::', family: 'IPv6', port: COAP_MULTICAST_PORT });
+
+    const lo0 = process.platform === 'win32' ? 'fe80::1%1' : 'fe80::1%lo0';
+    const en0 = process.platform === 'win32' ? 'fe80::10%4' : 'fe80::10%en0';
+    expect(addMembershipSpy).toHaveBeenCalledTimes(2);
+    expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, lo0);
+    expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, en0);
+    expect(mcast.joinedInterfaces).toEqual([lo0, en0]);
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('skipping excluded interface'));
+  });
+
+  test('should join loopback and skip the excluded IPv4 interfaces when no interface name is given', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, undefined, '0.0.0.0', '192.168.1.10');
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      // oxfmt-ignore
+      lo0: [{ address: '127.0.0.1', netmask: '255.0.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: true, cidr: '127.0.0.1/8' }],
+      // oxfmt-ignore
+      en0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:10', internal: false, cidr: '192.168.1.10/24' }],
+      // oxfmt-ignore
+      utun4: [{ address: '100.64.0.1', netmask: '255.192.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '100.64.0.1/10' }],
+    });
+    const addMembershipSpy = vi.spyOn(mcast.socket as any, 'addMembership').mockImplementation(() => {});
+    for (const method of ['setBroadcast', 'setTTL', 'setMulticastTTL', 'setMulticastLoopback', 'setMulticastInterface'])
+      vi.spyOn(mcast.socket as any, method).mockImplementation(() => {});
+
+    mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
+
+    expect(addMembershipSpy).toHaveBeenCalledTimes(2);
+    expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '127.0.0.1');
+    expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '192.168.1.10');
+    expect(mcast.joinedInterfaces).toEqual(['127.0.0.1', '192.168.1.10']);
+  });
+
+  test('should join the loopback interface when it is named explicitly', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, 'lo0', '0.0.0.0', '127.0.0.1');
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      // oxfmt-ignore
+      lo0: [{ address: '127.0.0.1', netmask: '255.0.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: true, cidr: '127.0.0.1/8' }],
+      // oxfmt-ignore
+      en0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:10', internal: false, cidr: '192.168.1.10/24' }],
+    });
+    const addMembershipSpy = vi.spyOn(mcast.socket as any, 'addMembership').mockImplementation(() => {});
+    for (const method of ['setBroadcast', 'setTTL', 'setMulticastTTL', 'setMulticastLoopback', 'setMulticastInterface'])
+      vi.spyOn(mcast.socket as any, method).mockImplementation(() => {});
+
+    mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
+
+    expect(addMembershipSpy).toHaveBeenCalledTimes(1);
+    expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '127.0.0.1');
+    expect(mcast.joinedInterfaces).toEqual(['127.0.0.1']);
+  });
+
+  test('should warn listing the excluded interfaces when no interface was joined', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, undefined, '0.0.0.0', '100.64.0.1');
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      // oxfmt-ignore
+      utun4: [{ address: '100.64.0.1', netmask: '255.192.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '100.64.0.1/10' }],
+      // oxfmt-ignore
+      'vEthernet (External)': [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:10', internal: false, cidr: '192.168.1.10/24' }],
+    });
+    const addMembershipSpy = vi.spyOn(mcast.socket as any, 'addMembership').mockImplementation(() => {});
+    for (const method of ['setBroadcast', 'setTTL', 'setMulticastTTL', 'setMulticastLoopback', 'setMulticastInterface'])
+      vi.spyOn(mcast.socket as any, method).mockImplementation(() => {});
+
+    mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
+
+    expect(addMembershipSpy).not.toHaveBeenCalled();
+    expect(mcast.joinedInterfaces).toEqual([]);
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('did not join multicast group'));
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('vEthernet (External)'));
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Set the interface name'));
+  });
+
+  test('should warn without the excluded interfaces when the named interface was not joined', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, 'eth9', '0.0.0.0', '192.168.1.10');
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      // oxfmt-ignore
+      en0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:10', internal: false, cidr: '192.168.1.10/24' }],
+    });
+    const addMembershipSpy = vi.spyOn(mcast.socket as any, 'addMembership').mockImplementation(() => {});
+    for (const method of ['setBroadcast', 'setTTL', 'setMulticastTTL', 'setMulticastLoopback', 'setMulticastInterface'])
+      vi.spyOn(mcast.socket as any, method).mockImplementation(() => {});
+
+    mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
+
+    expect(addMembershipSpy).not.toHaveBeenCalled();
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('did not join multicast group'));
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Set the interface name'));
+  });
+
+  test('should not throw when stopped from a ready listener', async () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, undefined, '127.0.0.1', '127.0.0.1');
+    const networkInterfacesMock = vi.spyOn(os, 'networkInterfaces').mockReturnValue({});
+    const setMulticastInterfaceMock = vi.spyOn(mcast.socket as any, 'setMulticastInterface').mockImplementation(() => {});
+    const closed = new Promise<void>((resolve) => mcast.on('close', () => resolve()));
+    mcast.on('ready', () => mcast.stop());
+
+    mcast.start();
+    await closed;
+
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Dgram multicast socket closed before the bind callback ran');
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Dgram multicast socket bound to'));
+    networkInterfacesMock.mockRestore();
+    setMulticastInterfaceMock.mockRestore();
+  });
+
   test('onListening skips the join block when the selected membership interface is empty', () => {
     mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_PORT, 'udp4', true, undefined, '0.0.0.0');
     vi.spyOn(os, 'networkInterfaces').mockReturnValue({

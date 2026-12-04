@@ -10,6 +10,7 @@ const MATTER_PORT = 11600;
 import { afterEach, describe, expect, spyOn, test, vi } from 'bun:test';
 
 import { DoorLock } from '@matter/types/clusters/door-lock';
+import { NodeId } from '@matter/types/datatype';
 import { Status } from '@matter/types/globals';
 import { addBridgedDevice, aggregator } from '@matterbridge/test-utils/buntest/matter';
 import { setupTest } from '@matterbridge/test-utils/buntest/setup';
@@ -328,7 +329,7 @@ describe('MatterbridgeDoorLockServer', () => {
         dataIndex: 1,
         operationSource: DoorLock.OperationSource.Remote,
         fabricIndex: expect.any(Number),
-        sourceNode: null,
+        sourceNode: NodeId(100),
       },
       { lockDataType: LockDataType.UserIndex, dataOperationType: DataOperationType.Modify, userIndex: 1, dataIndex: 1 },
     ]);
@@ -342,7 +343,14 @@ describe('MatterbridgeDoorLockServer', () => {
     expect(await statusOf(lock, server, CredentialType.Pin, 1)).toMatchObject({ credentialExists: false, userIndex: null, nextCredentialIndex: null });
     expect(changes).toHaveBeenCalledTimes(7);
     expect(changes.mock.calls.slice(0, 3).map(([event]) => event)).toMatchObject([
-      { lockDataType: LockDataType.Pin, dataOperationType: DataOperationType.Add, userIndex: 1, dataIndex: 1, fabricIndex: expect.any(Number), sourceNode: null },
+      {
+        lockDataType: LockDataType.Pin,
+        dataOperationType: DataOperationType.Add,
+        userIndex: 1,
+        dataIndex: 1,
+        fabricIndex: expect.any(Number),
+        sourceNode: NodeId(100),
+      },
       { lockDataType: LockDataType.Pin, dataOperationType: DataOperationType.Modify, userIndex: 1, dataIndex: 1 },
       { lockDataType: LockDataType.Pin, dataOperationType: DataOperationType.Clear, userIndex: 0xfffe, dataIndex: 0xfffe },
     ]);

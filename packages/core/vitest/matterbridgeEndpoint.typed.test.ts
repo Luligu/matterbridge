@@ -38,9 +38,10 @@ import {
   flushServerNode,
 } from '@matterbridge/test-utils/vitest/matter';
 import { setupTest } from '@matterbridge/test-utils/vitest/setup';
+import { expectTypeOf } from 'vitest';
 
 import { MatterbridgeBindingServer } from '../src/behaviors/bindingServer.js';
-import { genericSwitch, onOffPlugInUnit, rainSensor, thermostat } from '../src/matterbridgeDeviceTypes.js';
+import { genericSwitch, onOffPlugInUnit, rainSensor, speaker, thermostat } from '../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../src/matterbridgeEndpoint.js';
 import { internalFor } from '../src/matterbridgeEndpointHelpers.js';
 
@@ -99,9 +100,6 @@ describe('Matterbridge Endpoint Typed Checks', () => {
       const invalidServerStateType: string | undefined = device.getAttribute(BooleanStateServer, 'stateValue', device.log);
       // @ts-expect-error intentional type-check guard for typed cluster return value
       const invalidClusterStateType: string | undefined = device.getAttribute(BooleanState, 'stateValue', device.log);
-      void invalidStateType;
-      void invalidServerStateType;
-      void invalidClusterStateType;
     } finally {
       await deleteDevice(aggregator, device);
     }
@@ -127,15 +125,13 @@ describe('Matterbridge Endpoint Typed Checks', () => {
 
       if (await Promise.resolve(process.env.MATTERBRIDGE_TYPECHECK_NEGATIVE === '1')) {
         // @ts-expect-error intentional type-check guard for Behavior.Type option key
-        void device.getClusterServerOptions(MatterbridgeBindingServer)?.stateValue;
+        const invalidBehaviorOptionKey = device.getClusterServerOptions(MatterbridgeBindingServer)?.stateValue;
         // @ts-expect-error intentional type-check guard for ClusterType option key
-        void device.getClusterServerOptions(BooleanState)?.clientList;
+        const invalidClusterOptionKey = device.getClusterServerOptions(BooleanState)?.clientList;
         // @ts-expect-error intentional type-check guard for Behavior.Type typed return value
         const invalidBehaviorOptions: { clientList?: string[] } | undefined = device.getClusterServerOptions(MatterbridgeBindingServer);
         // @ts-expect-error intentional type-check guard for ClusterType typed return value
         const invalidClusterOptions: { stateValue?: string } | undefined = device.getClusterServerOptions(BooleanState);
-        void invalidBehaviorOptions;
-        void invalidClusterOptions;
       }
     } finally {
       await deleteDevice(aggregator, device);
@@ -343,9 +339,6 @@ describe('Matterbridge Endpoint Typed Checks', () => {
         const invalidServerSubscribeType: string = device.subscribeAttribute(BooleanStateServer, 'stateValue', behaviorListener, device.log);
         // @ts-expect-error intentional type-check guard for typed cluster return value
         const invalidClusterSubscribeType: string = device.subscribeAttribute(BooleanState, 'stateValue', behaviorListener, device.log);
-        void invalidSubscribeType;
-        void invalidServerSubscribeType;
-        void invalidClusterSubscribeType;
       }
     } finally {
       await deleteDevice(aggregator, device);
@@ -378,9 +371,6 @@ describe('Matterbridge Endpoint Typed Checks', () => {
         const invalidServerClusterType: { stateValue: string } | undefined = device.getCluster(BooleanStateServer, device.log);
         // @ts-expect-error intentional type-check guard for typed cluster return value
         const invalidTypedClusterType: { stateValue: string } | undefined = device.getCluster(BooleanState, device.log);
-        void invalidClusterType;
-        void invalidServerClusterType;
-        void invalidTypedClusterType;
       }
     } finally {
       await deleteDevice(aggregator, device);
@@ -531,8 +521,6 @@ describe('Matterbridge Endpoint Typed Checks', () => {
         const invalidBehaviorInternal: { missing: true } | undefined = await internalFor(device, ThermostatServer);
         // @ts-expect-error intentional type-check guard for string overload return value
         const invalidStringInternal: { missing: true } | undefined = await internalFor<ThermostatInternal>(device, 'Thermostat');
-        void invalidBehaviorInternal;
-        void invalidStringInternal;
       }
     } finally {
       await deleteDevice(aggregator, device);
@@ -604,39 +592,87 @@ describe('Matterbridge Endpoint Typed Checks', () => {
     try {
       const subscribeFromBehavior: MatterbridgeEndpoint = device.subscribeCommand(IdentifyBehavior, 'identify', ({ request }) => {
         const identifyTime: number = request.identifyTime;
-        void identifyTime;
       });
       expect(subscribeFromBehavior).toBe(device);
 
       const subscribeFromServer: MatterbridgeEndpoint = device.subscribeCommand(IdentifyServer, 'triggerEffect', ({ request }) => {
         const effectIdentifier: Identify.EffectIdentifier = request.effectIdentifier;
-        void effectIdentifier;
       });
       expect(subscribeFromServer).toBe(device);
 
-      const subscribeFromCluster: MatterbridgeEndpoint = device.subscribeCommand(Identify, 'identify', ({ command, cluster, request, endpoint, context }) => {
+      const subscribeFromCluster: MatterbridgeEndpoint = device.subscribeCommand(Identify, 'identify', ({ command, cluster, request, endpoint, context, attributes }) => {
         const identifyTime: number = request.identifyTime;
         const commandName: string = command;
         const clusterName: string = cluster;
         const commandEndpoint: MatterbridgeEndpoint = endpoint;
-        void identifyTime;
-        void commandName;
-        void clusterName;
-        void commandEndpoint;
-        void context;
+        const identifyTimeAttribute: number = attributes.identifyTime;
       });
       expect(subscribeFromCluster).toBe(device);
 
+      const subscribeAttributesFromBehavior: MatterbridgeEndpoint = device.subscribeCommand(IdentifyBehavior, 'identify', ({ attributes }) => {
+        const identifyTypeAttribute: Identify.IdentifyType = attributes.identifyType;
+      });
+      expect(subscribeAttributesFromBehavior).toBe(device);
+
       if (await Promise.resolve(process.env.MATTERBRIDGE_TYPECHECK_NEGATIVE === '1')) {
+        // @ts-expect-error intentional type-check guard for the attributes of the ClusterType overload
+        device.subscribeCommand(Identify, 'identify', ({ attributes }) => attributes.notAnAttribute);
+        device.subscribeCommand(IdentifyBehavior, 'identify', ({ attributes }) => {
+          // @ts-expect-error intentional type-check guard for the attribute value type of the Behavior.Type overload
+          const identifyTime: string = attributes.identifyTime;
+        });
         // @ts-expect-error intentional type-check guard for Behavior.Type command overload
         device.subscribeCommand(IdentifyBehavior, 'moveToLevel', () => {});
         // @ts-expect-error intentional type-check guard for ClusterType command overload
         device.subscribeCommand(Identify, 'moveToLevel', () => {});
         // @ts-expect-error intentional type-check guard for Behavior.Type request type
-        device.subscribeCommand(IdentifyBehavior, 'identify', (data: { request: { effectIdentifier: number } }) => void data);
+        device.subscribeCommand(IdentifyBehavior, 'identify', (data: { request: { effectIdentifier: number } }) => {});
         // @ts-expect-error intentional type-check guard for ClusterType request type
-        device.subscribeCommand(Identify, 'identify', (data: { request: { effectIdentifier: number } }) => void data);
+        device.subscribeCommand(Identify, 'identify', (data: { request: { effectIdentifier: number } }) => {});
       }
+    } finally {
+      await deleteDevice(aggregator, device);
+    }
+  });
+
+  test('should expose supported OnOff attributes and allow feature-dependent attributes to be absent', async () => {
+    const device = new MatterbridgeEndpoint(speaker, { id: 'SpeakerSubscribeCommandTypeCheck', number: EndpointNumber(914) }, true);
+    device.createOnOffClusterServer();
+    device.createLevelControlClusterServer();
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBe(true);
+
+    try {
+      const lighting = OnOffServer.with(OnOff.Feature.Lighting);
+      const altered = lighting.alter({ attributes: { onTime: { optional: false } } });
+      const calls: string[] = [];
+
+      device.subscribeCommand(OnOff, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('cluster');
+      });
+
+      device.subscribeCommand(lighting, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('behavior');
+      });
+
+      device.subscribeCommand(altered, 'on', ({ attributes }) => {
+        expectTypeOf(attributes.onOff).toEqualTypeOf<boolean>();
+        expectTypeOf(attributes.onTime).toEqualTypeOf<number | undefined>();
+        expect(attributes.onOff).toBe(true);
+        expect(attributes.onTime).toBeUndefined();
+        calls.push('altered behavior');
+      });
+
+      await device.invokeBehaviorCommand(OnOff, 'on');
+      expect(calls).toEqual(['cluster', 'behavior', 'altered behavior']);
     } finally {
       await deleteDevice(aggregator, device);
     }
@@ -746,7 +782,6 @@ describe('Matterbridge Endpoint Typed Checks', () => {
         device.setCluster(batteryBehavior, { status: PowerSource.PowerSourceStatus.Active, order: 0, description: 'Battery power', endpointList: [] }, device.log);
         // @ts-expect-error intentional type-check guard for typed feature-gated cluster return value
         const invalidBatteryClusterType: { wiredCurrentType: PowerSource.WiredCurrentType } | undefined = device.getCluster(batteryBehavior, device.log);
-        void invalidBatteryClusterType;
       }
     } finally {
       await deleteDevice(aggregator, device);

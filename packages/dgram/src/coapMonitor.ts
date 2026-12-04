@@ -3,7 +3,7 @@
  * @description This file contains the class CoapMonitor, the coap bin that logs the CoAP multicast traffic.
  * @author Luca Liguori
  * @created 2026-11-24
- * @version 1.0.0
+ * @version 1.1.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -34,10 +34,13 @@ import { COAP_MULTICAST_IPV4_ADDRESS, COAP_MULTICAST_IPV6_ADDRESS, COAP_MULTICAS
 export const COAP_MONITOR_DEFAULT_REQUEST_INTERVAL_MS = 10000;
 /** Default automatic shutdown timeout in ms (10 minutes). */
 export const COAP_MONITOR_DEFAULT_TIMEOUT_MS = 600000;
-/** Message ID of the multicast CoAP requests. */
+/** Message ID of the first multicast CoAP request; the following requests use consecutive IDs. */
 export const COAP_MONITOR_REQUEST_MESSAGE_ID = 32000;
-/** URI path segments of the multicast CoAP requests (the CoIoT device description `/cit/d`). */
-export const COAP_MONITOR_REQUEST_PATH = ['cit', 'd'] as const;
+/** URI path segments of the multicast CoAP requests: the CoIoT device status `/cit/s` and the device description `/cit/d`. */
+export const COAP_MONITOR_REQUEST_PATHS = [
+  ['cit', 's'],
+  ['cit', 'd'],
+] as const;
 
 /**
  * Options for {@link CoapMonitor}.
@@ -53,7 +56,7 @@ export interface CoapMonitorOptions {
   outgoingIpv4Address?: string;
   /** Outgoing multicast interface for IPv6: `::%<interface name>`, or `::%<interface index>` on Windows, e.g. `::%eth0`. Defaults to `::` with the zone of the first external interface. */
   outgoingIpv6Address?: string;
-  /** Send a multicast GET request to {@link COAP_MONITOR_REQUEST_PATH} when the sockets are ready. Defaults to false. */
+  /** Send a multicast GET request to {@link COAP_MONITOR_REQUEST_PATHS} (`/cit/s` and `/cit/d`) when the sockets are ready. Defaults to false. */
   request?: boolean;
   /** Interval in ms between periodic requests; 0 sends a single request on start. Defaults to {@link COAP_MONITOR_DEFAULT_REQUEST_INTERVAL_MS}. */
   requestIntervalMs?: number;
@@ -192,23 +195,25 @@ export class CoapMonitor {
   }
 
   /**
-   * Sends a multicast GET request for {@link COAP_MONITOR_REQUEST_PATH} on the given socket.
+   * Sends a multicast GET request for each of {@link COAP_MONITOR_REQUEST_PATHS} on the given socket.
    *
-   * @param {Coap} socket - The CoAP socket used to send the request.
+   * @param {Coap} socket - The CoAP socket used to send the requests.
    */
   sendRequest(socket: Coap): void {
-    socket.log.info(`Sending CoAP multicast request for /${COAP_MONITOR_REQUEST_PATH.join('/')}...`);
-    try {
-      socket.sendRequest(
-        COAP_MONITOR_REQUEST_MESSAGE_ID,
-        COAP_MONITOR_REQUEST_PATH.map((segment) => ({ number: COAP_OPTION_URI_PATH, value: Buffer.from(segment) })),
-        {},
-        undefined,
-        socket.multicastAddress,
-        this.coapPort,
-      );
-    } catch (error) {
-      socket.log.error(`Error sending CoAP request: ${getErrorMessage(error)}`);
+    for (const [index, path] of COAP_MONITOR_REQUEST_PATHS.entries()) {
+      socket.log.info(`Sending CoAP multicast request for /${path.join('/')}...`);
+      try {
+        socket.sendRequest(
+          COAP_MONITOR_REQUEST_MESSAGE_ID + index,
+          path.map((segment) => ({ number: COAP_OPTION_URI_PATH, value: Buffer.from(segment) })),
+          {},
+          undefined,
+          socket.multicastAddress,
+          this.coapPort,
+        );
+      } catch (error) {
+        socket.log.error(`Error sending CoAP request: ${getErrorMessage(error)}`);
+      }
     }
   }
 
@@ -244,7 +249,7 @@ Options:
   --ipv6-address <address>         IPv6 address to bind to (default: ::)
   --outgoing-ipv4-address <addr>   Outgoing multicast interface as a local IPv4 address, e.g. 192.168.1.10 (default: first external IPv4 address)
   --outgoing-ipv6-address <addr>   Outgoing multicast interface as ::%<name>, ::%<index> on Windows, e.g. ::%eth0 (default: :: with the zone of the first external interface)
-  --request [seconds]              Send a multicast request to /${COAP_MONITOR_REQUEST_PATH.join('/')} every <seconds>, 0 sends once on ready (default: ${COAP_MONITOR_DEFAULT_REQUEST_INTERVAL_MS / 1000}s when omitted)
+  --request [seconds]              Send multicast requests to ${COAP_MONITOR_REQUEST_PATHS.map((path) => `/${path.join('/')}`).join(' and ')} every <seconds>, 0 sends once on ready (default: ${COAP_MONITOR_DEFAULT_REQUEST_INTERVAL_MS / 1000}s when omitted)
   --no-ipv4                        Disable IPv4 listener (default: enabled)
   --no-ipv6                        Disable IPv6 listener (default: enabled)
   --no-loopback                    Disable multicast loopback (default: enabled)

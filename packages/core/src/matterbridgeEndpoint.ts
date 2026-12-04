@@ -31,7 +31,17 @@
 import { type AtLeastOne, Lifecycle, UINT16_MAX, UINT32_MAX } from '@matter/general';
 import { DeviceClassification } from '@matter/model';
 // @matter/node
-import { type ActionContext, type Behavior, Endpoint, type EndpointType, MutableEndpoint, type ServerNode, SupportedBehaviors } from '@matter/node';
+import {
+  type ActionContext,
+  type Behavior,
+  type ClusterBehavior,
+  type ClusterState,
+  Endpoint,
+  type EndpointType,
+  MutableEndpoint,
+  type ServerNode,
+  SupportedBehaviors,
+} from '@matter/node';
 // @matter behaviors
 import { AirQualityServer } from '@matter/node/behaviors/air-quality';
 import { BooleanStateServer } from '@matter/node/behaviors/boolean-state';
@@ -222,6 +232,15 @@ type BehaviorCommandParams<T extends Behavior.Type, C extends BehaviorCommandNam
 
 type BehaviorInterface<T extends Behavior.Type> = T extends { Interface: infer N extends ClusterTyping } ? N : ClusterTyping;
 
+/** Recover the cluster definition before a behavior's feature selection or attribute alterations. */
+type OriginalClusterTyping<T extends Behavior.Type> = T extends { cluster: { Typing: infer N extends ClusterTyping & { Components: ClusterType.Component[] } } }
+  ? N
+  : T extends ClusterBehavior.Type<infer Base extends Behavior.Type, infer _Interface extends ClusterTyping, infer _Cluster extends ClusterType>
+    ? Base extends T
+      ? ClusterTyping
+      : OriginalClusterTyping<Base>
+    : ClusterTyping;
+
 type BehaviorEvents<T extends Behavior.Type> = NonNullable<BehaviorInterface<T>['Events']>;
 
 type BehaviorEventName<T extends Behavior.Type> = keyof BehaviorEvents<T> & string;
@@ -232,6 +251,15 @@ type BehaviorEventPayload<T extends Behavior.Type, E extends string> = E extends
 
 // oxlint-disable-next-line typescript/no-empty-object-type
 type ClusterAttributesOf<T extends ClusterType> = T['Typing'] extends { Attributes: infer Attributes } ? Attributes : {};
+
+/** The installed behavior supplies the pending state. Only the original cluster can guarantee attribute presence. */
+type CommandAttributeState<N extends ClusterTyping, Original extends ClusterTyping> = ClusterState.Complete<Original> &
+  (N extends { Attributes: infer Attributes } ? Partial<Attributes> : unknown);
+
+/** Keep the typed state structurally compatible with untyped command listeners. */
+type CommandAttributes<N extends ClusterTyping, Original extends ClusterTyping = N> = Pick<CommandAttributeState<N, Original>, keyof CommandAttributeState<N, Original>>;
+
+type BehaviorCommandAttributes<T extends Behavior.Type> = CommandAttributes<BehaviorInterface<T>, OriginalClusterTyping<T>>;
 
 type ClusterCommandsOf<T extends ClusterType> = T['Typing'] extends { Commands: infer Commands } ? Commands : Record<string, never>;
 
@@ -1133,14 +1161,14 @@ export class MatterbridgeEndpoint extends Endpoint {
    *
    * @param {Behavior.Type} cluster - The cluster to subscribe the command on.
    * @param {BehaviorCommandName<T>} command - The name of the command to subscribe to.
-   * @param {SubscribeCommandListener<BehaviorCommandParams<T, C>>} listener - A callback function that will be called when the command is received.
+   * @param {SubscribeCommandListener<BehaviorCommandParams<T, C>, BehaviorCommandAttributes<T>>} listener - A synchronous callback that receives {@link SubscribeCommandData} before the invoke commits.
    * @param {AnsiLogger} [log] - Optional logger for logging errors and information.
    * @returns {MatterbridgeEndpoint} - The endpoint, for chaining.
    */
   subscribeCommand<T extends Behavior.Type, C extends BehaviorCommandName<T>>(
     cluster: T,
     command: C,
-    listener: SubscribeCommandListener<BehaviorCommandParams<T, C>>,
+    listener: SubscribeCommandListener<BehaviorCommandParams<T, C>, BehaviorCommandAttributes<T>>,
     log?: AnsiLogger,
   ): MatterbridgeEndpoint;
   /**
@@ -1148,14 +1176,14 @@ export class MatterbridgeEndpoint extends Endpoint {
    *
    * @param {ClusterType} cluster - The cluster to subscribe the command on.
    * @param {ClusterCommandName<T>} command - The name of the command to subscribe to.
-   * @param {SubscribeCommandListener<ClusterCommandParams<T, C>>} listener - A callback function that will be called when the command is received.
+   * @param {SubscribeCommandListener<ClusterCommandParams<T, C>, CommandAttributes<T['Typing']>>} listener - A synchronous callback that receives {@link SubscribeCommandData} before the invoke commits.
    * @param {AnsiLogger} [log] - Optional logger for logging errors and information.
    * @returns {MatterbridgeEndpoint} - The endpoint, for chaining.
    */
   subscribeCommand<T extends ClusterType, C extends ClusterCommandName<T>>(
     cluster: T,
     command: C,
-    listener: SubscribeCommandListener<ClusterCommandParams<T, C>>,
+    listener: SubscribeCommandListener<ClusterCommandParams<T, C>, CommandAttributes<T['Typing']>>,
     log?: AnsiLogger,
   ): MatterbridgeEndpoint;
   /**
@@ -1163,7 +1191,7 @@ export class MatterbridgeEndpoint extends Endpoint {
    *
    * @param {ClusterId | string} cluster - The cluster to subscribe the command on.
    * @param {string} command - The name of the command to subscribe to.
-   * @param {SubscribeCommandListener} listener - A callback function that will be called when the command is received.
+   * @param {SubscribeCommandListener} listener - A synchronous callback that receives {@link SubscribeCommandData} before the invoke commits.
    * @param {AnsiLogger} [log] - Optional logger for logging errors and information.
    * @returns {MatterbridgeEndpoint} - The endpoint, for chaining.
    */
@@ -1176,7 +1204,7 @@ export class MatterbridgeEndpoint extends Endpoint {
    *
    * @param {Behavior.Type | ClusterType | ClusterId | string} cluster - The cluster to subscribe the command on.
    * @param {string} command - The name of the command to subscribe to.
-   * @param {SubscribeCommandListener} listener - A callback function that will be called when the command is received.
+   * @param {SubscribeCommandListener} listener - A synchronous callback that receives {@link SubscribeCommandData} before the invoke commits.
    * @param {AnsiLogger} [log] - Optional logger for logging errors and information.
    * @returns {MatterbridgeEndpoint} - The endpoint, for chaining.
    *
@@ -1197,27 +1225,29 @@ export class MatterbridgeEndpoint extends Endpoint {
    * The last has the advantage of being able to subscribe to cluster commands without imports. Just use the names found in the Matter specs.
    *
    * @remarks
-   * The listener function (cannot be async!) will receive a single {@link SubscribeCommandData} payload with the following properties:
+   * The synchronous listener receives a single {@link SubscribeCommandData} payload with the following properties:
    * - `command`: The camelCase name of the command that was executed (i.e. 'playChimeSound').
    * - `cluster`: The behavior id of the cluster that executed the command (i.e. 'chime').
    * - `request`: The request payload of the command. It is an empty object for commands without payload.
+   * - `attributes`: The live pending state of the cluster behavior that executed the command. Feature-dependent and optional attributes may be absent.
    * - `endpoint`: The endpoint that executed the command.
-   * - `context`: The action context of the invoke, when available.
-   *
-   * It is the same payload of `addCommandHandler()` without `attributes`: the listener is notified after the cluster state has already been
-   * updated, so it has no transactional state to write to. Use `addCommandHandler()` when the handler has to change the cluster attributes.
+   * - `context`: The action context of the invoke.
    *
    * @remarks
-   * The listener is called by the cluster server as the last action of the command implementation, after the command has been validated and the cluster state updated.
+   * The emitter calls listeners only when the cluster behavior is available.
+   * The listener is called by the cluster server as the last action of the command implementation, after validation and any transactional state updates.
    * It is therefore not called for a command rejected with a Matter status error or discarded by the cluster conformance.
-   * This is the opposite of `addCommandHandler()`, which is called first and always receives the raw incoming command.
+   * It is not called either for a LevelControl or ColorControl command that matter.js skips because the device is off and the effective
+   * ExecuteIfOff option is 0 (Matter 1.6.1 § 1.6.6.9 and § 3.2.7.11): the 'with On/Off' LevelControl commands are never skipped.
+   * Nor for an OnOff OnWithRecallGlobalScene discarded because GlobalSceneControl is TRUE (§ 1.5.7.5.1), or an OnWithTimedOff
+   * discarded by AcceptOnlyWhenOn or that only lowers OffWaitTime while off (§ 1.5.7.6.4): the listener only sees executed commands.
+   * Where supported, `addCommandHandler()` receives the incoming command and its `attributes` before the server applies the command.
    *
    * @remarks
-   * The command observable is emitted synchronously, so the listener runs on the stack of the invoke, before the command implementation returns and before the
-   * invoke transaction is committed. The `context` is therefore fully live for the synchronous body of the listener: `context.fabric`, `context.subject` and
-   * `context.session` identify the caller, and writes made through `context.agentFor()` join the invoke transaction and commit atomically with the command.
-   * The `context` must not be retained beyond that: once the invoke completes the transaction is closed and any later use of the context throws
-   * `the owning context has exited`. A listener that defers work must copy out the values it needs (i.e. `fabricIndex`, `subject`) synchronously first.
+   * The command observable is emitted synchronously, before the command returns and the invoke transaction commits.
+   * Use `attributes` to read pending values. `endpoint.getAttribute()` reads committed state.
+   * Synchronous writes to `attributes` join the invoke transaction. For a remote invoke, `context.fabric`, `context.subject` and
+   * `context.session` identify the caller. Use `attributes` and `context` within the synchronous listener and copy any values needed for deferred work.
    */
   subscribeCommand(cluster: Behavior.Type | ClusterType | ClusterId | string, command: string, listener: SubscribeCommandListener, log?: AnsiLogger): MatterbridgeEndpoint {
     return subscribeCommand(this, cluster, command, listener, log);
@@ -1265,7 +1295,8 @@ export class MatterbridgeEndpoint extends Endpoint {
    *
    * @remarks
    * The observable exists only when {@link subscribeCommand} has been called for the command, so this is a no-op for unsubscribed commands.
-   * It is called by the cluster servers as the last action of a command implementation, once the command has been validated and the cluster state updated.
+   * Cluster servers emit synchronously as the last action of a command implementation, after validation and any transactional state updates
+   * and before the invoke transaction commits.
    */
   emitCommand(cluster: Behavior.Type | ClusterType | string, command: string, request: unknown, context: ActionContext): void {
     // Behavior.Type carries a string id ('onOff'), ClusterType a numeric id and the cluster name ('OnOff'): both resolve to the behavior id once lowercased.

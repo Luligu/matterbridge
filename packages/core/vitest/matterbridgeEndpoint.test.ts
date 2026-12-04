@@ -1084,7 +1084,7 @@ describe('Matterbridge ' + NAME, () => {
     await device.act((agent) => {
       emitCommand(device, 'onOff', 'toggle', {}, agent.context);
     });
-    expect(datas).toEqual([{ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() }]);
+    expect(datas).toEqual([{ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() }]);
 
     await device.act((agent) => {
       emitCommand(device, 'onOff', 'onWithTimedOff', { onOffControl: { acceptOnlyWhenOn: false }, onTime: 10, offWaitTime: 10 }, agent.context);
@@ -1094,6 +1094,7 @@ describe('Matterbridge ' + NAME, () => {
       cluster: 'onOff',
       request: { onOffControl: { acceptOnlyWhenOn: false }, onTime: 10, offWaitTime: 10 },
       endpoint: device,
+      attributes: expect.anything(),
       context: expect.anything(),
     });
 
@@ -1101,7 +1102,7 @@ describe('Matterbridge ' + NAME, () => {
     await device.act((agent) => {
       emitCommand(device, 'OnOff', 'Toggle', {}, agent.context);
     });
-    expect(datas[2]).toEqual({ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() });
+    expect(datas[2]).toEqual({ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() });
 
     // The emitCommand method resolves the cluster from a behavior id or from a Behavior.Type.
     await device.act((agent) => {
@@ -1109,8 +1110,8 @@ describe('Matterbridge ' + NAME, () => {
       device.emitCommand(OnOffBehavior, 'toggle', {}, agent.context);
     });
     expect(datas).toHaveLength(5);
-    expect(datas[3]).toEqual({ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() });
-    expect(datas[4]).toEqual({ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() });
+    expect(datas[3]).toEqual({ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() });
+    expect(datas[4]).toEqual({ command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() });
 
     // Emitting a command that nobody subscribed to is a no-op.
     await device.act((agent) => {
@@ -1144,6 +1145,26 @@ describe('Matterbridge ' + NAME, () => {
     expect(secondListener).toHaveBeenCalledWith(requests[0]);
   });
 
+  test('should expose the pending behavior state as attributes of the command payload', async () => {
+    const device = new MatterbridgeEndpoint(onOffLight, { id: 'OnOffLightSubscribeCommandAttributes', number: EndpointNumber(304) });
+    device.createDefaultOnOffClusterServer();
+    await add(device);
+
+    const seen: unknown[] = [];
+    device.subscribeCommand(OnOff, 'toggle', (data) => {
+      seen.push(data.attributes?.onOff);
+    });
+
+    await device.act((agent) => {
+      // A pending write made inside the invoke transaction is visible to the listener through attributes before the commit.
+      agent.get(OnOffBehavior).state.onOff = true;
+      emitCommand(device, 'onOff', 'toggle', {}, agent.context);
+    });
+
+    expect(seen).toEqual([true]);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(true);
+  });
+
   test('subscribeCommand with the OffOnly OnOff cluster', async () => {
     const device = new MatterbridgeEndpoint(bridgedNode, { id: 'OnOffLightOffOnlySubscribeCommand', number: EndpointNumber(301) });
     expect(device).toBeDefined();
@@ -1174,9 +1195,8 @@ describe('Matterbridge ' + NAME, () => {
     expect(device.getAttribute('onOff', 'featureMap')).toEqual({ lighting: false, deadFrontBehavior: false, offOnly: true });
     expect(device.getAttribute('onOff', 'acceptedCommandList')).toEqual([0]);
 
-    // Nothing breaks: invokeBehaviorCommand() acts through an offline agent, which does not apply the AcceptedCommandList conformance of the
-    // interaction layer, so the On and Toggle implementations still run and still change the state. A remote invoke would instead be rejected
-    // by matter.js before reaching the cluster server, and the on and toggle listeners would never be notified.
+    // invokeBehaviorCommand() calls the behavior directly, so On and Toggle still run and change the state. The interaction layer applies
+    // AcceptedCommandList conformance before calling the behavior on a network invoke.
     await device.invokeBehaviorCommand(OnOff, 'off');
     expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
     await device.invokeBehaviorCommand(OnOff, 'on');
@@ -1188,17 +1208,17 @@ describe('Matterbridge ' + NAME, () => {
     // implementation, after forwarding to addCommandHandler() and after the state update. Toggle notifies twice because matter.js implements
     // OnOffServer.toggle() by delegating to off() or on(), which re-enters the override: the delegated command is emitted before toggle itself.
     expect(datas).toEqual([
-      { command: 'off', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() },
-      { command: 'on', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() },
-      { command: 'off', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() },
-      { command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() },
+      { command: 'off', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() },
+      { command: 'on', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() },
+      { command: 'off', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() },
+      { command: 'toggle', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() },
     ]);
 
     datas.length = 0;
     await device.act((agent) => {
       emitCommand(device, 'onOff', 'off', {}, agent.context);
     });
-    expect(datas).toEqual([{ command: 'off', cluster: 'onOff', request: {}, endpoint: device, context: expect.anything() }]);
+    expect(datas).toEqual([{ command: 'off', cluster: 'onOff', request: {}, endpoint: device, attributes: expect.anything(), context: expect.anything() }]);
   });
 
   test('addCommandHandler', async () => {

@@ -417,6 +417,95 @@ describe('MatterbridgeColorControlServer', () => {
     });
   });
 
+  test('should emit the command observable only when matter.js executes the command when the light is off', async () => {
+    const device = new MatterbridgeEndpoint([onOffLight, bridge], { id: 'executeIfOffColor' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffColor', 'SN-executeIfOffColor');
+    device.createDefaultOnOffClusterServer(false);
+    device.createEnhancedColorControlClusterServer();
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+
+    // Every command with OptionsMask/OptionsOverride: matter.js skips them silently while off unless the effective ExecuteIfOff is 1.
+    const { MoveMode, StepMode } = ColorControl;
+    const commands = [
+      ['moveToHue', (executeIfOff: boolean): object => getMoveToHueRequest(180, 0, executeIfOff)],
+      ['moveHue', (executeIfOff: boolean): object => getMoveHueRequest(MoveMode.Up, 5, executeIfOff)],
+      ['stepHue', (executeIfOff: boolean): object => getStepHueRequest(StepMode.Up, 10, 0, executeIfOff)],
+      ['enhancedMoveToHue', (executeIfOff: boolean): object => getEnhancedMoveToHueRequest(1000, 0, executeIfOff)],
+      ['enhancedMoveHue', (executeIfOff: boolean): object => getEnhancedMoveHueRequest(MoveMode.Up, 5, executeIfOff)],
+      ['enhancedStepHue', (executeIfOff: boolean): object => getEnhancedStepHueRequest(StepMode.Up, 10, 0, executeIfOff)],
+      ['moveToSaturation', (executeIfOff: boolean): object => getMoveToSaturationRequest(100, 0, executeIfOff)],
+      ['moveSaturation', (executeIfOff: boolean): object => getMoveSaturationRequest(MoveMode.Up, 5, executeIfOff)],
+      ['stepSaturation', (executeIfOff: boolean): object => getStepSaturationRequest(StepMode.Up, 10, 0, executeIfOff)],
+      ['moveToHueAndSaturation', (executeIfOff: boolean): object => getMoveToHueAndSaturationRequest(180, 100, 0, executeIfOff)],
+      ['enhancedMoveToHueAndSaturation', (executeIfOff: boolean): object => getEnhancedMoveToHueAndSaturationRequest(1000, 100, 0, executeIfOff)],
+      ['moveToColor', (executeIfOff: boolean): object => getMoveToColorRequest(30000, 30000, 0, executeIfOff)],
+      ['moveColor', (executeIfOff: boolean): object => getMoveColorRequest(100, 100, executeIfOff)],
+      ['stepColor', (executeIfOff: boolean): object => getStepColorRequest(100, 100, 0, executeIfOff)],
+      ['moveToColorTemperature', (executeIfOff: boolean): object => getMoveToColorTemperatureRequest(250, 0, executeIfOff)],
+      ['moveColorTemperature', (executeIfOff: boolean): object => getMoveColorTemperatureRequest(MoveMode.Up, 5, 153, 500, executeIfOff)],
+      ['stepColorTemperature', (executeIfOff: boolean): object => getStepColorTemperatureRequest(StepMode.Up, 10, 0, 153, 500, executeIfOff)],
+      ['stopMoveStep', (executeIfOff: boolean): object => getStopMoveStepRequest(executeIfOff)],
+    ] as const;
+    const names = commands.map(([command]) => command);
+    const emitted: string[] = [];
+    for (const command of names) {
+      device.subscribeCommand('ColorControl', command, () => {
+        emitted.push(command);
+      });
+    }
+    const invokeAll = async (request: (command: (typeof commands)[number]) => object): Promise<string[]> => {
+      await device.setAttribute(ColorControl, 'currentHue', 10);
+      await device.setAttribute(ColorControl, 'currentSaturation', 10);
+      await device.setAttribute(ColorControl, 'colorTemperatureMireds', 200);
+      emitted.length = 0;
+      for (const entry of commands) await device.invokeBehaviorCommand(ColorControl, entry[0], request(entry) as never);
+      return [...emitted];
+    };
+
+    // ExecuteIfOff is 0 in the request (OptionsMask not set) and in the Options attribute: every command is skipped.
+    expect(await invokeAll(([, request]): object => request(false))).toEqual([]);
+    expect(device.getAttribute(ColorControl, 'currentHue')).toBe(10);
+    expect(device.getAttribute(ColorControl, 'currentSaturation')).toBe(10);
+    expect(device.getAttribute(ColorControl, 'colorTemperatureMireds')).toBe(200);
+    // OptionsMask and OptionsOverride set ExecuteIfOff: every command is executed.
+    expect(await invokeAll(([, request]): object => request(true))).toEqual(names);
+    expect(device.getAttribute(ColorControl, 'currentSaturation')).toBe(100);
+    expect(device.getAttribute(ColorControl, 'colorTemperatureMireds')).toBe(500);
+    // The Options attribute sets ExecuteIfOff and OptionsMask is not set: every command is executed.
+    await device.setAttribute(ColorControl, 'options', { executeIfOff: true });
+    expect(await invokeAll(([, request]): object => request(false))).toEqual(names);
+    expect(device.getAttribute(ColorControl, 'currentSaturation')).toBe(100);
+    expect(device.getAttribute(ColorControl, 'colorTemperatureMireds')).toBe(500);
+    // OptionsMask set with OptionsOverride 0 wins over the Options attribute: every command is skipped.
+    const masked = { optionsMask: { executeIfOff: true }, optionsOverride: { executeIfOff: false } };
+    expect(await invokeAll(([, request]): object => Object.assign(request(false), masked))).toEqual([]);
+    expect(device.getAttribute(ColorControl, 'currentHue')).toBe(10);
+    expect(device.getAttribute(ColorControl, 'currentSaturation')).toBe(10);
+    expect(device.getAttribute(ColorControl, 'colorTemperatureMireds')).toBe(200);
+
+    // With the light on every command is executed, whatever ExecuteIfOff is.
+    await device.setAttribute(OnOff, 'onOff', true);
+    expect(await invokeAll(([, request]): object => Object.assign(request(false), masked))).toEqual(names);
+    expect(device.getAttribute(ColorControl, 'currentSaturation')).toBe(100);
+    expect(device.getAttribute(ColorControl, 'colorTemperatureMireds')).toBe(500);
+
+    // Without an OnOff cluster on the endpoint, commands always execute and emit.
+    const noOnOffCluster = new MatterbridgeEndpoint([bridgedNode, bridge], { id: 'executeIfOffColorNoOnOff' });
+    noOnOffCluster.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffColorNoOnOff', 'SN-executeIfOffColorNoOnOff');
+    noOnOffCluster.createEnhancedColorControlClusterServer();
+    noOnOffCluster.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, noOnOffCluster)).toBeTruthy();
+    await noOnOffCluster.setAttribute(ColorControl, 'colorTemperatureMireds', 200);
+    const noClusterEmitted: string[] = [];
+    noOnOffCluster.subscribeCommand('ColorControl', 'moveToColorTemperature', () => {
+      noClusterEmitted.push('moveToColorTemperature');
+    });
+    await noOnOffCluster.invokeBehaviorCommand(ColorControl, 'moveToColorTemperature', getMoveToColorTemperatureRequest(300, 0, false));
+    expect(noClusterEmitted).toEqual(['moveToColorTemperature']);
+    expect(noOnOffCluster.getAttribute(ColorControl, 'colorTemperatureMireds')).toBe(300);
+  });
+
   describe('StartUpColorTemperatureMireds', () => {
     /**
      * Adds a color temperature light with the given initial and startup mireds, then returns the resulting

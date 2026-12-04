@@ -104,7 +104,7 @@ describe('MatterbridgeThermostatServer', () => {
     expect(emitted).toContainEqual(both);
   });
 
-  test('presets: setpointRaiseLower clears the active preset, setActivePresetRequest applies or clears one', async () => {
+  test('should retain the active preset on SetpointRaiseLower and clear it on a direct setpoint write', async () => {
     const device = await addThermostat('thermostatPresetBehavior', (endpoint) =>
       endpoint.createDefaultPresetsThermostatClusterServer(...base, Uint8Array.from([0]), presets, presetTypes),
     );
@@ -140,9 +140,11 @@ describe('MatterbridgeThermostatServer', () => {
     const label = `(endpoint ${device.id}.${device.number})`;
     expectState([0], 2100, 2500);
     await expectCommand(device, Thermostat, 'setpointRaiseLower', { mode: SetpointRaiseLowerMode.Heat, amount: 5 }, (data) => expect(data.cluster).toBe('thermostat'));
-    expectState(null, 2150, 2500);
+    expectState([0], 2150, 2500);
     await device.invokeBehaviorCommand('Thermostat', 'setpointRaiseLower', { mode: SetpointRaiseLowerMode.Cool, amount: 5 });
-    expectState(null, 2150, 2550);
+    expectState([0], 2150, 2550);
+    await device.setAttribute(Thermostat, 'occupiedCoolingSetpoint', 2600);
+    expectState(null, 2150, 2600);
 
     // A preset applies its setpoints, null clears it, an unknown handle is rejected after being forwarded.
     for (const [handle, logged, heating, cooling] of [

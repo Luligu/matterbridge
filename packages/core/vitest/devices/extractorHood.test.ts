@@ -216,21 +216,29 @@ describe('Matterbridge ' + NAME, () => {
   });
 
   test('write attributes lastChangedTime of hepa cluster', async () => {
-    const epochSeconds = Math.floor(Date.now() / 1000); // Current epoch time in seconds
-    await device.setAttribute('hepaFilterMonitoring', 'lastChangedTime', epochSeconds); // Set last changed time
-    await invokeSubscribeHandler(device, 'hepaFilterMonitoring', 'lastChangedTime', epochSeconds, epochSeconds);
+    const previousTime = device.getAttribute(HepaFilterMonitoring, 'lastChangedTime');
+    const changedTime = (previousTime ?? 0) + 1;
+    const message = `Hepa filter monitoring lastChangedTime attribute changed: ${changedTime}`;
+    await device.setAttribute(HepaFilterMonitoring, 'lastChangedTime', changedTime);
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.INFO, message);
+
+    await invokeSubscribeHandler(device, HepaFilterMonitoring, 'lastChangedTime', changedTime, previousTime);
     await wait(100); // Wait for the device to be ready
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Hepa filter monitoring lastChangedTime attribute changed: ${epochSeconds}`);
-    expect(device.getAttribute('hepaFilterMonitoring', 'lastChangedTime')).toBe(epochSeconds);
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, message);
+    expect(device.getAttribute(HepaFilterMonitoring, 'lastChangedTime')).toBe(changedTime);
   });
 
   test('write attributes lastChangedTime of activated carbon cluster', async () => {
-    const epochSeconds = Math.floor(Date.now() / 1000); // Current epoch time in seconds
-    await device.setAttribute('activatedCarbonFilterMonitoring', 'lastChangedTime', epochSeconds); // Set last changed time
-    await invokeSubscribeHandler(device, 'activatedCarbonFilterMonitoring', 'lastChangedTime', epochSeconds, epochSeconds);
+    const previousTime = device.getAttribute(ActivatedCarbonFilterMonitoring, 'lastChangedTime');
+    const changedTime = (previousTime ?? 0) + 1;
+    const message = `Activated carbon filter monitoring lastChangedTime attribute changed: ${changedTime}`;
+    await device.setAttribute(ActivatedCarbonFilterMonitoring, 'lastChangedTime', changedTime);
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.INFO, message);
+
+    await invokeSubscribeHandler(device, ActivatedCarbonFilterMonitoring, 'lastChangedTime', changedTime, previousTime);
     await wait(100); // Wait for the device to be ready
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Activated carbon filter monitoring lastChangedTime attribute changed: ${epochSeconds}`);
-    expect(device.getAttribute('activatedCarbonFilterMonitoring', 'lastChangedTime')).toBe(epochSeconds);
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, message);
+    expect(device.getAttribute(ActivatedCarbonFilterMonitoring, 'lastChangedTime')).toBe(changedTime);
   });
 
   test('start the server node', async () => {

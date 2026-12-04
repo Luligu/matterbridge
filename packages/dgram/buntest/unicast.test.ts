@@ -29,6 +29,18 @@ describe('Unicast', () => {
     resetTest();
   });
 
+  test('should not throw when stopped from a ready listener', async () => {
+    ucast = new Unicast('Unicast', 'udp4', true, undefined, '127.0.0.1');
+    const closed = new Promise<void>((resolve) => ucast.on('close', () => resolve()));
+    ucast.on('ready', () => ucast.stop());
+
+    ucast.start();
+    await closed;
+
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Dgram unicast socket closed before the bind callback ran');
+    expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Dgram unicast socket bound to'));
+  });
+
   test('Create the unicast with udp4 on all interfaces', async () => {
     ucast = new Unicast('Unicast', 'udp4');
     expect(ucast).not.toBeUndefined();

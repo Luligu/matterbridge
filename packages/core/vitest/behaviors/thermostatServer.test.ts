@@ -322,11 +322,14 @@ describe('MatterbridgeThermostatServer', () => {
       expect(data.cluster).toBe('thermostat');
     });
 
-    expectPresetThermostatAttributes(null, 2150, 2500);
+    expectPresetThermostatAttributes(Uint8Array.from([0]), 2150, 2500);
 
     await thermostatPreset.invokeBehaviorCommand('Thermostat', 'setpointRaiseLower', setCoolRequest);
 
-    expectPresetThermostatAttributes(null, 2150, 2550);
+    expectPresetThermostatAttributes(Uint8Array.from([0]), 2150, 2550);
+
+    await thermostatPreset.setAttribute(Thermostat, 'occupiedCoolingSetpoint', 2600);
+    expectPresetThermostatAttributes(null, 2150, 2600);
 
     await thermostatPreset.invokeBehaviorCommand('Thermostat', 'setActivePresetRequest', firstPresetRequest);
 

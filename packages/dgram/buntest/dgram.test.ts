@@ -116,6 +116,47 @@ describe('Dgram', () => {
     });
   });
 
+  test('should pass a send error to the callback instead of the error event', async () => {
+    dgram = new Dgram('Dgram', 'udp4');
+    const errorListener = vi.fn();
+    dgram.on('error', errorListener);
+    spyOn(dgram.socket, 'send').mockImplementation((...args: any[]) => {
+      const callback = args[args.length - 1];
+      if (callback) callback(new Error('Mock send error'), 0);
+    });
+    const onErrorSpy = spyOn(dgram, 'onError');
+    const callback = vi.fn();
+    dgram.send(Buffer.from('Hello'), '127.0.0.1', 12345, callback);
+
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ message: 'Mock send error' }));
+    expect(errorListener).not.toHaveBeenCalled();
+    expect(onErrorSpy).toHaveBeenCalledWith(expect.any(Error));
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, expect.stringContaining(`Socket failed to send a message:`));
+
+    await new Promise<void>((resolve) => {
+      dgram.on('close', resolve);
+      dgram.socket.close();
+    });
+  });
+
+  test('should pass a successful send to the callback before the sent event', async () => {
+    dgram = new Dgram('Dgram', 'udp4');
+    spyOn(dgram.socket, 'send').mockImplementation((...args: any[]) => {
+      const callback = args[args.length - 1];
+      if (callback) callback(null, args[2]);
+    });
+    const order: string[] = [];
+    dgram.on('sent', () => order.push('sent'));
+    dgram.send(Buffer.from('Hello'), '127.0.0.1', 12345, (error) => order.push(`callback ${error}`));
+
+    expect(order).toEqual(['callback null', 'sent']);
+
+    await new Promise<void>((resolve) => {
+      dgram.on('close', resolve);
+      dgram.socket.close();
+    });
+  });
+
   test('Handle socket error event', async () => {
     dgram = new Dgram('Dgram', 'udp4');
     dgram.on('error', (error: Error) => {

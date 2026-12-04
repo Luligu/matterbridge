@@ -3,7 +3,7 @@
  * @description This file contains the class Unicast.
  * @author Luca Liguori
  * @created 2025-03-22
- * @version 1.0.2
+ * @version 1.0.3
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.
@@ -71,7 +71,14 @@ export class Unicast extends Dgram {
     // address 0.0.0.0 or :: means "bind to all available addresses"
     this.log.debug(`Binding dgram unicast socket to ${BLUE}${this.interfaceAddress ?? 'all available addresses'}${db} on port ${BLUE}${this.port ?? 'any available port'}${db}...`);
     this.socket.bind(this.port, this.interfaceAddress, () => {
-      const address = this.socket.address();
+      // The bind callback runs after the 'listening' listeners: a 'listening' listener may already have closed the socket.
+      let address: AddressInfo;
+      try {
+        address = this.socket.address();
+      } catch {
+        this.log.debug(`Dgram unicast socket closed before the bind callback ran`);
+        return;
+      }
       this.log.debug(`Dgram unicast socket bound to ${BLUE}${address.family}${db} ${BLUE}${address.address}${db}:${BLUE}${address.port}${db}`);
       this.emit('bound', address);
     });
