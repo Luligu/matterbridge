@@ -42,6 +42,7 @@ Multi-step workflows a user asks for by name, rather than background reference m
 | Skill                            | Purpose                                                                                    |
 | -------------------------------- | ------------------------------------------------------------------------------------------ |
 | `matterjs-pr-workflow`           | Sync the matter.js fork, implement and validate changes, and open an upstream PR           |
+| `post-publish-check`             | Run every docker:run:hub script after a publish and check the logs for warnings and errors |
 | `verify-agent-context`           | Check which agent is running and that it loaded this setup                                 |
 | `verify-npm-alignment`           | Check Matterbridge and workspace package alignment on npm latest and dev tags              |
 | `verify-server-endpoint-context` | Check server endpoint context, type narrowing, forwarding, observables and Matter comments |

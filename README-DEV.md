@@ -126,6 +126,7 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.github/instructions/testing/testing.instructions.md`                    | Testing standards — scoped to `**/*.test.ts`                                                         |
 | `.github/skills/verify-agent-context/SKILL.md`                            | Verify the agent instructions, rules and skills are loaded — agent skill, `/verify-agent-context`    |
 | `.github/skills/matterjs-pr-workflow/SKILL.md`                            | Open a PR against matter.js from the local fork — agent skill, `/matterjs-pr-workflow`               |
+| `.github/skills/post-publish-check/SKILL.md`                              | Check the published Docker images after a release — agent skill, `/post-publish-check`               |
 | `.github/skills/verify-npm-alignment/SKILL.md`                            | Verify the npm `latest` and `dev` tag alignment — agent skill, `/verify-npm-alignment`               |
 | `.github/skills/verify-server-endpoint-context/SKILL.md`                  | Verify server endpoint context and forwarding order — agent skill, `/verify-server-endpoint-context` |
 | `.github/skills/verify-version-alignment/SKILL.md`                        | Verify the version alignment across the repo — agent skill, `/verify-version-alignment`              |
@@ -141,6 +142,7 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.claude/rules/testing/testing.instructions.md`                    | Testing standards — scoped to `**/*.test.ts`                                                         |
 | `.claude/skills/verify-agent-context/SKILL.md`                     | Verify the agent instructions, rules and skills are loaded — agent skill, `/verify-agent-context`    |
 | `.claude/skills/matterjs-pr-workflow/SKILL.md`                     | Open a PR against matter.js from the local fork — agent skill, `/matterjs-pr-workflow`               |
+| `.claude/skills/post-publish-check/SKILL.md`                       | Check the published Docker images after a release — agent skill, `/post-publish-check`               |
 | `.claude/skills/verify-npm-alignment/SKILL.md`                     | Verify the npm `latest` and `dev` tag alignment — agent skill, `/verify-npm-alignment`               |
 | `.claude/skills/verify-server-endpoint-context/SKILL.md`           | Verify server endpoint context and forwarding order — agent skill, `/verify-server-endpoint-context` |
 | `.claude/skills/verify-version-alignment/SKILL.md`                 | Verify the version alignment across the repo — agent skill, `/verify-version-alignment`              |
@@ -156,6 +158,7 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.agents/rules/testing.instructions.md`                  | Testing and validation expectations                        |
 | `.agents/skills/verify-agent-context/SKILL.md`           | Verify the agent instructions, rules and skills are loaded |
 | `.agents/skills/matterjs-pr-workflow/SKILL.md`           | Open a PR against matter.js from the local fork            |
+| `.agents/skills/post-publish-check/SKILL.md`             | Check the published Docker images after a release          |
 | `.agents/skills/verify-npm-alignment/SKILL.md`           | Verify the npm `latest` and `dev` tag alignment            |
 | `.agents/skills/verify-server-endpoint-context/SKILL.md` | Verify server endpoint context and forwarding order        |
 | `.agents/skills/verify-version-alignment/SKILL.md`       | Verify the version alignment across the repo               |
@@ -174,6 +177,7 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.agents/rules/testing.instructions.md`                  | Testing standards — read on demand                                                                   |
 | `.agents/skills/verify-agent-context/SKILL.md`           | Verify the agent instructions, rules and skills are loaded — agent skill, `/verify-agent-context`    |
 | `.agents/skills/matterjs-pr-workflow/SKILL.md`           | Open a PR against matter.js from the local fork — agent skill, `/matterjs-pr-workflow`               |
+| `.agents/skills/post-publish-check/SKILL.md`             | Check the published Docker images after a release — agent skill, `/post-publish-check`               |
 | `.agents/skills/verify-npm-alignment/SKILL.md`           | Verify the npm `latest` and `dev` tag alignment — agent skill, `/verify-npm-alignment`               |
 | `.agents/skills/verify-server-endpoint-context/SKILL.md` | Verify server endpoint context and forwarding order — agent skill, `/verify-server-endpoint-context` |
 | `.agents/skills/verify-version-alignment/SKILL.md`       | Verify the version alignment across the repo — agent skill, `/verify-version-alignment`              |

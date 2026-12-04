@@ -73,6 +73,7 @@ For task-specific guidance, read relevant files in [.agents/rules](./.agents/rul
 The following workflows are available as skills in [.agents/skills](./.agents/skills/), discovered automatically and invocable with `$<name>` (Codex), `@<name>` (Bionic / LM Studio) or `/<name>` (Claude Code, Copilot, Gemini / Antigravity):
 
 - `$matterjs-pr-workflow` for opening a PR against matter.js from the local fork when a change belongs upstream rather than in matterbridge.
+- `$post-publish-check` for verifying the published Docker images after a release: Docker and mdns-reflector running, then each `docker:run:hub` script run in turn with its logs checked for warnings and errors.
 - `$verify-agent-context` for verifying which coding agent is running and that it loaded the shared instructions, rules and skills from AGENTS.md and `.agents/`.
 - `$verify-npm-alignment` for verifying that matterbridge and all the workspace packages published on npm are aligned on the `latest` and `dev` dist-tags.
 - `$verify-server-endpoint-context` for verifying server message endpoint context, plugin forwarding order, and Matter 1.6.1 comments on validation and state updates.
