@@ -81,8 +81,8 @@
   "dependencies": {
     "@matterbridge/types": "3.11.7",
     "@matterbridge/utils": "3.11.7",
-    "@zip.js/zip.js": "2.25.0",
-    "node-ansi-logger": "3.3.2"
+    "@zip.js/zip.js": "2.25.1",
+    "node-ansi-logger": "3.3.3"
   },
   "devDependencies": {
     "@matterbridge/test-utils": "3.11.7",

@@ -12,9 +12,7 @@ import { chmodSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import crossSpawn from 'cross-spawn';
-
-const { sync: spawnSync } = crossSpawn;
+import { spawnSync } from 'cross-spawn';
 
 const RED = '\x1b[91m';
 const YELLOW = '\x1b[93m';

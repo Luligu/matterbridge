@@ -109,7 +109,7 @@
   "dependencies": {
     "@matter/main": "0.18.1",
     "@matterbridge/types": "3.11.7",
-    "node-ansi-logger": "3.3.2"
+    "node-ansi-logger": "3.3.3"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",

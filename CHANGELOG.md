@@ -29,6 +29,29 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+## [3.11.7] - Dev branch
+
+### Changed
+
+- [matterbridge]: Bump `cross-spawn` to v.8.0.0.
+- [matterbridge]: Bump `oxlint` to v.1.96.0.
+- [matterbridge]: Bump `oxfmt` to v.0.81.0.
+- [matterbridge]: Bump `marked` to v.18.4.0.
+- [matterbridge]: Bump `node-ansi-logger` to v.3.3.3.
+- [matterbridge]: Bump `node-persist-manager` to v.2.1.3.
+- [core]: Bump `werift` to v.0.29.3.
+- [core]: Bump `ws` to v.8.23.1.
+- [thread]: Bump `@zip.js/zip.js` to v.2.25.1.
+- [frontend]: Bump `vite` to v.8.4.1.
+- [frontend]: Bump `@vitejs/plugin-react` to v.6.3.1.
+- [frontend]: Bump `globals` to v.17.15.0.
+
+### Fixed
+
+- [scripts]: Update `scripts/npm-link.mjs` to use the named `spawnSync` export from `cross-spawn` 8.0.0.
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.6] - 2026-12-04
 
 ### Development Breaking changes
