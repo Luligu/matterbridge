@@ -25,8 +25,20 @@ import {
 
 // Mocks AnsiLogger.prototype.log and the console methods, and sets process.argv to ['bun', NAME].
 await setupTest('MdnsResponderTest');
-const interfaceName = Object.entries(os.networkInterfaces()).find(([, infos]) => infos?.some((info) => !info.internal))?.[0];
-if (!interfaceName) throw new Error('No external interface for responder tests');
+/**
+ * Finds the interface for the responder tests: the first one with both an external IPv4 and an external IPv6 address,
+ * else the first one with an external IPv4 address (IPv4-only hosts such as containers with IPv6 disabled).
+ * The IPv4 socket needs an IPv4 address on the interface, so interfaces with only IPv6 (such as the macOS utun interfaces) are skipped.
+ *
+ * @returns {string | undefined} The interface name, or undefined when no interface has an external IPv4 address.
+ */
+function findTestInterface(): string | undefined {
+  const entries = Object.entries(os.networkInterfaces());
+  const hasExternal = (infos: os.NetworkInterfaceInfo[] | undefined, family: 'IPv4' | 'IPv6'): boolean => infos?.some((info) => !info.internal && info.family === family) ?? false;
+  return (entries.find(([, infos]) => hasExternal(infos, 'IPv4') && hasExternal(infos, 'IPv6')) ?? entries.find(([, infos]) => hasExternal(infos, 'IPv4')))?.[0];
+}
+const interfaceName = findTestInterface();
+if (!interfaceName) throw new Error('No external IPv4 interface for responder tests');
 const defaults: MdnsResponderOptions = {
   interfaceName,
   port: 1234,
@@ -236,8 +248,8 @@ describe('MdnsResponder', () => {
 
   describe('construction', () => {
     it('should leave generic advertisements free of Matterbridge defaults', () => {
-      const interfaceName = Object.entries(os.networkInterfaces()).find(([, infos]) => infos?.some((info) => !info.internal))?.[0];
-      if (!interfaceName) throw new Error('No external interface for the responder test');
+      const interfaceName = findTestInterface();
+      if (!interfaceName) throw new Error('No external IPv4 interface for the responder test');
       const responder = new MdnsResponder({ port: 1234, hostName: 'example-host', instanceName: 'Example', services: ['_example._udp'], interfaceName });
       try {
         const records = responder['buildRecords']();
