@@ -165,6 +165,63 @@ describe('MatterbridgeColorControlServer', () => {
     await light.setStateOf(MatterbridgeColorControlServer, { managedTransitionTimeHandling: false });
   });
 
+  test('MoveColor sets each moving axis of CurrentX and CurrentY at once to its own limit', async () => {
+    // Matter 1.6.1 § 3.2.8.12.4: the color moves continuously according to RateX and RateY. matter.js managed transitions move each axis
+    // with a nonzero rate to its own limit, 0 or 65279: without them the same end point is applied at once and seen by the subscribeCommand listeners.
+    const light = await addLight('moveColorLight');
+    await light.setAttribute(OnOff, 'onOff', true);
+    let seen: [number | undefined, number | undefined] = [undefined, undefined];
+    light.subscribeCommand(ColorControl, 'moveColor', (data) => {
+      seen = [data.attributes.currentX, data.attributes.currentY];
+    });
+    const moveColor = async (x: number, y: number, rateX: number, rateY: number): Promise<[number | undefined, number | undefined]> => {
+      // Already in xy mode: a switch from another mode would first convert the current color to CurrentX and CurrentY.
+      await light.setAttribute(ColorControl, 'colorMode', XY);
+      await light.setAttribute(ColorControl, 'enhancedColorMode', ColorControl.EnhancedColorMode.CurrentXAndCurrentY);
+      await light.setAttribute(ColorControl, 'currentX', x);
+      await light.setAttribute(ColorControl, 'currentY', y);
+      seen = [undefined, undefined];
+      await light.invokeBehaviorCommand(ColorControl, 'moveColor', getMoveColorRequest(rateX, rateY, false));
+      expect(light.getAttribute(ColorControl, 'colorMode')).toBe(XY);
+      expect(seen).toEqual([light.getAttribute(ColorControl, 'currentX'), light.getAttribute(ColorControl, 'currentY')]);
+      return seen;
+    };
+    expect(await moveColor(20480, 21000, 100, 0)).toEqual([65279, 21000]);
+    expect(await moveColor(20480, 21000, -100, 0)).toEqual([0, 21000]);
+    expect(await moveColor(20480, 21000, 0, 100)).toEqual([20480, 65279]);
+    expect(await moveColor(20480, 21000, 0, -100)).toEqual([20480, 0]);
+    expect(await moveColor(20480, 20480, 100, -50)).toEqual([65279, 0]);
+    expect(await moveColor(20480, 21000, -100, -100)).toEqual([0, 0]);
+    expect(await moveColor(65279, 0, 100, -100)).toEqual([65279, 0]);
+    // Both rates at zero only stop the movement: CurrentX and CurrentY do not change.
+    expect(await moveColor(20480, 21000, 0, 0)).toEqual([20480, 21000]);
+  });
+
+  test('MoveSaturation sets CurrentSaturation at once to its limit and MoveHue leaves CurrentHue unchanged', async () => {
+    // Matter 1.6.1 § 3.2.8.8.4: the saturation stops at its limit, so 254 (Up) or 0 (Down) is applied at once.
+    // § 3.2.8.5.4: the hue wraps around and goes on until stopped, so there is no end point and CurrentHue does not change.
+    const light = await addLight('moveSaturationLight');
+    await light.setAttribute(OnOff, 'onOff', true);
+    await light.setAttribute(ColorControl, 'colorMode', HS);
+    await light.setAttribute(ColorControl, 'enhancedColorMode', ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation);
+    await light.setAttribute(ColorControl, 'currentHue', 100);
+    await light.setAttribute(ColorControl, 'currentSaturation', 100);
+    let seen: number | undefined;
+    light.subscribeCommand(ColorControl, 'moveSaturation', (data) => {
+      seen = data.attributes.currentSaturation;
+    });
+    await light.invokeBehaviorCommand(ColorControl, 'moveSaturation', getMoveSaturationRequest(ColorControl.MoveMode.Up, 5, false));
+    expect([seen, light.getAttribute(ColorControl, 'currentSaturation')]).toEqual([254, 254]);
+    await light.invokeBehaviorCommand(ColorControl, 'moveSaturation', getMoveSaturationRequest(ColorControl.MoveMode.Down, 5, false));
+    expect([seen, light.getAttribute(ColorControl, 'currentSaturation')]).toEqual([0, 0]);
+    // MoveMode Stop only stops the movement: CurrentSaturation does not change.
+    await light.invokeBehaviorCommand(ColorControl, 'moveSaturation', getMoveSaturationRequest(ColorControl.MoveMode.Stop, 0, false));
+    expect([seen, light.getAttribute(ColorControl, 'currentSaturation')]).toEqual([0, 0]);
+    await light.invokeBehaviorCommand(ColorControl, 'moveHue', getMoveHueRequest(ColorControl.MoveMode.Up, 5, false));
+    expect(light.getAttribute(ColorControl, 'currentHue')).toBe(100);
+    expect(light.getAttribute(ColorControl, 'colorMode')).toBe(HS);
+  });
+
   test('the plugin handler runs before matter.js rejects an invalid command', async () => {
     // Matter 1.6.1 § 3.2.8.6.5: StepHue with StepSize 0 is INVALID_COMMAND.
     const light = await addLight('validationLight');
