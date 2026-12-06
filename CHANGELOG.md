@@ -31,6 +31,10 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [3.11.7] - Dev branch
 
+### Added
+
+- [utils]: Add the `HSV` type and `hsvColorToRgbColor`, `rgbColorToHsvColor`, `xyToHsv` and `hsvToXy`: Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL (device specific RGB and white points are allowed).
+
 ### Changed
 
 - [matterbridge]: Bump `cross-spawn` to v.8.0.0.
@@ -48,6 +52,10 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Fixed
 
+- [utils]: `xyColorToRgbColor` clamps `y = 0` (a valid Matter CurrentY) to `1 / 65536` instead of returning `Infinity`.
+- [utils]: `xyColorToRgbColor` rescales over-range channels on ties too and clamps every channel to a finite `0..255`.
+- [utils]: `xyColorToRgbColor` returns black for a non-finite `x` or `y`.
+- [utils]: `rgbColorToXYColor` returns the white of its matrix (`x 0.3227, y 0.329`) for black instead of `NaN`.
 - [scripts]: Update `scripts/npm-link.mjs` to use the named `spawnSync` export from `cross-spawn` 8.0.0.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>

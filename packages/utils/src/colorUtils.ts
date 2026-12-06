@@ -3,7 +3,7 @@
  * @description This file contains the color utilities.
  * @author Luca Liguori
  * @created 2023-10-05
- * @version 1.3.2
+ * @version 1.4.0
  * @license Apache-2.0
  *
  * Copyright 2023, 2024, 2025, 2026 Luca Liguori.
@@ -23,25 +23,58 @@
 
 /* oxlint-disable no-param-reassign */
 
+/**
+ * A color as three 0-255 byte channels.
+ *
+ * The HSV and HSL conversions do not depend on the gamut. The xy conversions treat the channels as the wide gamut RGB D65
+ * used by Philips Hue, not as sRGB: see {@link rgbColorToXYColor}.
+ */
 export interface RGB {
+  /** The red channel (0-255). */
   r: number;
+  /** The green channel (0-255). */
   g: number;
+  /** The blue channel (0-255). */
   b: number;
 }
 
+/** A chromaticity in the CIE 1931 xy color space, as Matter ColorControl CurrentX and CurrentY divided by 65536. */
 export interface XY {
+  /** The x chromaticity coordinate (0-1). */
   x: number;
+  /** The y chromaticity coordinate (0-1). */
   y: number;
 }
 
+/** A color in the HSL color space. Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL: see {@link HSV}. */
 export interface HSL {
+  /** The hue in degrees (0-360). */
   h: number;
+  /** The saturation in percent (0-100). */
   s: number;
+  /** The luminance in percent (0-100). */
   l: number;
 }
 
 /**
+ * A color in the HSV color space, the model Matter recommends for the ColorControl hue and saturation (the value is left to LevelControl).
+ * Matter also allows device specific RGB and white color points, so a device can interpret them differently.
+ */
+export interface HSV {
+  /** The hue in degrees (0-360). */
+  h: number;
+  /** The saturation in percent (0-100): 0 is white, 100 is fully saturated. */
+  s: number;
+  /** The value (brightness) in percent (0-100). */
+  v: number;
+}
+
+/**
  * Converts from HSL to RGB color space
+ *
+ * Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL: use {@link hsvColorToRgbColor} to convert them.
+ * With luminance 50, lowering the saturation also dims the color, and saturation 0 gives gray instead of white.
+ * The channels are rounded up (Math.ceil), so they can be 1 above a round-to-nearest conversion (such as color-convert).
  *
  * @param {number} hue - The hue value (0-360).
  * @param {number} saturation - The saturation value (0-100).
@@ -102,6 +135,12 @@ export function hslColorToRgbColor(hue: number, saturation: number, luminance: n
 /**
  * Converts RGB color space to CIE 1931 XY color space
  *
+ * The RGB values are treated as the wide gamut RGB D65 used by Philips Hue, not as sRGB: the xy values stretch the sRGB colors
+ * to the edges of that gamut (pure green is x 0.1724, y 0.7468, not the sRGB primary x 0.3, y 0.6).
+ *
+ * Black has no chromaticity: it returns the white of the matrix (x 0.3227, y 0.329, the xy of RGB 255, 255, 255), so
+ * {@link xyColorToRgbColor} gives back pure white. x and y are rounded to 4 digits.
+ *
  * @param {RGB} rgb - The RGB color object.
  * @returns {XY} An object containing the x and y values in CIE 1931 XY color space.
  */
@@ -125,9 +164,14 @@ export function rgbColorToXYColor(rgb: RGB): XY {
   const Y = r * 0.283881 + g * 0.668433 + b * 0.047685;
   const Z = r * 0.000088 + g * 0.07231 + b * 0.986039;
 
+  // Black has no chromaticity: return the white of this matrix (RGB 255, 255, 255), so xyColorToRgbColor gives back pure white
+  // (the D65 white point x 0.3127, y 0.329 would come back as the bluish 245, 254, 255)
+  const sum = X + Y + Z;
+  if (sum === 0) return { x: 0.3227, y: 0.329 };
+
   // Normalization
-  let x = X / (X + Y + Z);
-  let y = Y / (X + Y + Z);
+  let x = X / sum;
+  let y = Y / sum;
 
   // Round to 4 digits
   x = Math.round(x * 10000) / 10000;
@@ -139,12 +183,23 @@ export function rgbColorToXYColor(rgb: RGB): XY {
 /**
  * Converts CIE 1931 XY color space to RGB color space
  *
+ * The RGB values are treated as the wide gamut RGB D65 used by Philips Hue, not as sRGB: the result is the inverse of {@link rgbColorToXYColor},
+ * not the sRGB color of that chromaticity (pure green is x 0.1724, y 0.7468, not the sRGB primary x 0.3, y 0.6).
+ *
+ * A y of 0 (a valid Matter CurrentY) is clamped to the smallest Matter step (1 / 65536), a non-finite x or y returns black,
+ * and when a channel is above the gamut all the channels are scaled down together, so the result is always 0-255.
+ *
  * @param {number} x - The x value in CIE 1931 XY color space.
  * @param {number} y - The y value in CIE 1931 XY color space.
- * @param {number} [brightness] - The brightness value (1-254). Defaults to 254.
+ * @param {number} [brightness] - The brightness value (0-254, as the Matter CurrentLevel). Defaults to 254. 0 gives black, and the
+ *   channels of a value above 254 are scaled back to the gamut.
  * @returns {RGB} An object containing the RGB values.
  */
 export function xyColorToRgbColor(x: number, y: number, brightness: number = 254): RGB {
+  // Non-finite coordinates have no color: check them before the clamp below turns y = -Infinity into a valid coordinate
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return { r: 0, g: 0, b: 0 };
+  // y = 0 is a valid Matter CurrentY but divides by zero: use the smallest Matter step (1 / 65536)
+  y = Math.max(y, 1 / 65536);
   const z = 1.0 - x - y;
   const Y = (brightness / 254).toFixed(2);
   const X = (Number(Y) / y) * x;
@@ -155,20 +210,12 @@ export function xyColorToRgbColor(x: number, y: number, brightness: number = 254
   let green = -X * 0.707196 + Number(Y) * 1.655397 + Z * 0.036152;
   let blue = X * 0.051713 - Number(Y) * 0.121364 + Z * 1.01153;
 
-  // If red, green or blue is larger than 1.0 set it back to the maximum of 1.0
-  /* v8 ignore next */
-  if (red > blue && red > green && red > 1.0) {
-    green = green / red;
-    blue = blue / red;
-    red = 1.0;
-  } else if (green > blue && green > red && green > 1.0) {
-    red = red / green;
-    blue = blue / green;
-    green = 1.0;
-  } else if (blue > red && blue > green && blue > 1.0) {
-    red = red / blue;
-    green = green / blue;
-    blue = 1.0;
+  // If red, green or blue is larger than 1.0 scale all channels so that the largest is 1.0 (ties included)
+  const max = Math.max(red, green, blue);
+  if (max > 1.0) {
+    red = red / max;
+    green = green / max;
+    blue = blue / max;
   }
 
   // Reverse gamma correction
@@ -181,26 +228,14 @@ export function xyColorToRgbColor(x: number, y: number, brightness: number = 254
   green = Math.round(green * 255);
   blue = Math.round(blue * 255);
 
-  // Normalize even if this code should never be reached...
-  /* v8 ignore next */
-  if (Number.isNaN(red) || red < 0) {
-    red = 0;
-  }
-  /* v8 ignore next */
-  if (Number.isNaN(green) || green < 0) {
-    green = 0;
-  }
-  /* v8 ignore next */
-  if (Number.isNaN(blue) || blue < 0) {
-    blue = 0;
-  }
+  // Normalize to a finite byte (NaN, Infinity, negative and above 255 values)
+  const toByte = (value: number): number => (Number.isFinite(value) ? Math.min(Math.max(value, 0), 255) : 0);
+  red = toByte(red);
+  green = toByte(green);
+  blue = toByte(blue);
 
-  // Fix negative zero issue by ensuring we return positive zero
-  return {
-    r: red === 0 ? 0 : red,
-    g: green === 0 ? 0 : green,
-    b: blue === 0 ? 0 : blue,
-  };
+  // toByte also turns a negative zero into a positive zero
+  return { r: red, g: green, b: blue };
 }
 
 /**
@@ -250,6 +285,8 @@ export function rgbColorToHslColor(rgb: RGB): HSL {
 /**
  * Converts CIE 1931 XY color space to HSL color space
  *
+ * The xy values are converted with {@link xyColorToRgbColor}, so the RGB is wide gamut RGB D65 (Philips Hue), not sRGB.
+ *
  * @param {number} x - The x value in CIE 1931 XY color space.
  * @param {number} y - The y value in CIE 1931 XY color space.
  * @returns {HSL} An object containing the HSL values.
@@ -257,6 +294,98 @@ export function rgbColorToHslColor(rgb: RGB): HSL {
 export function xyToHsl(x: number, y: number): HSL {
   const rgb = xyColorToRgbColor(x, y);
   return rgbColorToHslColor(rgb);
+}
+
+/**
+ * Converts from HSV to RGB color space.
+ *
+ * Matter recommends interpreting the ColorControl hue and saturation as HSV: use value 100 and leave the brightness to LevelControl.
+ * The hue wraps around (360 and -120 are the same as 0 and 240), saturation and value are clamped to 0-100,
+ * and a non-finite hue, saturation or value (NaN, Infinity) returns black.
+ * The channels are rounded to nearest with exact halves rounded up (25.5 is 26), as exact arithmetic gives.
+ *
+ * @param {number} hue - The hue value (0-360).
+ * @param {number} saturation - The saturation value (0-100).
+ * @param {number} [value] - The value (0-100). Defaults to 100.
+ * @returns {RGB} An object containing the RGB values (0-255).
+ */
+export function hsvColorToRgbColor(hue: number, saturation: number, value: number = 100): RGB {
+  // Non-finite input (NaN, Infinity) has no color: return black, as xyColorToRgbColor does
+  if (!Number.isFinite(hue) || !Number.isFinite(saturation) || !Number.isFinite(value)) return { r: 0, g: 0, b: 0 };
+  const h = (((hue % 360) + 360) % 360) / 60;
+  const s = Math.min(Math.max(saturation, 0), 100) / 100;
+  const v = Math.min(Math.max(value, 0), 100) / 100;
+  const sector = Math.floor(h);
+  const f = h - sector;
+  const max = 255 * v;
+  const p = 255 * v * (1 - s);
+  const q = 255 * v * (1 - s * f);
+  const t = 255 * v * (1 - s * (1 - f));
+  const sectors = [
+    [max, t, p],
+    [q, max, p],
+    [p, max, t],
+    [p, q, max],
+    [t, p, max],
+    [max, p, q],
+  ];
+  const [r, g, b] = sectors[sector];
+  // Floating point can land an exact half just below it (1 - 0.9 is 0.09999999999999998, so 25.5 becomes 25.499999999999996):
+  // add a tiny epsilon before rounding, far below the precision of any real input, so exact halves round up
+  const round = (channel: number): number => Math.round(channel + 1e-9);
+  return { r: round(r), g: round(g), b: round(b) };
+}
+
+/**
+ * Converts from RGB to HSV color space.
+ *
+ * The values are not rounded, so a caller can scale them to the Matter 0-254 range without losing precision.
+ *
+ * @param {RGB} rgb - The RGB color object.
+ * @returns {HSV} An object containing the hue (0-360), saturation (0-100) and value (0-100).
+ */
+export function rgbColorToHsvColor(rgb: RGB): HSV {
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + 6) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  return { h: h * 60, s: max === 0 ? 0 : (d / max) * 100, v: max * 100 };
+}
+
+/**
+ * Converts CIE 1931 XY color space to HSV color space
+ *
+ * The xy values are converted with {@link xyColorToRgbColor}, so the RGB is wide gamut RGB D65 (Philips Hue), not sRGB.
+ *
+ * @param {number} x - The x value in CIE 1931 XY color space.
+ * @param {number} y - The y value in CIE 1931 XY color space.
+ * @returns {HSV} An object containing the HSV values (not rounded).
+ */
+export function xyToHsv(x: number, y: number): HSV {
+  return rgbColorToHsvColor(xyColorToRgbColor(x, y));
+}
+
+/**
+ * Converts HSV hue and saturation to CIE 1931 XY color space.
+ *
+ * Use it to forward the Matter ColorControl hue and saturation (interpreted as HSV, as Matter recommends) to a device
+ * that only accepts xy. There is no value parameter: xy has no brightness, which stays on LevelControl.
+ * The color goes through 8-bit RGB and {@link rgbColorToXYColor}, so the same wide gamut caveat applies
+ * and x and y are rounded to 4 digits.
+ *
+ * @param {number} hue - The hue value (0-360).
+ * @param {number} saturation - The saturation value (0-100).
+ * @returns {XY} An object containing the x and y values in CIE 1931 XY color space.
+ */
+export function hsvToXy(hue: number, saturation: number): XY {
+  return rgbColorToXYColor(hsvColorToRgbColor(hue, saturation));
 }
 
 /**
