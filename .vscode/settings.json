@@ -45,6 +45,9 @@
   "git.autofetch": true,
   "git.alwaysSignOff": true, // Git adds Signed-off-by using the current committer identity at commit time.
   "git.autoRepositoryDetection": false,
+  // LM Studio Copilot settings (danlambiase.lmstudio-copilot-provider)
+  "lmstudio-copilot.enableThinking": true,
+  "lmstudio-copilot.reasoningEffort": "high",
   // VS Code's Copilot Chat extension settings
   "chat.useCustomizationsInParentRepositories": true, // Default false.
   "chat.useAgentsMdFile": true, // Load AGENTS.md at the workspace root as always-on instructions.
@@ -134,7 +137,5 @@
     "git show": true,
     "git branch -vv": true,
     "git ls-files": true
-  },
-  "lmstudio-copilot.enableThinking": false,
-  "lmstudio-copilot.reasoningEffort": "none"
+  }
 }
