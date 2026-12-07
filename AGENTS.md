@@ -1,4 +1,4 @@
-# Matterbridge Agents Instructions (v.1.0.12)
+# Matterbridge Agents Instructions (v.1.0.13)
 
 ## Git — HARD RULES (non-negotiable)
 
@@ -72,6 +72,7 @@ For task-specific guidance, read relevant files in [.agents/rules](./.agents/rul
 
 The following workflows are available as skills in [.agents/skills](./.agents/skills/), discovered automatically and invocable with `$<name>` (Codex), `@<name>` (Bionic / LM Studio) or `/<name>` (Claude Code, Copilot, Gemini / Antigravity):
 
+- `$chip-tool` for pairing or unpairing Matterbridge, resetting the local CHIP Tool storage, and running commands or reading and writing attributes with CHIP Tool.
 - `$matterjs-pr-workflow` for opening a PR against matter.js from the local fork when a change belongs upstream rather than in matterbridge.
 - `$post-publish-check` for verifying the published Docker images after a release: Docker and mdns-reflector running, then each `docker:run:hub` script run in turn with its logs checked for warnings and errors.
 - `$verify-agent-context` for verifying which coding agent is running and that it loaded the shared instructions, rules and skills from AGENTS.md and `.agents/`.

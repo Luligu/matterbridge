@@ -33,6 +33,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Added
 
+- [agents]: Add the `chip-tool` skill v.1.0.0 (ported from template) with its `scripts/preflight.mjs` and the `.claude` and `.github` pointers; update `AGENTS.md` to v.1.0.13, `.agents/README.md` to v.1.0.7 and `SHARED-AGENTS.md`.
 - [utils]: Add the `HSV` type and `hsvColorToRgbColor`, `rgbColorToHsvColor`, `xyToHsv` and `hsvToXy`: Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL (device specific RGB and white points are allowed).
 
 ### Changed
