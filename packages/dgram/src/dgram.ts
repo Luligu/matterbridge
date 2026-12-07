@@ -54,16 +54,27 @@ export interface DgramEvents {
  * Socket lifecycle messages are logged at debug level; per-packet traffic messages only in verbose mode.
  */
 export class Dgram extends EventEmitter<DgramEvents> {
+  /** Whether per-packet traffic messages are logged. Enabled by the `-v` or `--verbose` command line parameter. */
   verbose = hasParameter('v') || hasParameter('verbose');
+  /** Whether the logger runs at debug level. Enabled by the `-d`, `--debug`, `-v` or `--verbose` command line parameter. */
   debug = hasParameter('d') || hasParameter('debug') || hasParameter('v') || hasParameter('verbose');
+  /** Whether the logger runs at notice level. Enabled by the `-s` or `--silent` command line parameter. Ignored when debug is enabled. */
   silent = hasParameter('s') || hasParameter('silent');
+  /** The logger of this socket, named after the socket. */
   log: AnsiLogger;
+  /** The underlying Node.js dgram socket. */
   socket: dgram.Socket;
+  /** Whether the socket is bound. Set on 'listening' and cleared on 'close'. */
   bound = false;
+  /** The type of the socket: 'udp4' or 'udp6'. */
   socketType: SocketType;
+  /** The name of the network interface to use. Undefined means any interface. */
   interfaceName?: string;
+  /** The address of the network interface to use. Undefined means any address. */
   interfaceAddress?: string;
+  /** The netmask of the interface address. Set by subclasses that need it (e.g. Unicast). */
   interfaceNetmask?: string;
+  /** The pattern of the interface names (VPN, virtual, container and Apple-internal interfaces) skipped when no interface name is given. */
   excludedInterfaceNamePattern =
     /(tailscale|wireguard|wintun|openvpn|\bwg\d*\b|\btun\d*\b|\btap\d*\b|\butun\d*\b|zerotier|hamachi|hyper-?v|v\s*ethernet|wsl|default switch|vmware|vmnet|vbox|virtualbox|virbr|docker|podman|\bveth\b|\bbr-\b|cni|kube|flannel|calico|teredo|isatap|\bawdl\d*\b|\bllw\d*\b|\banpi\d*\b|\bbridge1\d\d\b)/i;
 
@@ -210,11 +221,11 @@ export class Dgram extends EventEmitter<DgramEvents> {
   }
 
   /**
-   * Retrieves the IPv4 address of the specified network interface or the first external IPv4 interface if no interface is specified.
+   * Retrieves the IPv4 address of the specified network interface or the first external non-excluded IPv4 interface if no interface is specified.
    * Throws an error if no suitable interface or address is found.
    *
    * @param {string} networkInterface - The name of the network interface to retrieve the IPv4 address from. If not specified, the first external IPv4 interface will be used.
-   * @returns {string | undefined} The IPv4 address of the specified network interface or the first external IPv4 interface.
+   * @returns {string | undefined} The IPv4 address of the specified network interface or the first external non-excluded IPv4 interface.
    * @throws {Error} if no suitable interface or address is found.
    */
   getIpv4InterfaceAddress(networkInterface?: string): string | undefined {
@@ -259,11 +270,11 @@ export class Dgram extends EventEmitter<DgramEvents> {
   }
 
   /**
-   * Retrieves the IPv6 address of the specified network interface or the first external IPv6 interface if no interface is specified.
+   * Retrieves the IPv6 address of the specified network interface or the first external non-excluded IPv6 interface if no interface is specified.
    * Throws an error if no suitable interface or address is found.
    *
    * @param {string} [networkInterface] - The name of the network interface to retrieve the IPv6 address from. If not specified, the first external IPv6 interface will be used.
-   * @returns {string | undefined} The IPv6 address of the specified network interface or the first external IPv6 interface.
+   * @returns {string | undefined} The IPv6 address of the specified network interface or the first external non-excluded IPv6 interface.
    * @throws {Error} If no suitable interface or address is found.
    */
   getIpv6InterfaceAddress(networkInterface?: string): string | undefined {
@@ -342,7 +353,7 @@ export class Dgram extends EventEmitter<DgramEvents> {
   }
 
   /**
-   *  Retrieves the scope ID of the first found IPv6 address on the specified network interface or on any interface if none is specified.
+   *  Retrieves the scope ID of the first found IPv6 address on the specified network interface or on any non-excluded interface if none is specified.
    *
    * @param {string} [interfaceName] - The name of the network interface. If not provided, the first found IPv6 address will be used.
    * @returns {string} The scope ID of the first found IPv6 address or an empty string.
