@@ -4884,7 +4884,7 @@ export class MatterbridgeEndpoint extends Endpoint {
       {
         smokeState,
         coState,
-        expressedState: SmokeCoAlarm.ExpressedState.Normal,
+        expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState, coState }),
         batteryAlert: SmokeCoAlarm.AlarmState.Normal,
         deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
         testInProgress: false,
@@ -4917,7 +4917,7 @@ export class MatterbridgeEndpoint extends Endpoint {
       }),
       {
         smokeState,
-        expressedState: SmokeCoAlarm.ExpressedState.Normal,
+        expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState }),
         batteryAlert: SmokeCoAlarm.AlarmState.Normal,
         deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
         testInProgress: false,
@@ -4950,7 +4950,7 @@ export class MatterbridgeEndpoint extends Endpoint {
       }),
       {
         coState,
-        expressedState: SmokeCoAlarm.ExpressedState.Normal,
+        expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ coState }),
         batteryAlert: SmokeCoAlarm.AlarmState.Normal,
         deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
         testInProgress: false,

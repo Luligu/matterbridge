@@ -831,125 +831,73 @@ async function applySmokeCoAlarmTestEventTrigger(endpoint: MatterbridgeEndpoint,
   switch (eventTrigger) {
     case normalizeTestEventTrigger(smokeCoAlarmWarningSmokeAlarmTrigger):
       if (!hasSmokeAlarm) return;
-      await endpoint.setCluster(SmokeCoAlarm, { smokeState: SmokeCoAlarm.AlarmState.Warning, expressedState: SmokeCoAlarm.ExpressedState.SmokeAlarm }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'smokeAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Warning }, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Warning, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmCriticalSmokeAlarmTrigger):
       if (!hasSmokeAlarm) return;
-      await endpoint.setCluster(SmokeCoAlarm, { smokeState: SmokeCoAlarm.AlarmState.Critical, expressedState: SmokeCoAlarm.ExpressedState.SmokeAlarm }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'smokeAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmSmokeAlarmClearTrigger):
       if (!hasSmokeAlarm) return;
-      await endpoint.setCluster(
-        SmokeCoAlarm,
-        { smokeState: SmokeCoAlarm.AlarmState.Normal, expressedState: getSmokeCoAlarmExpressedState(endpoint, { smokeState: SmokeCoAlarm.AlarmState.Normal }) },
-        log,
-      );
-      await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmWarningCoAlarmTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlWarningCoAlarmTrigger):
       if (!hasCoAlarm) return;
-      await endpoint.setCluster(SmokeCoAlarm, { coState: SmokeCoAlarm.AlarmState.Warning, expressedState: SmokeCoAlarm.ExpressedState.CoAlarm }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'coAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Warning }, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Warning, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmCriticalCoAlarmTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlCriticalCoAlarmTrigger):
       if (!hasCoAlarm) return;
-      await endpoint.setCluster(SmokeCoAlarm, { coState: SmokeCoAlarm.AlarmState.Critical, expressedState: SmokeCoAlarm.ExpressedState.CoAlarm }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'coAlarm', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Critical, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmCoAlarmClearTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlCoAlarmClearTrigger):
       if (!hasCoAlarm) return;
-      await endpoint.setCluster(
-        SmokeCoAlarm,
-        { coState: SmokeCoAlarm.AlarmState.Normal, expressedState: getSmokeCoAlarmExpressedState(endpoint, { coState: SmokeCoAlarm.AlarmState.Normal }) },
-        log,
-      );
-      await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'coState', SmokeCoAlarm.AlarmState.Normal, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmWarningBatteryAlertTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlWarningBatteryAlertTrigger):
-      await endpoint.setCluster(
-        SmokeCoAlarm,
-        { batteryAlert: SmokeCoAlarm.AlarmState.Warning, expressedState: getSmokeCoAlarmExpressedState(endpoint, { batteryAlert: SmokeCoAlarm.AlarmState.Warning }) },
-        log,
-      );
-      await endpoint.triggerEvent(SmokeCoAlarm, 'lowBattery', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Warning }, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'batteryAlert', SmokeCoAlarm.AlarmState.Warning, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmCriticalBatteryAlertTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlCriticalBatteryAlertTrigger):
-      await endpoint.setCluster(
-        SmokeCoAlarm,
-        { batteryAlert: SmokeCoAlarm.AlarmState.Critical, expressedState: getSmokeCoAlarmExpressedState(endpoint, { batteryAlert: SmokeCoAlarm.AlarmState.Critical }) },
-        log,
-      );
-      await endpoint.triggerEvent(SmokeCoAlarm, 'lowBattery', { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical }, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'batteryAlert', SmokeCoAlarm.AlarmState.Critical, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmBatteryAlertClearTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlBatteryAlertClearTrigger):
-      await endpoint.setCluster(
-        SmokeCoAlarm,
-        { batteryAlert: SmokeCoAlarm.AlarmState.Normal, expressedState: getSmokeCoAlarmExpressedState(endpoint, { batteryAlert: SmokeCoAlarm.AlarmState.Normal }) },
-        log,
-      );
-      await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'batteryAlert', SmokeCoAlarm.AlarmState.Normal, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmHardwareFaultAlertTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlHardwareFaultAlertTrigger):
-      await endpoint.setCluster(SmokeCoAlarm, { hardwareFaultAlert: true, expressedState: SmokeCoAlarm.ExpressedState.HardwareFault }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'hardwareFault', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'hardwareFaultAlert', true, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmHardwareFaultAlertClearTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlHardwareFaultAlertClearTrigger):
-      await endpoint.setCluster(SmokeCoAlarm, { hardwareFaultAlert: false, expressedState: SmokeCoAlarm.ExpressedState.Normal }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'hardwareFaultAlert', false, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmEndOfServiceAlertTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlEndOfServiceAlertTrigger):
-      await endpoint.setCluster(SmokeCoAlarm, { endOfServiceAlert: SmokeCoAlarm.EndOfService.Expired, expressedState: SmokeCoAlarm.ExpressedState.EndOfService }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'endOfService', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'endOfServiceAlert', SmokeCoAlarm.EndOfService.Expired, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmEndOfServiceAlertClearTrigger):
     case normalizeTestEventTrigger(smokeCoAlarmYamlEndOfServiceAlertClearTrigger):
-      await endpoint.setCluster(SmokeCoAlarm, { endOfServiceAlert: SmokeCoAlarm.EndOfService.Normal, expressedState: SmokeCoAlarm.ExpressedState.Normal }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'endOfServiceAlert', SmokeCoAlarm.EndOfService.Normal, log);
       return;
     case normalizeTestEventTrigger(smokeCoAlarmDeviceMutedTrigger):
       if (
         (hasSmokeAlarm && endpoint.getAttribute(SmokeCoAlarm.id, 'smokeState') === SmokeCoAlarm.AlarmState.Warning) ||
         (hasCoAlarm && endpoint.getAttribute(SmokeCoAlarm.id, 'coState') === SmokeCoAlarm.AlarmState.Warning)
       ) {
-        await endpoint.setCluster(SmokeCoAlarm, { deviceMuted: SmokeCoAlarm.MuteState.Muted }, log);
-        await endpoint.triggerEvent(SmokeCoAlarm, 'alarmMuted', undefined, log);
+        await endpoint.setAttribute(SmokeCoAlarm.id, 'deviceMuted', SmokeCoAlarm.MuteState.Muted, log);
       }
       return;
     case normalizeTestEventTrigger(smokeCoAlarmDeviceMutedClearTrigger):
-      await endpoint.setCluster(SmokeCoAlarm, { deviceMuted: SmokeCoAlarm.MuteState.NotMuted }, log);
-      await endpoint.triggerEvent(SmokeCoAlarm, 'muteEnded', undefined, log);
+      await endpoint.setAttribute(SmokeCoAlarm.id, 'deviceMuted', SmokeCoAlarm.MuteState.NotMuted, log);
       return;
     default:
       return;
   }
-}
-
-function getSmokeCoAlarmExpressedState(
-  endpoint: MatterbridgeEndpoint,
-  state: { smokeState?: SmokeCoAlarm.AlarmState; coState?: SmokeCoAlarm.AlarmState; batteryAlert?: SmokeCoAlarm.AlarmState } = {},
-): SmokeCoAlarm.ExpressedState {
-  // smokeState/coState don't exist on the CO-only/smoke-only endpoint variants (7092/7091); treat a missing
-  // attribute as Normal rather than reading it (which would log an error and return undefined).
-  const smokeState =
-    state.smokeState ?? (endpoint.hasAttributeServer(SmokeCoAlarm.id, 'smokeState') ? endpoint.getAttribute(SmokeCoAlarm.id, 'smokeState') : SmokeCoAlarm.AlarmState.Normal);
-  const coState = state.coState ?? (endpoint.hasAttributeServer(SmokeCoAlarm.id, 'coState') ? endpoint.getAttribute(SmokeCoAlarm.id, 'coState') : SmokeCoAlarm.AlarmState.Normal);
-  const batteryAlert = state.batteryAlert ?? endpoint.getAttribute(SmokeCoAlarm.id, 'batteryAlert');
-
-  if (smokeState !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.SmokeAlarm;
-  if (batteryAlert !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.BatteryAlert;
-  if (coState !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.CoAlarm;
-  return SmokeCoAlarm.ExpressedState.Normal;
 }
 
 // SensorTrigger/SensorUntrigger carry no endpoint field on the wire, but every TC_BOOLCFG_* chipTests.json

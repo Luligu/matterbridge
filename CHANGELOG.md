@@ -53,6 +53,7 @@ If you like this project and find it useful, please consider giving it a star on
 ### Fixed
 
 - [core]: `MatterbridgeColorControlServer` `moveColor` and `moveSaturation` set the limits matter.js managed transitions reach (it left them unchanged).
+- [core]: `MatterbridgeSmokeCoAlarmServer` automatically derives `expressedState` and emits all `SmokeCoAlarm` events (`SmokeAlarm`, `COAlarm`, `LowBattery`, `HardwareFault`, `EndOfService`, `SelfTestComplete`, `AlarmMuted`, `MuteEnded`, `InterconnectSmokeAlarm`, `InterconnectCOAlarm`, `AllClear`) on attribute changes; `MatterbridgeEndpoint` SmokeCOAlarm helpers initialize `expressedState` from the initial alarm state. Thanks KysioD (https://github.com/Luligu/matterbridge-hass/pull/278).
 - [utils]: `xyColorToRgbColor` clamps `y = 0` (a valid Matter CurrentY) to `1 / 65536` instead of returning `Infinity`.
 - [utils]: `xyColorToRgbColor` rescales over-range channels on ties too and clamps every channel to a finite `0..255`.
 - [utils]: `xyColorToRgbColor` returns black for a non-finite `x` or `y`.

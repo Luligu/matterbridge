@@ -175,6 +175,7 @@
 <h3 id="fixed">Fixed</h3>
 <ul>
 <li>[core]: <code>MatterbridgeColorControlServer</code> <code>moveColor</code> and <code>moveSaturation</code> set the limits matter.js managed transitions reach (it left them unchanged).</li>
+<li>[core]: <code>MatterbridgeSmokeCoAlarmServer</code> automatically derives <code>expressedState</code> and emits all <code>SmokeCoAlarm</code> events (<code>SmokeAlarm</code>, <code>COAlarm</code>, <code>LowBattery</code>, <code>HardwareFault</code>, <code>EndOfService</code>, <code>SelfTestComplete</code>, <code>AlarmMuted</code>, <code>MuteEnded</code>, <code>InterconnectSmokeAlarm</code>, <code>InterconnectCOAlarm</code>, <code>AllClear</code>) on attribute changes; <code>MatterbridgeEndpoint</code> SmokeCOAlarm helpers initialize <code>expressedState</code> from the initial alarm state.</li>
 <li>[utils]: <code>xyColorToRgbColor</code> clamps <code>y = 0</code> (a valid Matter CurrentY) to <code>1 / 65536</code> instead of returning <code>Infinity</code>.</li>
 <li>[utils]: <code>xyColorToRgbColor</code> rescales over-range channels on ties too and clamps every channel to a finite <code>0..255</code>.</li>
 <li>[utils]: <code>xyColorToRgbColor</code> returns black for a non-finite <code>x</code> or <code>y</code>.</li>
