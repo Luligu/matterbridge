@@ -100,6 +100,16 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
     // leak a pending timer into later tests.
     const originalSelfTestDurationSeconds = MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds;
     MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds = 0;
+    // The timer-driven completion emits selfTestComplete and allClear after testInProgress is already false: wait for
+    // them here so they cannot leak into the event assertions of the next test.
+    const completionEvents: string[] = [];
+    const smokeEvents = smoke.eventsOf(MatterbridgeSmokeCoAlarmServer);
+    smokeEvents.selfTestComplete.on(() => {
+      completionEvents.push('selfTestComplete');
+    });
+    smokeEvents.allClear.on(() => {
+      completionEvents.push('allClear');
+    });
     try {
       await smoke.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest');
       expect(selfTestCalls).toHaveLength(2);
@@ -108,6 +118,7 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
       // returns here, so only the post-completion state (not the transient Testing state) is asserted deterministically.
       await vi.waitFor(() => {
         expect(smoke.getAttribute(SmokeCoAlarm.id, 'testInProgress')).toBe(false);
+        expect(completionEvents).toEqual(expect.arrayContaining(['selfTestComplete', 'allClear']));
       });
       expect(smoke.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
     } finally {
@@ -150,9 +161,6 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
     smokeEvents.allClear.on((data) => {
       events.push({ event: 'allClear', payload: data });
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    events.length = 0;
-
     // SmokeAlarm Warning -> Critical -> Normal, plus no-op write
     await smoke.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Warning);
     expect(smoke.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
@@ -216,26 +224,32 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
 
     // Self-test overridden by an active alarm: completion emits selfTestComplete, keeps SmokeAlarm, and does NOT emit allClear
     events.length = 0;
-    const originalSelfTestDurationSeconds = MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds;
-    MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds = 0.05;
+    // The self-test completes on a matter.js timer backed by setTimeout: fake it so the completion cannot fire before
+    // the alarm is raised, however slow the machine is, then advance the clock past the self-test duration.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       await smoke.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest');
       expect(smoke.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Testing);
       await smoke.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical);
       expect(smoke.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+      await vi.advanceTimersByTimeAsync(MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds * 1000);
+      vi.useRealTimers();
       await vi.waitFor(() => {
         expect(smoke.getAttribute(SmokeCoAlarm.id, 'testInProgress')).toBe(false);
       });
       expect(smoke.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
-      expect(events).toEqual([
-        { event: 'smokeAlarm', payload: { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical } },
-        { event: 'selfTestComplete', payload: undefined },
-      ]);
+      // selfTestComplete is emitted by the post-commit reactor of the timer-driven completion: wait for it.
+      await vi.waitFor(() => {
+        expect(events).toEqual([
+          { event: 'smokeAlarm', payload: { alarmSeverityLevel: SmokeCoAlarm.AlarmState.Critical } },
+          { event: 'selfTestComplete', payload: undefined },
+        ]);
+      });
       await smoke.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal);
       expect(smoke.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
       expect(events[events.length - 1]).toEqual({ event: 'allClear', payload: undefined });
     } finally {
-      MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds = originalSelfTestDurationSeconds;
+      vi.useRealTimers();
     }
   });
 
@@ -399,11 +413,13 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
     events.length = 0;
     await device.setAttribute(SmokeCoAlarm.id, 'batteryAlert', SmokeCoAlarm.AlarmState.Warning);
     expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.BatteryAlert);
-    const originalDuration = MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds;
-    MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds = 0.05;
+    // Fake the setTimeout-backed self-test timer so the transient Testing state can be asserted on a slow machine too.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       await device.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest');
       expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Testing);
+      await vi.advanceTimersByTimeAsync(MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds * 1000);
+      vi.useRealTimers();
       await vi.waitFor(() => {
         expect(device.getAttribute(SmokeCoAlarm.id, 'testInProgress')).toBe(false);
       });
@@ -412,7 +428,7 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
         expect(events).toEqual([{ event: 'selfTestComplete', payload: undefined }]);
       });
     } finally {
-      MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds = originalDuration;
+      vi.useRealTimers();
     }
 
     // SelfTestRequest is rejected with BUSY when smokeState is Critical (expressedState === SmokeAlarm).

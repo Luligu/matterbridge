@@ -155,10 +155,14 @@
 <h2 id="3117-dev-branch">[3.11.7] - Dev branch</h2>
 <h3 id="added">Added</h3>
 <ul>
+<li>[agents]: Add the <code>chip-tool</code> skill v.1.0.0 (ported from template) with its <code>scripts/preflight.mjs</code> and the <code>.claude</code> and <code>.github</code> pointers; update <code>AGENTS.html</code> to v.1.0.13, <code>.agents/README.html</code> to v.1.0.7 and <code>SHARED-AGENTS.html</code>.</li>
 <li>[utils]: Add the <code>HSV</code> type and <code>hsvColorToRgbColor</code>, <code>rgbColorToHsvColor</code>, <code>xyToHsv</code> and <code>hsvToXy</code>: Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL (device specific RGB and white points are allowed).</li>
+<li>[matter.js]: Document <code>OnOff</code>, <code>LevelControl</code> and <code>ColorControl</code> conformance bugs in <a href="Matter.js-0.18.1.html">Matter.js 0.18.1</a>.</li>
+<li>[scripts]: Support <code>factoryResetBefore</code> in regular Matterbridge CHIP test containers by clearing device and controller storage before startup.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
+<li>[agents]: Update <code>AGENTS.html</code> to v.1.0.15: align the Git hard rules with the template (history rewrites and branch or tag deletion need authorization) and require the <code>Co-Authored-By:</code> commit trailer.</li>
 <li>[matterbridge]: Bump <code>cross-spawn</code> to v.8.0.0.</li>
 <li>[matterbridge]: Bump <code>oxlint</code> to v.1.96.0.</li>
 <li>[matterbridge]: Bump <code>oxfmt</code> to v.0.81.0.</li>
@@ -174,8 +178,9 @@
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li>[scripts]: <code>run-chip-test.mjs --native</code> no longer copies the host node storage (<code>storage/</code>, root <code>matter-*.json</code>), so the container does not start with its fabrics, nor <code>.cache</code>, <code>.hutch</code>, <code>.cottontail-tmp</code>, <code>.DS_Store</code> and <code>apps/electrobun/artifacts</code>.</li>
 <li>[core]: <code>MatterbridgeColorControlServer</code> <code>moveColor</code> and <code>moveSaturation</code> set the limits matter.js managed transitions reach (it left them unchanged).</li>
-<li>[core]: <code>MatterbridgeSmokeCoAlarmServer</code> automatically derives <code>expressedState</code> and emits all <code>SmokeCoAlarm</code> events (<code>SmokeAlarm</code>, <code>COAlarm</code>, <code>LowBattery</code>, <code>HardwareFault</code>, <code>EndOfService</code>, <code>SelfTestComplete</code>, <code>AlarmMuted</code>, <code>MuteEnded</code>, <code>InterconnectSmokeAlarm</code>, <code>InterconnectCOAlarm</code>, <code>AllClear</code>) on attribute changes; <code>MatterbridgeEndpoint</code> SmokeCOAlarm helpers initialize <code>expressedState</code> from the initial alarm state.</li>
+<li>[core]: <code>MatterbridgeSmokeCoAlarmServer</code> automatically derives <code>expressedState</code> and emits all <code>SmokeCoAlarm</code> events (<code>SmokeAlarm</code>, <code>COAlarm</code>, <code>LowBattery</code>, <code>HardwareFault</code>, <code>EndOfService</code>, <code>SelfTestComplete</code>, <code>AlarmMuted</code>, <code>MuteEnded</code>, <code>InterconnectSmokeAlarm</code>, <code>InterconnectCOAlarm</code>, <code>AllClear</code>) on attribute changes; <code>MatterbridgeEndpoint</code> SmokeCOAlarm helpers initialize <code>expressedState</code> from the initial alarm state. Thanks KysioD (<a href="https://github.com/Luligu/matterbridge-hass/pull/278">https://github.com/Luligu/matterbridge-hass/pull/278</a>).</li>
 <li>[utils]: <code>xyColorToRgbColor</code> clamps <code>y = 0</code> (a valid Matter CurrentY) to <code>1 / 65536</code> instead of returning <code>Infinity</code>.</li>
 <li>[utils]: <code>xyColorToRgbColor</code> rescales over-range channels on ties too and clamps every channel to a finite <code>0..255</code>.</li>
 <li>[utils]: <code>xyColorToRgbColor</code> returns black for a non-finite <code>x</code> or <code>y</code>.</li>

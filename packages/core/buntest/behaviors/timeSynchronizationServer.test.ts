@@ -447,7 +447,18 @@ describe('MatterbridgeTimeSynchronizationServer', () => {
   });
 
   test('should keep a scheduled TimeZone entry without name when it becomes valid', async () => {
-    setSystemTime(Date.now() + 3_600_000);
+    // Schedule the entry in the future: an entry already valid could be applied by the real 1 s clock refresh timer
+    // before this test's updateClock(), leaving nothing to apply.
+    await withTimeSync((timeSync) =>
+      timeSync.setTimeZone({
+        timeZone: [
+          { offset: 0, validAt: MATTER_EPOCH_US },
+          { offset: -3600, validAt: nowUs() + HOUR_US },
+        ],
+      }),
+    );
+    events.timeZoneStatus.mockClear();
+    setSystemTime(Date.now() + 2 * 3_600_000);
     try {
       await withTimeSync((timeSync) => timeSync.updateClock());
     } finally {

@@ -36,9 +36,11 @@ If you like this project and find it useful, please consider giving it a star on
 - [agents]: Add the `chip-tool` skill v.1.0.0 (ported from template) with its `scripts/preflight.mjs` and the `.claude` and `.github` pointers; update `AGENTS.md` to v.1.0.13, `.agents/README.md` to v.1.0.7 and `SHARED-AGENTS.md`.
 - [utils]: Add the `HSV` type and `hsvColorToRgbColor`, `rgbColorToHsvColor`, `xyToHsv` and `hsvToXy`: Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL (device specific RGB and white points are allowed).
 - [matter.js]: Document `OnOff`, `LevelControl` and `ColorControl` conformance bugs in [Matter.js 0.18.1](Matter.js-0.18.1.md).
+- [scripts]: Support `factoryResetBefore` in regular Matterbridge CHIP test containers by clearing device and controller storage before startup.
 
 ### Changed
 
+- [agents]: Update `AGENTS.md` to v.1.0.15: align the Git hard rules with the template (history rewrites and branch or tag deletion need authorization) and require the `Co-Authored-By:` commit trailer.
 - [matterbridge]: Bump `cross-spawn` to v.8.0.0.
 - [matterbridge]: Bump `oxlint` to v.1.96.0.
 - [matterbridge]: Bump `oxfmt` to v.0.81.0.
@@ -54,6 +56,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Fixed
 
+- [scripts]: `run-chip-test.mjs --native` no longer copies the host node storage (`storage/`, root `matter-*.json`), so the container does not start with its fabrics, nor `.cache`, `.hutch`, `.cottontail-tmp`, `.DS_Store` and `apps/electrobun/artifacts`.
 - [core]: `MatterbridgeColorControlServer` `moveColor` and `moveSaturation` set the limits matter.js managed transitions reach (it left them unchanged).
 - [core]: `MatterbridgeSmokeCoAlarmServer` automatically derives `expressedState` and emits all `SmokeCoAlarm` events (`SmokeAlarm`, `COAlarm`, `LowBattery`, `HardwareFault`, `EndOfService`, `SelfTestComplete`, `AlarmMuted`, `MuteEnded`, `InterconnectSmokeAlarm`, `InterconnectCOAlarm`, `AllClear`) on attribute changes; `MatterbridgeEndpoint` SmokeCOAlarm helpers initialize `expressedState` from the initial alarm state. Thanks KysioD (https://github.com/Luligu/matterbridge-hass/pull/278).
 - [utils]: `xyColorToRgbColor` clamps `y = 0` (a valid Matter CurrentY) to `1 / 65536` instead of returning `Infinity`.

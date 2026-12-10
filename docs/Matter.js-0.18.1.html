@@ -246,6 +246,202 @@ reactor&lt;ThermostatSuggestions.thermostat.#reevaluateSuggestions&gt;: Cannot l
 <p>The new <code>InterfaceResponder</code> identifies records by name, type, class <strong>and record contents</strong>, including the PTR target, and processes all registered services. <code>MdnsServerTest.ts</code> includes the regression test <code>answers a pointer query with the pointer of every service of the type</code>, which asserts both registered service targets are returned.</p>
 <p>This implementation is present in <a href="https://github.com/matter-js/matter.js/pull/4842">matter-js/matter.js#4842</a>. The related <a href="https://github.com/matter-js/matter.js/pull/4844">matter-js/matter.js#4844</a> prevents withdrawal of shared host-address records while another registered service still publishes them. Together these address query suppression and one service&#39;s shutdown invalidating another service&#39;s discovery records.</p>
 <p>Verification here is source and regression-test inspection, not execution of the upstream mDNS tests or a live multi-ServerNode network test.</p>
+<h2 id="access-control-removed-event-leaks-wrong-fabrics-acl-entry">Access Control <code>Removed</code> event leaks wrong fabric&#39;s ACL entry</h2>
+<p>In <code>@matter/node</code> 0.18.1 (<code>packages/node/src/behaviors/access-control/AccessControlServer.ts</code>, <code>#handleAccessControlListChange</code>), the removal loop iterates <code>j</code> over the writing fabric&#39;s filtered <code>oldFabricAcls</code> array, but emits <code>latestValue: oldValue[j]</code> from the unfiltered multi-fabric <code>oldValue</code> array.</p>
+<ul>
+<li>Scope: any node with more than one fabric whenever a fabric&#39;s ACL shrinks (including legacy list writes that clear to <code>[]</code> before appending).</li>
+<li>Impact: <code>AccessControlEntryChanged</code> (<code>ChangeType.Removed</code>) emits another fabric&#39;s <code>AccessControlEntryStruct</code> (typically Fabric 1&#39;s entry) inside a Fabric-Sensitive event stamped with the writing fabric&#39;s <code>fabricIndex</code>, violating Matter 1.6.1 Core Spec § 9.10.9.1 and leaking cross-fabric ACL data. This blocks CHIP <code>TC_ACL_2_6.py</code> (Run 2 legacy list encoding on multi-fabric setups) and <code>TC_ACL_2_8.py</code>.</li>
+<li>Upstream fix: fixed on <code>matter.js</code> <code>main</code> in <a href="https://github.com/matter-js/matter.js/pull/5113">matter-js/matter.js#5113</a> (<code>oldValue[j]</code> → <code>oldFabricAcls[j]</code>), included in <code>0.18.2-alpha.0</code> and slated for <code>0.18.2</code>. Once Matterbridge updates to <code>0.18.2</code>, <code>TC_ACL_2_6.py</code> (with <code>resetBefore</code> + <code>unpairBefore</code> + <code>pairBefore</code>) and <code>TC_ACL_2_8.py</code> can be enabled in <code>chipTests.json</code>.</li>
+</ul>
+<h2 id="onoff-conformance-bugs">OnOff conformance bugs</h2>
+<p>Audit of <code>@matter/node</code> and <code>@matter/model</code> 0.18.1 against the Matter 1.6.1 Application Cluster specification, covering production Matterbridge (<code>managedTransitionTimeHandling = false</code>) and <code>MATTERBRIDGE_CHIP_TEST</code> (managed transitions enabled).</p>
+<ol>
+<li><strong><code>OnOffServer.onWithRecallGlobalScene()</code> unconditionally calls <code>this.on()</code></strong> (<code>OnOffServer.ts</code> L171–L191)<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 1.5.7.5.1)</strong>: <code>OnOff</code> should come from the recalled global scene, not an unconditional <code>On</code> (missing-scene fallback is unspecified).</li>
+<li><strong><code>matter.js</code></strong>: Always calls <code>await this.on()</code> after <code>recallGlobalScene()</code>, forcing <code>OnOff = true</code> even if the stored scene had <code>OnOff = false</code> (or no scene existed), and emitting <code>on</code>/<code>off</code> from the scene, then <code>on</code>, then <code>onWithRecallGlobalScene</code>.</li>
+<li><strong>Impact</strong>: <code>OnOff</code> is always committed as <code>true</code> for <code>onWithRecallGlobalScene</code> even when the stored scene had <code>OnOff = false</code>, and plugins observing <code>onWithRecallGlobalScene</code> or <code>on</code> see an unconditional turn-on.</li>
+</ul>
+</li>
+</ol>
+<h2 id="levelcontrol-conformance-bugs">LevelControl conformance bugs</h2>
+<ol>
+<li><p><strong><code>Step</code> / <code>StepWithOnOff</code> with <code>stepSize === 0</code> is not rejected</strong> (<code>LevelControlServer.ts</code> L414–L479)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 1.6.7.3.4 and § 1.6.7.6)</strong>: <code>StepSize == 0</code> SHALL have no effect and return <code>INVALID_COMMAND</code> before Options processing.</li>
+<li><strong><code>matter.js</code></strong>: <code>@matter/model</code> has no <code>min: 1</code> constraint on <code>StepSize</code>, and <code>step()</code> / <code>stepWithOnOff()</code> / <code>stepLogic()</code> never check <code>stepSize === 0</code> (unlike <code>move()</code> / <code>moveWithOnOff()</code>, which reject <code>rate === 0</code> with <code>Status.InvalidCommand</code>).</li>
+<li><strong>Impact</strong>: On a dimmable light (<code>OnOff = false</code>, <code>CurrentLevel = 127</code>), <code>stepWithOnOff(Up, stepSize = 0)</code> succeeds, sets <code>OnOff = true</code>, emits <code>stepWithOnOff</code>, and triggers plugin command handlers. <code>MatterbridgeLevelControlServer</code> JSDoc lists <code>stepSize === 0</code> as a skip case, but does not guard it before <code>super</code>.</li>
+</ul>
+</li>
+<li><p><strong><code>*WithOnOff</code> commands do not update <code>GlobalSceneControl</code>, <code>OnTime</code>, or <code>OffWaitTime</code></strong> (<code>LevelControlServer.ts</code> L597–L633)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 1.6.4.1.4, § 1.5.6.3 and § 1.5.8 Figure 2)</strong>: Any <code>*WithOnOff</code> command that sets <code>OnOff = TRUE</code> SHALL set <code>GlobalSceneControl = TRUE</code> and clear <code>OffWaitTime = 0</code> (when <code>OnTime == 0</code>); setting <code>OnOff = FALSE</code> SHALL clear <code>OnTime = 0</code> and enter Delayed Off if <code>OffWaitTime &gt; 0</code> (whereas turning off from ordinary On goes directly to Off).</li>
+<li><strong><code>matter.js</code></strong>: <code>#turnOnForLevel()</code> writes <code>onOff.state.onOff = true</code> and <code>#coupleOnCommit()</code> writes <code>onOff.state.onOff = false</code> directly, bypassing <code>OnOffServer.on()</code> / <code>off()</code>.</li>
+<li><strong>Impact</strong>: Matter-side scene and timer attributes go stale (e.g., <code>GlobalSceneControl</code> can stay <code>false</code> after a <code>*WithOnOff</code> turn-on, causing a later <code>onWithRecallGlobalScene</code> to execute instead of being discarded).</li>
+</ul>
+</li>
+<li><p><strong><code>#turnOnForLevel()</code> applies <code>OnLevel</code> on LevelControl <code>*WithOnOff</code> commands</strong> (<code>LevelControlServer.ts</code> L597–L618)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 1.6.6.11)</strong>: <code>OnLevel</code> applies only when <code>OnOff</code> becomes <code>TRUE</code> <em>&quot;as a result of processing an On/Off cluster command&quot;</em>.</li>
+<li><strong><code>matter.js</code></strong>: Calls <code>handleOnOffChange(true)</code> when <code>onLevel !== null</code>, transiently setting <code>currentLevel = onLevel</code> before <code>Transitions.start()</code> overwrites it with <code>targetLevel</code>.</li>
+<li><strong>Impact</strong>: Internal discrepancy with no observable effect when <code>managedTransitionTimeHandling = false</code> (immediate transition overwrites it in the same transaction) or when <code>OnLevel</code> is <code>null</code>.</li>
+</ul>
+</li>
+<li><p><strong><code>#optionsAllowExecution()</code> checks <code>this.features.onOff</code></strong> (<code>LevelControlServer.ts</code> L729–L736)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 1.6.4.1.3 and § 1.6.6.9)</strong>: <code>ExecuteIfOff = 0</code> must still block non-WithOnOff commands when <code>OnOff</code> is on the same endpoint and <code>FALSE</code>, even when <code>OO</code> is not set.</li>
+<li><strong>Impact</strong>: Upstream defect affecting endpoints that have an <code>OnOff</code> cluster alongside <code>LevelControl</code> without the <code>OO</code> feature (<code>MatterbridgeLevelControlServer.#executesIfOff()</code> mirrors this check).</li>
+</ul>
+</li>
+<li><p><strong><code>moveToLevel</code> / <code>moveToLevelWithOnOff</code> with <code>currentLevel === null</code> and non-zero <code>transitionTime</code></strong> (<code>LevelControlServer.ts</code> L326–L342, L529–L550)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 1.6.4.2 and § 1.6.7.1.1)</strong>: <code>CurrentLevel</code> may be <code>null</code>, and <code>MoveToLevel</code> defines no rejection for that state.</li>
+<li><strong><code>matter.js</code></strong>: Even with <code>managedTransitionTimeHandling = false</code>, <code>transition()</code> evaluates the <code>effectiveRate</code> closure using the numeric <code>this.currentLevel</code> getter before <code>Transitions.start()</code> checks <code>manageTransitions</code>, throwing <code>Status.Failure</code> if <code>currentLevel === null</code>.</li>
+<li><strong>Impact</strong>: <code>moveToLevelWithOnOff(100, transitionTime = 10)</code> throws <code>Failure</code> and emits nothing, whereas <code>transitionTime = 0</code> succeeds (<code>CurrentLevel = 100</code>, <code>OnOff = true</code>).</li>
+</ul>
+</li>
+</ol>
+<h2 id="colorcontrol-conformance-bugs">ColorControl conformance bugs</h2>
+<h3 id="color-temperature-ct">Color Temperature (CT)</h3>
+<ol>
+<li><p><strong><code>moveColorTemperature</code> with <code>MoveMode.Stop</code> calls <code>stopHueAndSaturationMovement()</code> instead of stopping <code>colorTemperatureMireds</code></strong> (<code>ColorControlServer.ts</code> L1273–L1276, L501–L505)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.21.6 and § 3.2.7.4)</strong>: <code>MoveMode == Stop</code> SHALL stop an ongoing color temperature move and clear <code>RemainingTime</code>, or have no effect if not moving.</li>
+<li><strong><code>matter.js</code></strong>: Calls <code>this.stopHueAndSaturationMovement()</code>, which only stops <code>currentHue</code>, <code>enhancedCurrentHue</code>, and <code>currentSaturation</code> — never <code>colorTemperatureMireds</code> — and never calls <code>#endTransitions()</code> to reset <code>RemainingTime</code> to <code>0</code> (<code>stopMoveStep()</code> handles this properly).</li>
+<li><strong>Impact</strong>: Masked in production (<code>managedTransitionTimeHandling = false</code>), but breaks <code>MoveColorTemperature(Stop)</code> when managed transitions are enabled (e.g., <code>MATTERBRIDGE_CHIP_TEST</code>).</li>
+</ul>
+</li>
+<li><p><strong><code>moveColorTemperature</code> with <code>MoveMode.Stop</code> unconditionally switches <code>ColorMode</code> / <code>EnhancedColorMode</code> to <code>ColorTemperatureMireds</code></strong> (<code>ColorControlServer.ts</code> L1273–L1276)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.21.6)</strong>: Setting <code>ColorMode</code> and <code>EnhancedColorMode</code> to <code>ColorTemperatureMireds</code> applies only when <code>MoveMode</code> is <code>Up</code> (1) or <code>Down</code> (3) with <code>Rate != 0</code>; <code>MoveMode == Stop</code> (0) when idle SHALL have no effect.</li>
+<li><strong><code>matter.js</code></strong>: Calls <code>this.setColorMode(ColorControl.ColorMode.ColorTemperatureMireds)</code> before checking <code>moveMode === ColorControl.MoveMode.Stop</code>.</li>
+<li><strong>Impact</strong>: Affects extended color lights in production: <code>moveColorTemperature(Stop)</code> from <code>HS</code> or <code>XY</code> mode switches both modes to CT, converts the current color, and can cause a plugin&#39;s <code>moveColorTemperature</code> listener to send an unintended color-temperature or white update to the device. Best fixed in <code>MatterbridgeColorControlServer.moveColorTemperature()</code> by handling <code>Stop</code> before <code>super</code> without the mode switch.</li>
+</ul>
+</li>
+<li><p><strong><code>moveColorTemperature</code> and <code>stepColorTemperature</code> can move in the opposite direction when <code>ColorTemperatureMireds</code> is already outside the command&#39;s min/max bounds</strong> (<code>ColorControlServer.ts</code> L1308–L1325, L1382–L1404)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.21.3, § 3.2.8.21.4, § 3.2.8.21.6, § 3.2.8.22.4, § 3.2.8.22.5 and § 3.2.8.22.7)</strong>: <code>Up</code> increases mireds up to the upper bound and stops; <code>Down</code> decreases mireds down to the lower bound and stops. However, § 3.2.8.21.3, § 3.2.8.21.4, § 3.2.8.22.4 and § 3.2.8.22.5 also state the invariant <code>ColorTemperatureMireds &lt;= ColorTemperatureMaximumMireds</code> and require clipping to satisfy it, leaving a spec ambiguity with no defined error status.</li>
+<li><strong><code>matter.js</code></strong>: <code>moveColorTemperatureLogic()</code> unconditionally sets <code>targetValue</code> to <code>colorTemperatureMaximumMireds</code> (<code>Up</code>) or <code>colorTemperatureMinimumMireds</code> (<code>Down</code>), and <code>stepColorTemperatureLogic()</code> clamps <code>current + stepSize * direction</code> to <code>[min, max]</code> before starting the transition.</li>
+<li><strong>Impact</strong>: From <code>400</code> mireds with <code>Up</code> and <code>colorTemperatureMaximumMireds = 300</code>, both <code>managedTransitionTimeHandling = false</code> and <code>managedTransitionTimeHandling = true</code> clamp backward to the explicit target <code>300</code> (rather than overshooting to <code>ColorTempPhysicalMaxMireds</code>).</li>
+</ul>
+</li>
+<li><p><strong><code>moveToColorTemperatureLogic()</code> computes transition rate from uncropped <code>targetMireds</code></strong> (<code>ColorControlServer.ts</code> L974–L981)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.14.2)</strong>: Out-of-range targets SHALL be clipped to <code>[ColorTempPhysicalMinMireds, ColorTempPhysicalMaxMireds]</code> as the final target and reached over <code>TransitionTime</code>.</li>
+<li><strong><code>matter.js</code></strong>: Computes <code>changePerS = (targetMireds - current) / transitionTime * 10</code> before clamping. (<code>StepColorTemperature</code> also computes its rate from the full <code>StepSize</code> after clipping the target, though § 3.2.8.22.3 makes the early-finish requirement arguable there.)</li>
+<li><strong>Impact</strong>: No effect when <code>managedTransitionTimeHandling = false</code> (<code>Transitions.start()</code> clamps <code>targetValue</code> on the immediate path), but when managed transitions are enabled, out-of-range targets finish early.</li>
+</ul>
+</li>
+<li><p><strong><code>initializeColorTemperature()</code> skips bridged endpoints and guards <code>ColorMode</code> updates on value change</strong> (<code>ColorControlServer.ts</code> L376–L393)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.7.23)</strong>: <code>StartUpColorTemperatureMireds</code> applies on non-OTA restarts (including bridged devices) and SHALL unconditionally set <code>ColorMode</code> and <code>EnhancedColorMode</code> to <code>ColorTemperatureMireds</code> when non-null.</li>
+<li><strong><code>matter.js</code></strong>: Skips endpoints owned by <code>AggregatorEndpoint</code> and skips writing <code>colorMode</code> / <code>enhancedColorMode</code> if <code>targetMiredsValue === currentMiredsValue</code>.</li>
+<li><strong>Impact</strong>: Already worked around in <code>MatterbridgeColorControlServer.initialize()</code>.</li>
+</ul>
+</li>
+<li><p><strong><code>MIN_TEMPERATURE_VALUE</code> is <code>0</code> instead of <code>1</code></strong> (<code>ColorControlServer.ts</code> L54, L239–L243, L1691–L1694)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.7.9 and § 3.2.7.20)</strong>: <code>ColorTempPhysicalMinMireds</code> and <code>ColorTemperatureMireds</code> have minimum <code>1</code> (mired <code>0</code> is undefined / division by zero in <code>1,000,000 / mireds</code>).</li>
+<li><strong><code>matter.js</code></strong>: Uses <code>MIN_TEMPERATURE_VALUE = 0</code> when <code>colorTempPhysicalMinMireds === 0</code>, even though <code>@matter/model</code> constrains <code>ColorTempPhysicalMinMireds</code> to <code>1..65279</code>.</li>
+<li><strong>Impact</strong>: Fallback inconsistency only, unreachable when <code>colorTempPhysicalMinMireds</code> is set to a valid <code>&gt;= 1</code> value.</li>
+</ul>
+</li>
+</ol>
+<h3 id="hue-saturation-and-xy-hs-xy">Hue / Saturation and XY (HS + XY)</h3>
+<ol>
+<li><p><strong><code>switchColorMode()</code> from <code>XY</code> to <code>HS</code> calls <code>hsvToXy(this.x, this.y)</code> instead of <code>xyToHsv(this.x, this.y)</code></strong> (<code>ColorControlServer.ts</code> L1491–L1496)</p>
+<ul>
+<li><p><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.2)</strong>: When changing from <code>CurrentXAndCurrentY</code> to <code>CurrentHueAndCurrentSaturation</code>, the starting color is formed by calculating <code>CurrentHue</code> and <code>CurrentSaturation</code> from <code>CurrentX</code> and <code>CurrentY</code>.</p>
+</li>
+<li><p><strong><code>matter.js</code></strong>: <code>xyToHsv</code> is exported by <code>ColorConversionUtils.ts</code> (L30–L34), but <code>ColorControlServer.ts</code> does not import it and instead calls <code>hsvToXy(this.x, this.y)</code>. Passing <code>x, y ∈ [0, 1]</code> as <code>(hue, saturation)</code> treats <code>x</code> as a <code>0..1°</code> red hue, so every color becomes <code>currentHue = 0</code> and <code>currentSaturation ≈ 80</code> (pale red):</p>
+<table>
+<thead>
+<tr>
+<th>xy</th>
+<th>Bug (hue / saturation)</th>
+<th><code>xyToHsv</code> (hue / saturation)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>green 0.17, 0.7</td>
+<td>0 / 78</td>
+<td>96 / 254</td>
+</tr>
+<tr>
+<td>blue 0.153, 0.048</td>
+<td>0 / 83</td>
+<td>180 / 251</td>
+</tr>
+<tr>
+<td>red 0.7006, 0.2993</td>
+<td>0 / 82</td>
+<td>254 / 254</td>
+</tr>
+<tr>
+<td>white 0.3127, 0.329</td>
+<td>0 / 81</td>
+<td>130 / 10</td>
+</tr>
+</tbody></table>
+</li>
+<li><p><strong>Impact</strong>: Hits production on any extended color light in <code>XY</code> mode when an HS command that preserves one component arrives (<code>moveToHue</code>, <code>moveToSaturation</code>, <code>stepHue</code>, <code>stepSaturation</code>, <code>moveSaturation</code>, or <code>moveHue(Stop)</code>), producing a corrupted red-tinted or desaturated color. Best fixed in <code>MatterbridgeColorControlServer.switchColorMode()</code> until fixed upstream.</p>
+</li>
+</ul>
+</li>
+<li><p><strong><code>moveHue(Stop)</code> and <code>moveSaturation(Stop)</code> unconditionally switch <code>ColorMode</code> / <code>EnhancedColorMode</code> to <code>CurrentHueAndCurrentSaturation</code> and do not clear <code>RemainingTime</code></strong> (<code>ColorControlServer.ts</code> L464–L467, L635–L638, L501–L505; <code>Transitions.ts</code> L263–L284)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.5.4, § 3.2.8.8.4 and § 3.2.7.4)</strong>: Setting <code>ColorMode</code> to <code>CurrentHueAndCurrentSaturation</code> applies only when <code>MoveMode</code> is <code>Up</code> (1) or <code>Down</code> (3) with <code>Rate != 0</code>; <code>MoveMode == Stop</code> (0) while idle SHALL have no effect, and while moving SHALL stop hue/saturation transitions and report <code>RemainingTime = 0</code> when no other transition remains.</li>
+<li><strong><code>matter.js</code></strong>: Both methods call <code>this.setColorMode(ColorControl.ColorMode.CurrentHueAndCurrentSaturation)</code> before checking <code>moveMode === ColorControl.MoveMode.Stop</code>, and then call <code>stopHueAndSaturationMovement()</code>, which calls <code>transitions.stop(...)</code> rather than <code>cancel(...)</code> / <code>#endTransitions()</code>.</li>
+<li><strong>Impact</strong>:<ul>
+<li><strong>Production</strong>: <code>moveSaturation(Stop)</code> or <code>moveHue(Stop)</code> from <code>CT</code> or <code>XY</code> mode switches both modes to <code>HS</code>, converts the color (hitting bug 1 from <code>XY</code>), corrupts Matter attributes (<code>colorMode</code>, <code>currentHue</code>, <code>currentSaturation</code>), and can cause plugin listeners to forward an unintended color update to the device. Best fixed in <code>MatterbridgeColorControlServer.moveHue()</code> and <code>moveSaturation()</code> by handling <code>Stop</code> before <code>super</code> without the mode switch.</li>
+<li><strong>Managed transitions (<code>MATTERBRIDGE_CHIP_TEST</code>)</strong>: Stopping an active hue/saturation transition does not emit <code>RemainingTime = 0</code> (though a direct read returns <code>0</code>).</li>
+</ul>
+</li>
+</ul>
+</li>
+<li><p><strong><code>#getHueDistanceByDirection()</code> miscomputes distance for <code>CurrentHue</code> / <code>EnhancedCurrentHue</code> wrap-around and midpoint ties</strong> (<code>ColorControlServer.ts</code> L1612–L1635)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.4.5 and § 3.2.7.2)</strong>: <code>MoveToHue</code> moves along <code>Shortest</code>, <code>Longest</code>, <code>Up</code>, or <code>Down</code>; when both distances are equal, <code>Up</code> SHALL be taken. Under § 3.2.7.2, <code>CurrentHue</code> <code>0</code> and <code>254</code> represent the same angle (a 254-position ring), while <code>EnhancedCurrentHue</code> has a 65536-position ring.</li>
+<li><strong><code>matter.js</code></strong>:<ul>
+<li>L1613 computes <code>(targetHue &gt; currentHue ? targetHue : max + targetHue + 1) - currentHue</code>. For <code>targetHue === currentHue</code>, <code>distance</code> is <code>max + 1</code>, making <code>if (distance === 0) return 0</code> unreachable (though <code>Transitions.start()</code> returns early before using the rate when <code>currentValue === targetValue</code>).</li>
+<li>On <code>CurrentHue</code> (254-position ring), the <code>Up</code> wrap <code>max + targetHue + 1</code> is off by 1 (e.g., <code>250 → 10 Up</code> gives <code>15</code> instead of <code>14</code>), and <code>Longest</code> picks <code>Down</code> on an exact <code>0 → 127</code> tie (<code>127 &gt; 127</code> is false).</li>
+<li>On <code>EnhancedCurrentHue</code> (65536-position ring), <code>Down</code> / <code>Shortest</code> / <code>Longest</code> are off by 1 (<code>-(max - distance)</code> instead of <code>-(max + 1 - distance)</code>), and <code>Shortest</code> picks <code>Down</code> on an exact <code>0 → 32768</code> tie (<code>32768 &gt; 32767.5</code>).</li>
+</ul>
+</li>
+<li><strong>Impact</strong>: Masked in production (<code>managedTransitionTimeHandling = false</code>, <code>Transitions.start()</code> jumps directly to <code>targetValue</code>); affects <code>MATTERBRIDGE_CHIP_TEST</code> and other managed-transition environments.</li>
+</ul>
+</li>
+<li><p><strong><code>moveHueLogic()</code>, <code>moveSaturationLogic()</code>, and <code>moveColorLogic()</code> are no-ops when <code>managedTransitionTimeHandling === false</code></strong> (<code>ColorControlServer.ts</code> L485–L493, L653–L659, L859–L880; <code>Transitions.ts</code> L133–L136)</p>
+<ul>
+<li><strong><code>matter.js</code></strong>: All three start transitions without a <code>targetValue</code>, and <code>Transitions.start()</code> returns immediately when <code>!manageTransitions &amp;&amp; targetValue === undefined</code>.</li>
+<li><strong>Impact</strong>: Already worked around in <code>MatterbridgeColorControlServer</code> for <code>moveSaturationLogic()</code> (<code>254</code> / <code>0</code>) and <code>moveColorLogic()</code> (<code>65279</code> / <code>0</code> per nonzero-rate axis); <code>moveHue</code> wraps continuously with no endpoint.</li>
+</ul>
+</li>
+<li><p><strong><code>stepSaturationLogic()</code> and <code>stepColorLogic()</code> compute transition rate from unclamped step deltas</strong> (<code>ColorControlServer.ts</code> L696–L711, L918–L941)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.9.3 and § 3.2.8.13.2)</strong>: Clipped steps reach the range boundary. With <code>managedTransitionTimeHandling = false</code>, <code>Transitions.start()</code> clamps <code>targetValue</code> immediately (no production impact). With managed transitions enabled, a clipped step finishes early (clearer for <code>StepColor</code> per § 3.2.8.13.2; open to interpretation for <code>StepSaturation</code> per § 3.2.8.9.3).</li>
+</ul>
+</li>
+<li><p><strong><code>#applySceneValues()</code> gates <code>values.enhancedColorMode</code> on <code>this.features.enhancedHue</code> and passes milliseconds unchanged to non-HS branches</strong> (<code>ColorControlServer.ts</code> L1854–L1904)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.7.1 and § 1.4.7.5.4)</strong>: <code>EnhancedColorMode</code> is a scene field with no feature condition (<code>CurrentHue</code> has no Scene quality; only <code>EnhancedCurrentHue</code> does). Scene <code>TransitionTime</code> is in milliseconds, whereas <code>*Logic()</code> methods expect tenths of a second (<code>changePerS = Δ / transitionTime * 10</code>).</li>
+<li><strong><code>matter.js</code></strong>: Endpoints without <code>EHUE</code> ignore <code>values.enhancedColorMode</code> and always recall as <code>HS</code>, and the ordinary recall branches never set <code>colorMode</code> / <code>enhancedColorMode</code>. Meanwhile, <code>transitionTime / 100</code> in the <code>HS</code> branch (L1883) is the correct ms-to-tenths conversion, whereas the <code>XY</code>, <code>CT</code>, and enhanced <code>HS</code> branches (L1888, L1893, L1898–L1902) pass milliseconds unchanged (100× too slow with managed transitions).</li>
+<li><strong>Impact</strong>: Production applies the target at once, and scene recall changes state through <code>*Logic()</code> without emitting commands to <code>subscribeCommand()</code> listeners.</li>
+</ul>
+</li>
+<li><p><strong><code>moveColor(0, 0)</code> and <code>moveHue(Stop)</code> / <code>moveSaturation(Stop)</code> stop an active color loop</strong> (<code>ColorControlServer.ts</code> L501–L505, L828–L830, L843–L848)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 3.2.8.1)</strong>: An active color loop SHALL only be stopped by <code>ColorLoopSet(Deactivate)</code>.</li>
+<li><strong><code>matter.js</code></strong>: <code>stopHueAndSaturationMovement()</code> unconditionally stops <code>enhancedCurrentHue</code> (unlike <code>stopMoveStepLogic()</code>, which checks <code>colorLoopActive !== Active</code>).</li>
+<li><strong>Impact</strong>: Affects endpoints with <code>CL</code> and <code>EHUE</code> enabled when a color loop is active.</li>
+</ul>
+</li>
+<li><p><strong>Minor: <code>#invalidateScenes()</code> is omitted in commands modifying Scene-quality attributes</strong> (<code>ColorControlServer.ts</code> L597, L732, L779, L1079, L1145)</p>
+<ul>
+<li><strong>Spec (Matter 1.6.1 Application Cluster § 1.4.7.2.4)</strong>: <code>SceneValid = false</code> is required whenever an attribute with the Scene quality changes (<code>ScenesManagementServer</code> declares <code>endpointSceneAttributeObservers</code> but never populates it).</li>
+<li><strong><code>matter.js</code></strong>: Only <code>moveToSaturation</code>, <code>moveToHueAndSaturation</code>, <code>moveToColor</code>, <code>enhancedMoveToHueAndSaturation</code>, and <code>colorLoopSet</code> call <code>#invalidateScenes()</code>. <code>CurrentHue</code> has no Scene quality, so <code>moveToHue</code> / <code>moveHue</code> / <code>stepHue</code> without <code>EHUE</code> comply in <code>HS</code> mode, but commands that change <code>CurrentSaturation</code>, <code>CurrentX</code> / <code>CurrentY</code>, <code>ColorTemperatureMireds</code>, <code>EnhancedCurrentHue</code>, or <code>EnhancedColorMode</code> (including hue commands switching from <code>XY</code> or <code>CT</code> to <code>HS</code>, and plugin <code>setAttribute()</code> writes from device state updates) leave <code>SceneValid</code> stale.</li>
+</ul>
+</li>
+</ol>
   <script>
     const copyIcon = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M11 1H3c-.6 0-1 .4-1 1v10h2V3h7V1zm2 3H6c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1h7c.6 0 1-.4 1-1V5c0-.6-.4-1-1-1zm-1 10H7V6h5v8z"></path></svg>';
     const successIcon = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 10.7L4.3 8.5 3 9.8l3.5 3.5 6.5-6.5-1.3-1.3z"></path></svg>';
