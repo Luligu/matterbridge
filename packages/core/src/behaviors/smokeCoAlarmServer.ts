@@ -253,6 +253,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       expressedState: this.state.expressedState,
     });
     if (this.state.expressedState !== nextExpressedState) {
+      // Matter 1.6.1 § 2.11.6.1: When multiple alarm conditions are reflected, ExpressedState SHALL indicate the condition with the highest priority.
       this.state.expressedState = nextExpressedState;
     }
   }

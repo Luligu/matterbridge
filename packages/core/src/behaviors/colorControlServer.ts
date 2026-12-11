@@ -793,6 +793,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override moveSaturationLogic(moveMode: ColorControl.MoveMode, rate: number): MaybePromise {
     // v8 ignore next - managed transitions are enabled only under MATTERBRIDGE_CHIP_TEST
     if (this.state.managedTransitionTimeHandling) return super.moveSaturationLogic(moveMode, rate);
+    // Matter 1.6.1 § 3.2.8.8.4: Up increases and Down decreases CurrentSaturation continuously, stopping at the maximum or minimum saturation.
     this.state.currentSaturation = moveMode === ColorControl.MoveMode.Up ? 254 : 0;
   }
 
@@ -814,7 +815,9 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     // v8 ignore next - managed transitions are enabled only under MATTERBRIDGE_CHIP_TEST
     if (this.state.managedTransitionTimeHandling) return super.moveColorLogic(rateX, rateY);
     const limit = (current: number, rate: number): number => (rate > 0 ? 65279 : rate < 0 ? 0 : current);
+    // Matter 1.6.1 § 3.2.8.12.4: CurrentX moves continuously at RateX until the next step cannot be implemented, and does not change when RateX is zero.
     this.state.currentX = limit(this.state.currentX, rateX);
+    // Matter 1.6.1 § 3.2.8.12.4: CurrentY moves continuously at RateY until the next step cannot be implemented, and does not change when RateY is zero.
     this.state.currentY = limit(this.state.currentY, rateY);
   }
 
