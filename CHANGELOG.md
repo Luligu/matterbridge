@@ -29,6 +29,26 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+## [3.11.8] - Dev branch
+
+### Changed
+
+- [matterbridge]: Bump `@types/node` to v.26.6.12.
+- [matterbridge]: Bump `marked` to v.18.4.1.
+- [matterbridge]: Bump `jsdom` to v.31.2.0.
+- [matterbridge]: Bump `oxlint` to v.1.97.0.
+- [matterbridge]: Bump `oxfmt` to v.0.82.0.
+- [core]: Bump `express-rate-limit` to v.8.7.6.
+- [core]: Bump `ws` to v.8.23.2.
+- [frontend]: Bump `react-router` to v.8.5.4.
+- [frontend]: Bump `vite` to v.8.4.2.
+
+### Fixed
+
+- [thread]: Add the missing JSDoc `@param` tags for the `startup` and `shutdown` constructor parameters of `ThreadsWrapper`.
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.7] - 2026-12-11
 
 ### Added

@@ -1,6 +1,6 @@
 ---
 name: post-publish-check
-description: After a publish, verify the published Docker images by checking that Docker and the mdns-reflector container are running, then running every docker:run:hub script from package.json one at a time and checking each container's logs for warnings and errors. v.1.0.0
+description: After a publish, verify the published Docker images by checking that Docker and the reflector container are running, then running every docker:run:hub script from package.json one at a time and checking each container's logs for warnings and errors. v.1.0.1
 argument-hint: '[optional subset of docker:run:hub scripts]'
 ---
 

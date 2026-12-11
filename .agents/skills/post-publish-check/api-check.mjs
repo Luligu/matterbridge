@@ -64,7 +64,11 @@ try {
   const settings = await get('/api/settings');
   const info = settings.matterbridgeInformation ?? {};
   const version = info.matterbridgeVersion;
-  const match = tag === 'latest' ? version === expected : version === expected || String(version).startsWith(`${expected.split('-dev-')[0]}-dev-`);
+  const baseVersion = expected.split('-')[0];
+  const versionStr = String(version ?? '');
+  const match =
+    Boolean(expected) &&
+    (tag === 'latest' ? versionStr === expected : versionStr === expected || versionStr.startsWith(`${baseVersion}-dev-`) || versionStr.startsWith(`${baseVersion}-git-`));
   console.log(
     `${match ? 'ok  ' : 'FAIL'} /api/settings matterbridgeVersion=${version} npm@${tag}=${expected} mode=${info.bridgeMode} node=${settings.systemInformation?.nodeVersion}`,
   );

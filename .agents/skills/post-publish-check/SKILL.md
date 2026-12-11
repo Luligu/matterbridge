@@ -1,6 +1,6 @@
 ---
 name: post-publish-check
-description: After a publish, verify the published Docker images by checking that Docker and the mdns-reflector container are running, then running every docker:run:hub script from package.json one at a time and checking each container's logs for warnings and errors. v.1.0.0
+description: After a publish, verify the published Docker images by checking that Docker and the reflector container are running, then running every docker:run:hub script from package.json one at a time and checking each container's logs for warnings and errors. v.1.0.1
 ---
 
 # Post-publish check of the Docker hub images
@@ -24,14 +24,14 @@ docker info --format '{{.ServerVersion}}'
 - If the command fails (daemon not running, permission denied, command not found), report it and stop: the remaining steps cannot run.
 - On success, report the Docker server version.
 
-## Step 2 — Check that the mdns-reflector container is running
+## Step 2 — Check that the reflector container is running
 
 ```bash
-docker ps --filter "name=mdns-reflector" --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
+docker ps --filter "name=reflector" --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
 ```
 
-- Pass if at least one container whose name contains `mdns-reflector` is listed with status `Up`.
-- If none is listed, also run `docker ps -a --filter "name=mdns-reflector"` to tell "stopped" from "not present", report it, and ask whether to continue (the hub containers start without it, but mDNS discovery across the `matterbridge` network is not verified).
+- Pass if at least one container whose name contains `reflector` (e.g. `reflector` or `mdns-reflector`) is listed with status `Up`.
+- If none is listed, also run `docker ps -a --filter "name=reflector"` to tell "stopped" from "not present", report it, and ask whether to continue (the hub containers start without it, but mDNS discovery across the `matterbridge` network is not verified).
 - Also verify the `matterbridge` network exists: `docker network inspect matterbridge --format '{{.Name}} ipv6={{.EnableIPv6}}'`.
 
 ## Step 3 — List the docker:run:hub scripts
@@ -56,7 +56,7 @@ For each **service** script:
 1. Run `npm run <script>` and confirm it exits 0 (the image is pulled with `--pull always`, so this also verifies the tag exists on Docker Hub).
 2. Read the container name from the script (`--name <name>`) and confirm it is `running`:
    `docker inspect -f '{{.State.Status}} restarts={{.RestartCount}}' <name>`
-3. Wait for startup by re-reading the logs with a bounded loop (maximum about 120 seconds) until Matterbridge reports it has started (frontend listening on port 8283) or the container exits. Do not use a fixed blind sleep and never gate on `docker logs -f ... | grep -m1`, which can hang.
+3. Wait for startup by re-reading the logs with a bounded loop (maximum about 30–120 seconds) until Matterbridge logs `Matterbridge started` (or frontend listening on port 8283) or the container exits. Note that at the default log level port 8283 is not printed to stdout (`api-check.mjs` in step 4 also retries `POST /api/login` until the frontend is listening). Do not use a fixed blind sleep and never gate on `docker logs -f ... | grep -m1`, which can hang.
 4. Check the Matterbridge API with the bundled script, from the repository root:
 
    ```bash
@@ -65,12 +65,12 @@ For each **service** script:
 
    Pass `dev` for the images that ship the dev build (`dev`, `bundev`) and `latest` for all the others (`latest`, `ubuntu`, `alpine`, `s6-rc*`, `bun`). The script:
    - calls `POST /api/login` first (empty password; the frontend authorizes by client IP and otherwise logs a "blocked unauthorized access" warning caused by the check itself), retrying until the frontend is listening;
-   - calls `GET /api/settings` and compares `matterbridgeInformation.matterbridgeVersion` with `npm view matterbridge@<tag> version` (for `dev` the `-dev-...` suffix may differ only if the image is newer than the last npm dev publish: report it); it also prints the bridge mode and Node.js version;
+   - calls `GET /api/settings` and compares `matterbridgeInformation.matterbridgeVersion` with `npm view matterbridge@<tag> version` (for `dev`, both `<base>-dev-...` and `<base>-git-...` suffixes are accepted because `Dockerfile.dev` and `Dockerfile.bundev` version the image with `scripts/version.mjs git`); it also prints the bridge mode and Node.js version;
    - polls `GET /api/plugins` every 5 seconds (up to 150 seconds) until every plugin is **connected** (`enabled`, `loaded`, `started`, `configured` all true and `error` not true), because plugins are configured a while after the frontend is up; it lists every plugin that is not connected.
 
    Exit code 0 means ok. Any `FAIL` line (login invalid, wrong version, plugin not connected) makes the script a FAIL for that image.
 
-5. Read the full logs with `docker logs <name> 2>&1` and look for warnings and errors by log level. Matterbridge colors the message text by level: warnings are `38;5;220` (yellow) and errors are red (`38;5;196`, `38;5;160`, `38;5;9`, `31`); `grep -F` on the raw escape codes finds them. Also match, after stripping the ANSI codes, `error`, `fatal`, `exception`, `unhandled`, `ECONNREFUSED`, `EADDRINUSE`, `cannot find module`, `segfault`. A plain grep for the word `warn` misses most warnings because the level is not printed.
+5. Read the full logs with `docker logs <name> 2>&1` and look for warnings and errors by log level. Matterbridge colors the message text by level: warnings are `38;5;220` (yellow) and errors are red (`\x1b[38;5;196m`, `\x1b[38;5;160m`, `\x1b[38;5;9m`, or 16-color `\x1b[31m` / `\x1b[0;31m` / `\x1b[1;31m` — do **not** match bare `31` or `\x1b[38;5;31m`, which is 256-color cyan/teal used by `node-ansi-logger` for plugin logger names, and ignore `npm notice` lines that color the old npm version in `\x1b[31m`). Also match, after stripping the ANSI codes, `error`, `fatal`, `exception`, `unhandled`, `ECONNREFUSED`, `EADDRINUSE`, `cannot find module`, `segfault`. A plain grep for the word `warn` misses most warnings because the level is not printed.
 6. Report per script: status, restart count, API result (login, settings, plugins connected N/M), number of warnings, number of errors, and the exact offending log lines (deduplicated). Decide:
    - **PASS**: running, 0 restarts, API ok, all plugins connected, no errors, no warnings.
    - **WARN**: running and API ok, but warnings (or a plugin not connected because it is disabled); show them.

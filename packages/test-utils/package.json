@@ -1,6 +1,6 @@
 {
   "name": "@matterbridge/test-utils",
-  "version": "3.11.7",
+  "version": "3.11.8",
   "description": "Matterbridge common and framework-specific test utilities",
   "author": "https://github.com/Luligu",
   "homepage": "https://matterbridge.io/",
@@ -108,13 +108,13 @@
   },
   "dependencies": {
     "@matter/main": "0.18.1",
-    "@matterbridge/types": "3.11.7",
+    "@matterbridge/types": "3.11.8",
     "node-ansi-logger": "3.3.3"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
     "@types/jest": "30.0.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "vitest": "5.1.2"
   }
 }
