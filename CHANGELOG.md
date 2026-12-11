@@ -63,6 +63,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [utils]: `xyColorToRgbColor` rescales over-range channels on ties too and clamps every channel to a finite `0..255`.
 - [utils]: `xyColorToRgbColor` returns black for a non-finite `x` or `y`.
 - [utils]: `rgbColorToXYColor` returns the white of its matrix (`x 0.3227, y 0.329`) for black instead of `NaN`.
+- [utils]: `getFreePort('udp')` and `getFreePort('tcp+udp')` draw random candidates in 49152-65535 after the first rejected one, instead of failing on Windows and macOS when the sequential OS picks fall in a block reserved or busy on the other transport.
 - [scripts]: Update `scripts/npm-link.mjs` to use the named `spawnSync` export from `cross-spawn` 8.0.0.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
