@@ -1101,11 +1101,11 @@
       "args": [
         "--PICS /root/smoke-co-alarm.pics",
         "--hex-arg enableKey:000102030405060708090a0b0c0d0e0f",
-        "--int-arg PIXIT.SMOKECO.HIEST_PRI_ALARM_2:3",
+        "--int-arg PIXIT.SMOKECO.HIEST_PRI_ALARM_2:2",
         "--int-arg PIXIT.SMOKECO.HIEST_PRI_ALARM_3:3",
         "--int-arg PIXIT.SMOKECO.HIEST_PRI_ALARM_4:3"
       ],
-      "comment": "The test's default PIXIT.SMOKECO.HIEST_PRI_ALARM_2/3/4 (InterconnectSmoke=7) assume InterconnectSmokeAlarm/InterconnectCOAlarm attribute support (SMOKECO.S.A0008/A0009), which Matterbridge does not implement. Per spec 2.11.6.1, ExpressedState priority ordering is manufacturer-defined, so these are overridden to BatteryAlert (3) to match Matterbridge's own priority order (smokeState > batteryAlert > coState, see getSmokeCoAlarmExpressedState in chipTest.ts)."
+      "comment": "The test's default PIXIT.SMOKECO.HIEST_PRI_ALARM_2/3/4 (InterconnectSmoke=7) assume InterconnectSmokeAlarm/InterconnectCOAlarm attribute support (SMOKECO.S.A0008/A0009), which Matterbridge does not implement. Per spec 2.11.6.1, ExpressedState priority ordering is manufacturer-defined, so these are overridden to CoAlarm (2) and BatteryAlert (3) to match Matterbridge's priority order (smokeState > coState > ... > batteryAlert, see MatterbridgeSmokeCoAlarmServer.getExpressedState)."
     },
     {
       "name": "SmokeCOAlarm unmount attribute on SmokeCOAlarm",

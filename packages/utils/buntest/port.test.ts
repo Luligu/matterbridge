@@ -5,6 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, spyOn, vi } from 'bun:test';
+import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
@@ -123,7 +124,8 @@ describe('isPortFree()', () => {
   });
 
   it('should check the given host', async () => {
-    const port = await getFreePort('udp4', '127.0.0.1');
+    // A port free on udp is not always free on tcp (Windows reserves port blocks per protocol), so take one free on both
+    const port = await getFreePort('tcp+udp');
     expect(await isPortFree(port, 'udp4', '127.0.0.1')).toBe(true);
     expect(await isPortFree(port, 'tcp', '127.0.0.1')).toBe(true);
   });
@@ -202,6 +204,20 @@ describe('getFreePort()', () => {
     spyOn(dgram, 'createSocket').mockImplementation(((options: dgram.SocketOptions) =>
       options.type === 'udp6' ? failingUdp('EADDRINUSE') : createSocket(options)) as typeof dgram.createSocket);
     expect(getFreePort('udp')).rejects.toThrow('Unable to get a free udp port after 100 attempts');
+  });
+
+  it.each(['tcp+udp', 'udp'] as const)('should draw a random candidate in the dynamic range after a rejected %s candidate', async (type) => {
+    const free = await getFreePort('tcp+udp');
+    const createSocket = dgram.createSocket;
+    // Reject the udp4 probe of the first candidate: for udp the first udp4 socket is the OS pick and the second its probe
+    const rejected = type === 'udp' ? 2 : 1;
+    let udp4 = 0;
+    spyOn(dgram, 'createSocket').mockImplementation(((options: dgram.SocketOptions) =>
+      options.type === 'udp4' && ++udp4 === rejected ? failingUdp('EACCES') : createSocket(options)) as typeof dgram.createSocket);
+    const randomInt = spyOn(crypto, 'randomInt').mockImplementation(() => free);
+    expect(await getFreePort(type)).toBe(free);
+    expect(randomInt).toHaveBeenCalledTimes(1);
+    expect(randomInt).toHaveBeenCalledWith(49152, 65536);
   });
 });
 

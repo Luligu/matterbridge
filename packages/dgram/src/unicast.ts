@@ -35,6 +35,7 @@ import { Dgram } from './dgram.js';
  * This class implements a unicast dgram socket.
  */
 export class Unicast extends Dgram {
+  /** The port to bind to. Undefined or 0 means any available port. */
   port: number | undefined;
 
   /**

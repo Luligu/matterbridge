@@ -31,7 +31,12 @@
  * Transitions: managedTransitionTimeHandling is false, so matter.js does not run
  * transitions and sets the end value at once:
  * - MoveTo* and Step* commands: the attributes are set to the final target (clipped, step applied, color mode converted).
- * - MoveHue, EnhancedMoveHue, MoveSaturation (Up/Down) and MoveColor: there is no target, so the hue/saturation/X/Y attributes do not change.
+ * - MoveHue, EnhancedMoveHue, MoveSaturation (Up/Down) and MoveColor: matter.js has no target, so it leaves the attributes unchanged.
+ *   moveSaturationLogic() and moveColorLogic() are overridden to apply at once the end point its managed transitions would reach:
+ *   - MoveSaturation: CurrentSaturation goes to 254 (Up) or 0 (Down) (§ 3.2.8.8.4: the move stops at the limit).
+ *   - MoveColor: each axis with a nonzero rate goes to its own limit, 65279 (positive) or 0 (negative) (§ 3.2.8.12.4).
+ *   - MoveHue and EnhancedMoveHue: the hue wraps around and goes on until stopped (§ 3.2.8.5.4, § 3.2.8.16.4), so there is no end point
+ *     and CurrentHue/EnhancedCurrentHue do not change.
  * - MoveColorTemperature (Up/Down): colorTemperatureMireds jumps at once to request.colorTemperatureMaximumMireds/MinimumMireds
  *   (0 selects the physical limit; the result is clipped to the physical range).
  * - StopMoveStep (and the Move* commands with Stop): no transition is running, so no attribute changes.
@@ -770,6 +775,50 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     await super.moveColor(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveColor', request, this.context);
+  }
+
+  /**
+   * Moves CurrentSaturation at once to its limit for MoveSaturation when matter.js does not manage the transitions.
+   *
+   * Matter 1.6.1 Application Cluster § 3.2.8.8.4: the saturation moves continuously at the given rate. With managed transitions matter.js runs
+   * a transition without a target, which stops at the range limit: 254 (Up) or 0 (Down). Without them it leaves CurrentSaturation unchanged,
+   * although its own JSDoc says it sets the new value directly: the same limit is set here instead.
+   * matter.js calls this method only after the rate check, the ExecuteIfOff check, the switch of ColorMode and the MoveMode Stop handling.
+   * Remove once matter.js sets the end value itself when managedTransitionTimeHandling is false.
+   *
+   * @param {ColorControl.MoveMode} moveMode - The MoveMode field: Up or Down (Stop is handled by matter.js).
+   * @param {number} rate - The Rate field in saturation units per second.
+   * @returns {MaybePromise} The result of the base class logic with managed transitions, otherwise nothing.
+   */
+  override moveSaturationLogic(moveMode: ColorControl.MoveMode, rate: number): MaybePromise {
+    // v8 ignore next - managed transitions are enabled only under MATTERBRIDGE_CHIP_TEST
+    if (this.state.managedTransitionTimeHandling) return super.moveSaturationLogic(moveMode, rate);
+    // Matter 1.6.1 § 3.2.8.8.4: Up increases and Down decreases CurrentSaturation continuously, stopping at the maximum or minimum saturation.
+    this.state.currentSaturation = moveMode === ColorControl.MoveMode.Up ? 254 : 0;
+  }
+
+  /**
+   * Moves CurrentX and CurrentY at once to their limits for MoveColor when matter.js does not manage the transitions.
+   *
+   * Matter 1.6.1 Application Cluster § 3.2.8.12.4: the color moves continuously according to RateX and RateY. With managed transitions matter.js
+   * runs one transition without a target for each axis with a nonzero rate, and each one stops at its own limit: 65279 (positive rate) or 0
+   * (negative rate), while an axis with a zero rate does not change. Without them it leaves CurrentX and CurrentY unchanged: the same end point
+   * is set here instead.
+   * matter.js calls this method only after the ExecuteIfOff check, the zero-rates stop and the switch to ColorMode CurrentXAndCurrentY.
+   * Remove once matter.js sets the end value itself when managedTransitionTimeHandling is false.
+   *
+   * @param {number} rateX - The RateX field in CurrentX units per second (positive up, negative down).
+   * @param {number} rateY - The RateY field in CurrentY units per second (positive up, negative down).
+   * @returns {MaybePromise} The result of the base class logic with managed transitions, otherwise nothing.
+   */
+  override moveColorLogic(rateX: number, rateY: number): MaybePromise {
+    // v8 ignore next - managed transitions are enabled only under MATTERBRIDGE_CHIP_TEST
+    if (this.state.managedTransitionTimeHandling) return super.moveColorLogic(rateX, rateY);
+    const limit = (current: number, rate: number): number => (rate > 0 ? 65279 : rate < 0 ? 0 : current);
+    // Matter 1.6.1 § 3.2.8.12.4: CurrentX moves continuously at RateX until the next step cannot be implemented, and does not change when RateX is zero.
+    this.state.currentX = limit(this.state.currentX, rateX);
+    // Matter 1.6.1 § 3.2.8.12.4: CurrentY moves continuously at RateY until the next step cannot be implemented, and does not change when RateY is zero.
+    this.state.currentY = limit(this.state.currentY, rateY);
   }
 
   /**

@@ -29,6 +29,45 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+## [3.11.7] - 2026-12-11
+
+### Added
+
+- [agents]: Add the `chip-tool` skill v.1.0.0 (ported from template) with its `scripts/preflight.mjs` and the `.claude` and `.github` pointers; update `AGENTS.md` to v.1.0.13, `.agents/README.md` to v.1.0.7 and `SHARED-AGENTS.md`.
+- [utils]: Add the `HSV` type and `hsvColorToRgbColor`, `rgbColorToHsvColor`, `xyToHsv` and `hsvToXy`: Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL (device specific RGB and white points are allowed).
+- [matter.js]: Document `OnOff`, `LevelControl` and `ColorControl` conformance bugs in [Matter.js 0.18.1](Matter.js-0.18.1.md).
+- [scripts]: Support `factoryResetBefore` in regular Matterbridge CHIP test containers by clearing device and controller storage before startup.
+
+### Changed
+
+- [agents]: Update `AGENTS.md` to v.1.0.15: align the Git hard rules with the template (history rewrites and branch or tag deletion need authorization) and require the `Co-Authored-By:` commit trailer.
+- [matterbridge]: Bump `cross-spawn` to v.8.0.0.
+- [matterbridge]: Bump `oxlint` to v.1.96.0.
+- [matterbridge]: Bump `oxfmt` to v.0.81.0.
+- [matterbridge]: Bump `marked` to v.18.4.0.
+- [matterbridge]: Bump `node-ansi-logger` to v.3.3.3.
+- [matterbridge]: Bump `node-persist-manager` to v.2.1.3.
+- [core]: Bump `werift` to v.0.29.3.
+- [core]: Bump `ws` to v.8.23.1.
+- [thread]: Bump `@zip.js/zip.js` to v.2.25.1.
+- [frontend]: Bump `vite` to v.8.4.1.
+- [frontend]: Bump `@vitejs/plugin-react` to v.6.3.1.
+- [frontend]: Bump `globals` to v.17.15.0.
+
+### Fixed
+
+- [scripts]: `run-chip-test.mjs --native` no longer copies the host node storage (`storage/`, root `matter-*.json`), so the container does not start with its fabrics, nor `.cache`, `.hutch`, `.cottontail-tmp`, `.DS_Store` and `apps/electrobun/artifacts`.
+- [core]: `MatterbridgeColorControlServer` `moveColor` and `moveSaturation` set the limits matter.js managed transitions reach (it left them unchanged).
+- [core]: `MatterbridgeSmokeCoAlarmServer` automatically derives `expressedState` and emits all `SmokeCoAlarm` events (`SmokeAlarm`, `COAlarm`, `LowBattery`, `HardwareFault`, `EndOfService`, `SelfTestComplete`, `AlarmMuted`, `MuteEnded`, `InterconnectSmokeAlarm`, `InterconnectCOAlarm`, `AllClear`) on attribute changes; `MatterbridgeEndpoint` SmokeCOAlarm helpers initialize `expressedState` from the initial alarm state. Thanks KysioD (https://github.com/Luligu/matterbridge-hass/pull/278).
+- [utils]: `xyColorToRgbColor` clamps `y = 0` (a valid Matter CurrentY) to `1 / 65536` instead of returning `Infinity`.
+- [utils]: `xyColorToRgbColor` rescales over-range channels on ties too and clamps every channel to a finite `0..255`.
+- [utils]: `xyColorToRgbColor` returns black for a non-finite `x` or `y`.
+- [utils]: `rgbColorToXYColor` returns the white of its matrix (`x 0.3227, y 0.329`) for black instead of `NaN`.
+- [utils]: `getFreePort('udp')` and `getFreePort('tcp+udp')` draw random candidates in 49152-65535 after the first rejected one, instead of failing on Windows and macOS when the sequential OS picks fall in a block reserved or busy on the other transport.
+- [scripts]: Update `scripts/npm-link.mjs` to use the named `spawnSync` export from `cross-spawn` 8.0.0.
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.6] - 2026-12-04
 
 ### Development Breaking changes

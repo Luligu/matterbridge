@@ -21,6 +21,7 @@
  * limitations under the License.
  */
 
+import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import net from 'node:net';
 
@@ -44,6 +45,9 @@ const NO_IPV6_CODES = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT
 
 /** The attempts of getFreePort('udp') and getFreePort('tcp+udp') before it gives up. */
 const MULTI_ATTEMPTS = 100;
+
+/** The first port of the IANA dynamic range (RFC 6335), where getFreePort('udp') and getFreePort('tcp+udp') draw their random candidates. */
+const DYNAMIC_PORT_START = 49152;
 
 /** The result of a probe: the bound port, or the bind error code. */
 type ProbeResult = { port: number } | { code: string };
@@ -146,6 +150,10 @@ export async function isPortFree(port: number, type: PortType = 'tcp', host?: st
  * The port is released before it is returned, so another socket can take it before the caller binds it:
  * when possible, bind port 0 and keep that socket open instead.
  *
+ * For `udp` and `tcp+udp`, the OS picks the first candidate on the first transport. When it is not free on the others,
+ * the next candidates are random in the dynamic range 49152-65535: Windows hands out TCP and UDP ports, and macOS TCP ports, in sequence,
+ * so the next OS pick would fall again in a block reserved or busy on the other transport.
+ *
  * @param {PortType} [type] - The transports the port must be free on (default `tcp`).
  * @param {string} [host] - The address to bind, the wildcard address when omitted. Ignored for `udp` and `tcp+udp`.
  * @returns {Promise<number>} The free port.
@@ -158,8 +166,8 @@ export async function getFreePort(type: PortType = 'tcp', host?: string): Promis
     throw new Error(`Unable to get a free ${type} port: ${result.code}`);
   }
   for (let attempt = 0; attempt < MULTI_ATTEMPTS; attempt++) {
-    // The OS picks the candidate on the first transport, the others are checked on the same number
-    const candidate = await getFreePort(type === 'udp' ? 'udp4' : 'tcp');
+    // The OS picks the first candidate on the first transport, then the candidates are random; the others are checked on the same number
+    const candidate = attempt === 0 ? await getFreePort(type === 'udp' ? 'udp4' : 'tcp') : crypto.randomInt(DYNAMIC_PORT_START, 65536);
     if ('port' in (await probe(candidate, type))) return candidate;
   }
   throw new Error(`Unable to get a free ${type} port after ${MULTI_ATTEMPTS} attempts`);

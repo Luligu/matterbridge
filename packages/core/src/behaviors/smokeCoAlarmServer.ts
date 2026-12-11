@@ -24,7 +24,7 @@
 /* oxlint-disable typescript/no-namespace */
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 
-import { Seconds, Time, type Timer } from '@matter/general';
+import { type MaybePromise, type Observable, Seconds, Time, type Timer } from '@matter/general';
 import { SmokeCoAlarmServer } from '@matter/node/behaviors/smoke-co-alarm';
 import { SmokeCoAlarm } from '@matter/types/clusters/smoke-co-alarm';
 import { StatusResponseError } from '@matter/types/common';
@@ -49,6 +49,216 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
   static selfTestDurationSeconds = 5;
 
   /**
+   * Computes the highest-priority ExpressedState from the active SmokeCOAlarm condition attributes (Matter 1.6.1 § 2.11.6.1).
+   *
+   * @param {object} state - The current or pending SmokeCOAlarm attribute values.
+   * @param {SmokeCoAlarm.AlarmState} [state.smokeState] - The SmokeState attribute value.
+   * @param {SmokeCoAlarm.AlarmState} [state.coState] - The COState attribute value.
+   * @param {SmokeCoAlarm.AlarmState} [state.interconnectSmokeAlarm] - The InterconnectSmokeAlarm attribute value.
+   * @param {SmokeCoAlarm.AlarmState} [state.interconnectCoAlarm] - The InterconnectCOAlarm attribute value.
+   * @param {boolean} [state.testInProgress] - The TestInProgress attribute value.
+   * @param {boolean} [state.unmounted] - The Unmounted attribute value.
+   * @param {boolean} [state.hardwareFaultAlert] - The HardwareFaultAlert attribute value.
+   * @param {SmokeCoAlarm.EndOfService} [state.endOfServiceAlert] - The EndOfServiceAlert attribute value.
+   * @param {SmokeCoAlarm.AlarmState} [state.batteryAlert] - The BatteryAlert attribute value.
+   * @param {SmokeCoAlarm.ExpressedState} [state.expressedState] - The current ExpressedState attribute value (used to preserve an explicit Inoperative state).
+   * @returns {SmokeCoAlarm.ExpressedState} The highest-priority ExpressedState.
+   */
+  static getExpressedState(state: {
+    smokeState?: SmokeCoAlarm.AlarmState;
+    coState?: SmokeCoAlarm.AlarmState;
+    interconnectSmokeAlarm?: SmokeCoAlarm.AlarmState;
+    interconnectCoAlarm?: SmokeCoAlarm.AlarmState;
+    testInProgress?: boolean;
+    unmounted?: boolean;
+    hardwareFaultAlert?: boolean;
+    endOfServiceAlert?: SmokeCoAlarm.EndOfService;
+    batteryAlert?: SmokeCoAlarm.AlarmState;
+    expressedState?: SmokeCoAlarm.ExpressedState;
+  }): SmokeCoAlarm.ExpressedState {
+    if (state.smokeState !== undefined && state.smokeState !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.SmokeAlarm;
+    if (state.coState !== undefined && state.coState !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.CoAlarm;
+    if (state.interconnectSmokeAlarm !== undefined && state.interconnectSmokeAlarm !== SmokeCoAlarm.AlarmState.Normal) {
+      return SmokeCoAlarm.ExpressedState.InterconnectSmoke;
+    }
+    if (state.interconnectCoAlarm !== undefined && state.interconnectCoAlarm !== SmokeCoAlarm.AlarmState.Normal) {
+      return SmokeCoAlarm.ExpressedState.InterconnectCo;
+    }
+    if (state.testInProgress === true) return SmokeCoAlarm.ExpressedState.Testing;
+    if (
+      state.unmounted === true ||
+      (state.expressedState === SmokeCoAlarm.ExpressedState.Inoperative && (state.hardwareFaultAlert === true || state.batteryAlert === SmokeCoAlarm.AlarmState.Critical))
+    ) {
+      return SmokeCoAlarm.ExpressedState.Inoperative;
+    }
+    if (state.hardwareFaultAlert === true) return SmokeCoAlarm.ExpressedState.HardwareFault;
+    if (state.endOfServiceAlert === SmokeCoAlarm.EndOfService.Expired) return SmokeCoAlarm.ExpressedState.EndOfService;
+    if (state.batteryAlert !== undefined && state.batteryAlert !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.BatteryAlert;
+    return SmokeCoAlarm.ExpressedState.Normal;
+  }
+
+  /**
+   * Synchronizes ExpressedState from the initial state and registers reactors to maintain ExpressedState and emit SmokeCOAlarm events.
+   *
+   * @returns {MaybePromise} The result of the base class initialization.
+   */
+  override initialize(): MaybePromise {
+    const result = super.initialize();
+    this.#syncExpressedState();
+
+    const events = this.events as unknown as {
+      smokeState$Changing?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      coState$Changing?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      interconnectSmokeAlarm$Changing?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      interconnectCoAlarm$Changing?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      unmounted$Changing?: Observable<[boolean, boolean]>;
+      smokeState$Changed?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      coState$Changed?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      deviceMuted$Changed?: Observable<[SmokeCoAlarm.MuteState, SmokeCoAlarm.MuteState]>;
+      interconnectSmokeAlarm$Changed?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      interconnectCoAlarm$Changed?: Observable<[SmokeCoAlarm.AlarmState, SmokeCoAlarm.AlarmState]>;
+      smokeAlarm?: { emit: (payload: { alarmSeverityLevel: SmokeCoAlarm.AlarmState }, context: unknown) => void };
+      coAlarm?: { emit: (payload: { alarmSeverityLevel: SmokeCoAlarm.AlarmState }, context: unknown) => void };
+      alarmMuted?: { emit: (payload: undefined, context: unknown) => void };
+      muteEnded?: { emit: (payload: undefined, context: unknown) => void };
+      interconnectSmokeAlarm?: { emit: (payload: { alarmSeverityLevel: SmokeCoAlarm.AlarmState }, context: unknown) => void };
+      interconnectCoAlarm?: { emit: (payload: { alarmSeverityLevel: SmokeCoAlarm.AlarmState }, context: unknown) => void };
+    };
+
+    // Keep ExpressedState in sync inside the same transaction whenever any condition attribute changes.
+    this.maybeReactTo(events.smokeState$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ smokeState: value });
+    });
+    this.maybeReactTo(events.coState$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ coState: value });
+    });
+    this.maybeReactTo(events.interconnectSmokeAlarm$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ interconnectSmokeAlarm: value });
+    });
+    this.maybeReactTo(events.interconnectCoAlarm$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ interconnectCoAlarm: value });
+    });
+    this.reactTo(this.events.testInProgress$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ testInProgress: value });
+    });
+    this.maybeReactTo(events.unmounted$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ unmounted: value });
+    });
+    this.reactTo(this.events.hardwareFaultAlert$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ hardwareFaultAlert: value });
+    });
+    this.reactTo(this.events.endOfServiceAlert$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ endOfServiceAlert: value });
+    });
+    this.reactTo(this.events.batteryAlert$Changing, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      this.#syncExpressedState({ batteryAlert: value });
+    });
+
+    // Emit SmokeCOAlarm events post-commit when attributes change (Matter 1.6.1 § 2.11.8).
+    this.maybeReactTo(events.smokeState$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value === SmokeCoAlarm.AlarmState.Warning || value === SmokeCoAlarm.AlarmState.Critical) {
+        (this.events as unknown as typeof events).smokeAlarm?.emit({ alarmSeverityLevel: value }, this.context);
+      }
+    });
+    this.maybeReactTo(events.coState$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value === SmokeCoAlarm.AlarmState.Warning || value === SmokeCoAlarm.AlarmState.Critical) {
+        (this.events as unknown as typeof events).coAlarm?.emit({ alarmSeverityLevel: value }, this.context);
+      }
+    });
+    this.reactTo(this.events.batteryAlert$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value === SmokeCoAlarm.AlarmState.Warning || value === SmokeCoAlarm.AlarmState.Critical) {
+        this.events.lowBattery.emit({ alarmSeverityLevel: value }, this.context);
+      }
+    });
+    this.reactTo(this.events.hardwareFaultAlert$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value) {
+        this.events.hardwareFault.emit(undefined, this.context);
+      }
+    });
+    this.reactTo(this.events.endOfServiceAlert$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value === SmokeCoAlarm.EndOfService.Expired) {
+        this.events.endOfService.emit(undefined, this.context);
+      }
+    });
+    this.reactTo(this.events.testInProgress$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value, oldValue) {
+      if (oldValue && !value) {
+        this.events.selfTestComplete.emit(undefined, this.context);
+      }
+    });
+    this.maybeReactTo(events.deviceMuted$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value === SmokeCoAlarm.MuteState.Muted) {
+        (this.events as unknown as typeof events).alarmMuted?.emit(undefined, this.context);
+      } else {
+        (this.events as unknown as typeof events).muteEnded?.emit(undefined, this.context);
+      }
+    });
+    this.maybeReactTo(events.interconnectSmokeAlarm$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value === SmokeCoAlarm.AlarmState.Warning || value === SmokeCoAlarm.AlarmState.Critical) {
+        (this.events as unknown as typeof events).interconnectSmokeAlarm?.emit({ alarmSeverityLevel: value }, this.context);
+      }
+    });
+    this.maybeReactTo(events.interconnectCoAlarm$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
+      if (value === SmokeCoAlarm.AlarmState.Warning || value === SmokeCoAlarm.AlarmState.Critical) {
+        (this.events as unknown as typeof events).interconnectCoAlarm?.emit({ alarmSeverityLevel: value }, this.context);
+      }
+    });
+    this.reactTo(this.events.expressedState$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value, oldValue) {
+      if (oldValue !== SmokeCoAlarm.ExpressedState.Normal && value === SmokeCoAlarm.ExpressedState.Normal) {
+        this.events.allClear.emit(undefined, this.context);
+      }
+    });
+
+    return result;
+  }
+
+  /**
+   * Recomputes and updates ExpressedState from the current state plus any pending attribute override.
+   *
+   * @param {object} [override] - Pending attribute value(s) from a $Changing handler.
+   */
+  #syncExpressedState(
+    override: {
+      smokeState?: SmokeCoAlarm.AlarmState;
+      coState?: SmokeCoAlarm.AlarmState;
+      interconnectSmokeAlarm?: SmokeCoAlarm.AlarmState;
+      interconnectCoAlarm?: SmokeCoAlarm.AlarmState;
+      testInProgress?: boolean;
+      unmounted?: boolean;
+      hardwareFaultAlert?: boolean;
+      endOfServiceAlert?: SmokeCoAlarm.EndOfService;
+      batteryAlert?: SmokeCoAlarm.AlarmState;
+    } = {},
+  ): void {
+    const state = this.state as Partial<{
+      smokeState: SmokeCoAlarm.AlarmState;
+      coState: SmokeCoAlarm.AlarmState;
+      interconnectSmokeAlarm: SmokeCoAlarm.AlarmState;
+      interconnectCoAlarm: SmokeCoAlarm.AlarmState;
+      testInProgress: boolean;
+      unmounted: boolean;
+      hardwareFaultAlert: boolean;
+      endOfServiceAlert: SmokeCoAlarm.EndOfService;
+      batteryAlert: SmokeCoAlarm.AlarmState;
+    }>;
+    const nextExpressedState = MatterbridgeSmokeCoAlarmServer.getExpressedState({
+      smokeState: override.smokeState ?? state.smokeState,
+      coState: override.coState ?? state.coState,
+      interconnectSmokeAlarm: override.interconnectSmokeAlarm ?? state.interconnectSmokeAlarm,
+      interconnectCoAlarm: override.interconnectCoAlarm ?? state.interconnectCoAlarm,
+      testInProgress: override.testInProgress ?? this.state.testInProgress,
+      unmounted: override.unmounted ?? state.unmounted,
+      hardwareFaultAlert: override.hardwareFaultAlert ?? this.state.hardwareFaultAlert,
+      endOfServiceAlert: override.endOfServiceAlert ?? this.state.endOfServiceAlert,
+      batteryAlert: override.batteryAlert ?? this.state.batteryAlert,
+      expressedState: this.state.expressedState,
+    });
+    if (this.state.expressedState !== nextExpressedState) {
+      // Matter 1.6.1 § 2.11.6.1: When multiple alarm conditions are reflected, ExpressedState SHALL indicate the condition with the highest priority.
+      this.state.expressedState = nextExpressedState;
+    }
+  }
+
+  /**
    * Handles the SelfTestRequest command.
    */
   override async selfTestRequest(): Promise<void> {
@@ -63,7 +273,14 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       context: this.context,
     });
     // Matter 1.6.1 § 2.11.7.1: Only one SelfTestRequest may be processed at a time, and the device SHALL NOT execute the self-test and SHALL return BUSY when ExpressedState is SmokeAlarm, COAlarm, Testing, InterconnectSmoke or InterconnectCO.
-    if (this.state.expressedState !== SmokeCoAlarm.ExpressedState.Normal || this.state.testInProgress) {
+    const busyStates = [
+      SmokeCoAlarm.ExpressedState.SmokeAlarm,
+      SmokeCoAlarm.ExpressedState.CoAlarm,
+      SmokeCoAlarm.ExpressedState.Testing,
+      SmokeCoAlarm.ExpressedState.InterconnectSmoke,
+      SmokeCoAlarm.ExpressedState.InterconnectCo,
+    ];
+    if (this.state.testInProgress || busyStates.includes(this.state.expressedState)) {
       throw new StatusResponseError(`MatterbridgeSmokeCoAlarmServer: self-test is busy (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`, Status.Busy);
     }
     // Matter 1.6.1 § 2.11.7.1: Set TestInProgress to true and ExpressedState to Testing on successful acceptance.
@@ -97,18 +314,12 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
   }
 
   /**
-   * Completes a locally accepted self-test and emits the required SmokeCOAlarm events.
+   * Completes a locally accepted self-test. ExpressedState and the SelfTestComplete/AllClear events are updated by the attribute reactors.
    */
   #completeSelfTest(): void {
     this.internal.selfTestTimer = undefined;
     // Matter 1.6.1 § 2.11.7.1: Upon completion of the self-test procedure the TestInProgress attribute SHALL be set to False.
     this.state.testInProgress = false;
-    // Matter 1.6.1 § 2.11.7.1: Upon completion of the self-test procedure the ExpressedState attribute SHALL be updated to reflect the current state of the server.
-    this.state.expressedState = SmokeCoAlarm.ExpressedState.Normal;
-    // Matter 1.6.1 § 2.11.8.6: The SelfTestComplete event SHALL be generated when the self-test completes and TestInProgress changes to False.
-    this.events.selfTestComplete.emit(undefined, this.context);
-    // Matter 1.6.1 § 2.11.8.11: The AllClear event SHALL be generated when the ExpressedState attribute returns to Normal.
-    this.events.allClear.emit(undefined, this.context);
   }
 
   /**

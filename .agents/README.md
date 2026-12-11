@@ -1,4 +1,4 @@
-# Shared agent instructions (v.1.0.6)
+# Shared agent instructions (v.1.0.7)
 
 This folder is the **single source of truth** for the instructions given to every coding agent used on this
 repository — OpenAI Codex, Claude Code, GitHub Copilot, Google Gemini / Antigravity and Bionic / LM Studio. Each agent reads the same documents through its
@@ -41,7 +41,9 @@ Multi-step workflows a user asks for by name, rather than background reference m
 
 | Skill                            | Purpose                                                                                    |
 | -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `chip-tool`                      | Pair or unpair Matterbridge and drive it with CHIP Tool                                    |
 | `matterjs-pr-workflow`           | Sync the matter.js fork, implement and validate changes, and open an upstream PR           |
+| `post-publish-check`             | Run every docker:run:hub script after a publish and check the logs for warnings and errors |
 | `verify-agent-context`           | Check which agent is running and that it loaded this setup                                 |
 | `verify-npm-alignment`           | Check Matterbridge and workspace package alignment on npm latest and dev tags              |
 | `verify-server-endpoint-context` | Check server endpoint context, type narrowing, forwarding, observables and Matter comments |

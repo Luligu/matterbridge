@@ -2389,7 +2389,22 @@ describe('Matterbridge ' + NAME, () => {
     await add(device);
     expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Normal);
     expect(device.getAttribute(SmokeCoAlarm.id, 'coState')).toBe(SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
     // (matterbridge.frontend as any).getClusterTextFromDevice(device);
+  });
+
+  test('createDefaultSmokeCOAlarmClusterServer with initial alarms', async () => {
+    const smokeDevice = new MatterbridgeEndpoint([smokeCoAlarm, powerSource], { id: 'SmokeAlarmWarning' });
+    smokeDevice.createDefaultIdentifyClusterServer();
+    smokeDevice.createDefaultSmokeCOAlarmClusterServer(SmokeCoAlarm.AlarmState.Warning, SmokeCoAlarm.AlarmState.Critical);
+    await add(smokeDevice);
+    expect(smokeDevice.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
+
+    const coDevice = new MatterbridgeEndpoint([smokeCoAlarm, powerSource], { id: 'CoAlarmCritical' });
+    coDevice.createDefaultIdentifyClusterServer();
+    coDevice.createDefaultSmokeCOAlarmClusterServer(SmokeCoAlarm.AlarmState.Normal, SmokeCoAlarm.AlarmState.Critical);
+    await add(coDevice);
+    expect(coDevice.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.CoAlarm);
   });
 
   test('createDefaultSmokeCOAlarmClusterServer smoke only', async () => {
@@ -2404,7 +2419,16 @@ describe('Matterbridge ' + NAME, () => {
 
     await add(device);
     expect(device.getAttribute(SmokeCoAlarm.id, 'smokeState')).toBe(SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
     // (matterbridge.frontend as any).getClusterTextFromDevice(device);
+  });
+
+  test('createDefaultSmokeCOAlarmClusterServer smoke only critical', async () => {
+    const device = new MatterbridgeEndpoint([smokeCoAlarm, powerSource], { id: 'SmokeAlarmSmokeOnlyCritical' });
+    device.createDefaultIdentifyClusterServer();
+    device.createSmokeOnlySmokeCOAlarmClusterServer(SmokeCoAlarm.AlarmState.Critical);
+    await add(device);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
   });
 
   test('createDefaultSmokeCOAlarmClusterServer co only', async () => {
@@ -2419,7 +2443,16 @@ describe('Matterbridge ' + NAME, () => {
 
     await add(device);
     expect(device.getAttribute(SmokeCoAlarm.id, 'coState')).toBe(SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
     // (matterbridge.frontend as any).getClusterTextFromDevice(device);
+  });
+
+  test('createDefaultSmokeCOAlarmClusterServer co only critical', async () => {
+    const device = new MatterbridgeEndpoint([smokeCoAlarm, powerSource], { id: 'SmokeAlarmCoOnlyCritical' });
+    device.createDefaultIdentifyClusterServer();
+    device.createCoOnlySmokeCOAlarmClusterServer(SmokeCoAlarm.AlarmState.Critical);
+    await add(device);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.CoAlarm);
   });
 
   test('createDefaultSwitchClusterServer', async () => {

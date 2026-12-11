@@ -47,10 +47,16 @@ export const COAP_MULTICAST_PORT = 5683;
  * This class implements a multicast dgram socket.
  */
 export class Multicast extends Dgram {
+  /** The multicast address to join. Example: '224.0.0.251' and 'ff02::fb' for mDNS. */
   multicastAddress: string;
+  /** The multicast port to bind to. Example: 5353 for mDNS. */
   multicastPort: number;
+  /** The outgoing multicast interface address. Defaults to the address derived from the interfaceName if not explicitly provided. */
   outgoingInterfaceAddress: string | undefined;
-  joinedInterfaces: string[] = [];
+  /** The addresses of the joined multicast interfaces. */
+  joinedInterfacesAddress: string[] = [];
+  /** The selected outgoing multicast interface. */
+  selectedOutgoingMulticastInterface: string | undefined;
 
   /**
    * Creates an instance of Multicast.
@@ -155,57 +161,57 @@ export class Multicast extends Dgram {
         excludedInterfaces.push(name);
         return;
       }
-      let iface;
-      let membershipInterface;
+      let membershipInterfaceInfo: os.NetworkInterfaceInfo | undefined;
+      let membershipInterfaceAddress: string | undefined;
       // Find the first ipv4 interface
       const ifaceIpv4 = interfaces.find((iface) => iface.family === 'IPv4' && this.socketType === 'udp4');
       if (ifaceIpv4) {
-        iface = ifaceIpv4;
-        membershipInterface = ifaceIpv4.address;
+        membershipInterfaceInfo = ifaceIpv4;
+        membershipInterfaceAddress = ifaceIpv4.address;
       }
       // Find the first IPv6 Address
       const ifaceIpv6 = interfaces.find((iface) => iface.family === 'IPv6' && this.socketType === 'udp6');
       if (ifaceIpv6) {
-        iface = ifaceIpv6;
-        membershipInterface = ifaceIpv6.address + (ifaceIpv6.scopeid !== undefined ? interfaceZone(name, ifaceIpv6.scopeid) : '');
+        membershipInterfaceInfo = ifaceIpv6;
+        membershipInterfaceAddress = ifaceIpv6.address + (ifaceIpv6.scopeid !== undefined ? interfaceZone(name, ifaceIpv6.scopeid) : '');
       }
       // Find the first Unique Local Address (ULA) IPv6
       const ifaceUla = interfaces.find((iface) => iface.family === 'IPv6' && this.socketType === 'udp6' && iface.address.startsWith('fd'));
       if (ifaceUla) {
-        iface = ifaceUla;
-        membershipInterface = ifaceUla.address + (ifaceUla.scopeid !== undefined ? interfaceZone(name, ifaceUla.scopeid) : '');
+        membershipInterfaceInfo = ifaceUla;
+        membershipInterfaceAddress = ifaceUla.address + (ifaceUla.scopeid !== undefined ? interfaceZone(name, ifaceUla.scopeid) : '');
       }
       // Find the first Unique Local Address (ULA) IPv6 with prefix length /64 (netmask ffff:ffff:ffff:ffff::)
       const ifaceUla64 = interfaces.find(
         (iface) => iface.family === 'IPv6' && this.socketType === 'udp6' && iface.address.startsWith('fd') && iface.netmask === 'ffff:ffff:ffff:ffff::',
       );
       if (ifaceUla64) {
-        iface = ifaceUla64;
-        membershipInterface = ifaceUla64.address + (ifaceUla64.scopeid !== undefined ? interfaceZone(name, ifaceUla64.scopeid) : '');
+        membershipInterfaceInfo = ifaceUla64;
+        membershipInterfaceAddress = ifaceUla64.address + (ifaceUla64.scopeid !== undefined ? interfaceZone(name, ifaceUla64.scopeid) : '');
       }
       // Find the first Link-local IPv6 Address
       const ifaceLinkLocal = interfaces.find((iface) => iface.family === 'IPv6' && this.socketType === 'udp6' && iface.address.startsWith('fe80'));
       if (ifaceLinkLocal) {
-        iface = ifaceLinkLocal;
-        membershipInterface = ifaceLinkLocal.address + (ifaceLinkLocal.scopeid !== undefined ? interfaceZone(name, ifaceLinkLocal.scopeid) : '');
+        membershipInterfaceInfo = ifaceLinkLocal;
+        membershipInterfaceAddress = ifaceLinkLocal.address + (ifaceLinkLocal.scopeid !== undefined ? interfaceZone(name, ifaceLinkLocal.scopeid) : '');
       }
       // Add the interface address to the multicast group
-      if (iface && membershipInterface) {
+      if (membershipInterfaceInfo && membershipInterfaceAddress) {
         try {
-          this.socket.addMembership(this.multicastAddress, membershipInterface);
-          this.joinedInterfaces.push(membershipInterface);
+          this.socket.addMembership(this.multicastAddress, membershipInterfaceAddress);
+          this.joinedInterfacesAddress.push(membershipInterfaceAddress);
           this.log.debug(
-            `Dgram multicast socket joined multicast group ${BLUE}${this.multicastAddress}${db} on interface ${CYAN}${name}${db} ${BLUE}${iface.family}${db} ${BLUE}${iface.address}${db} ${BLUE}${iface.scopeid}${db} >>> ${YELLOW}${membershipInterface}${db}`,
+            `Dgram multicast socket joined multicast group ${BLUE}${this.multicastAddress}${db} on interface ${CYAN}${name}${db} ${BLUE}${membershipInterfaceInfo.family}${db} ${BLUE}${membershipInterfaceInfo.address}${db} ${BLUE}${membershipInterfaceInfo.scopeid}${db} >>> ${YELLOW}${membershipInterfaceAddress}${db}`,
           );
         } catch (error) {
           this.log.debug(
-            `Dgram multicast socket failed to join multicast group ${BLUE}${this.multicastAddress}${db} on interface ${CYAN}${name}${db} ${BLUE}${iface.family}${db} ${BLUE}${iface.address}${db} ${BLUE}${iface.scopeid}${db} >>> ${RED}${membershipInterface}${db}: ${getErrorMessage(error)}`,
+            `Dgram multicast socket failed to join multicast group ${BLUE}${this.multicastAddress}${db} on interface ${CYAN}${name}${db} ${BLUE}${membershipInterfaceInfo.family}${db} ${BLUE}${membershipInterfaceInfo.address}${db} ${BLUE}${membershipInterfaceInfo.scopeid}${db} >>> ${RED}${membershipInterfaceAddress}${db}: ${getErrorMessage(error)}`,
           );
         }
       }
     });
     // A socket that joined no interface is ready but never receives the group traffic: warn instead of failing silently.
-    if (this.joinedInterfaces.length === 0) {
+    if (this.joinedInterfacesAddress.length === 0) {
       this.log.warn(
         `Dgram multicast socket did not join multicast group ${BLUE}${this.multicastAddress}${wr} on any interface` +
           (excludedInterfaces.length > 0
@@ -213,21 +219,21 @@ export class Multicast extends Dgram {
             : ''),
       );
     }
-    let interfaceAddress = this.outgoingInterfaceAddress ?? this.interfaceAddress;
+    this.selectedOutgoingMulticastInterface = this.outgoingInterfaceAddress ?? this.interfaceAddress;
     // If the interfaceAddress is 0.0.0.0, we need to set the default outgoing multicast interface to the first found IPv4 address.
     if (!this.outgoingInterfaceAddress && this.socketType === 'udp4' && this.interfaceAddress === '0.0.0.0') {
-      interfaceAddress = this.getIpv4InterfaceAddress(this.interfaceName);
+      this.selectedOutgoingMulticastInterface = this.getIpv4InterfaceAddress(this.interfaceName);
     }
     // If the interfaceAddress is '::', we need to set the default outgoing multicast interface to '::' + the scope ID.
     if (!this.outgoingInterfaceAddress && this.socketType === 'udp6' && this.interfaceAddress === '::') {
-      interfaceAddress = '::' + this.getIpv6ScopeId(this.interfaceName);
+      this.selectedOutgoingMulticastInterface = '::' + this.getIpv6ScopeId(this.interfaceName);
     }
-    if (interfaceAddress) {
+    if (this.selectedOutgoingMulticastInterface) {
       this.log.debug(
-        `Dgram multicast socket setting multicastInterface to ${BLUE}${interfaceAddress}${db} for ${BLUE}${address.family}${db} ${BLUE}${address.address}${db}:${BLUE}${address.port}${db}`,
+        `Dgram multicast socket setting multicastInterface to ${BLUE}${this.selectedOutgoingMulticastInterface}${db} for ${BLUE}${address.family}${db} ${BLUE}${address.address}${db}:${BLUE}${address.port}${db}`,
       );
-      this.socket.setMulticastInterface(interfaceAddress);
-      this.log.debug(`Dgram multicast socket multicastInterface set to ${BLUE}${interfaceAddress}${db}`);
+      this.socket.setMulticastInterface(this.selectedOutgoingMulticastInterface);
+      this.log.debug(`Dgram multicast socket multicastInterface set to ${BLUE}${this.selectedOutgoingMulticastInterface}${db}`);
     } else {
       this.log.debug(`Dgram multicast socket no outgoing interface address resolved; using system default multicast interface`);
     }
@@ -241,7 +247,7 @@ export class Multicast extends Dgram {
    */
   joinGroup(multicastAddress: string): boolean {
     let joined = false;
-    for (const membershipInterface of this.joinedInterfaces) {
+    for (const membershipInterface of this.joinedInterfacesAddress) {
       try {
         this.socket.addMembership(multicastAddress, membershipInterface);
         joined = true;
@@ -261,7 +267,7 @@ export class Multicast extends Dgram {
    * @param {string} multicastAddress - The multicast address to leave.
    */
   leaveGroup(multicastAddress: string): void {
-    for (const membershipInterface of this.joinedInterfaces) {
+    for (const membershipInterface of this.joinedInterfacesAddress) {
       try {
         this.socket.dropMembership(multicastAddress, membershipInterface);
         this.log.debug(`Dgram multicast socket dropped multicast group ${BLUE}${multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
@@ -278,7 +284,7 @@ export class Multicast extends Dgram {
    */
   stop(): void {
     this.log.debug('Stopping dgram multicast socket...');
-    this.joinedInterfaces.forEach((membershipInterface) => {
+    for (const membershipInterface of this.joinedInterfacesAddress) {
       try {
         this.socket.dropMembership(this.multicastAddress, membershipInterface);
         this.log.debug(`Dgram multicast socket dropped multicast group ${BLUE}${this.multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
@@ -287,8 +293,8 @@ export class Multicast extends Dgram {
           `Dgram multicast socket failed to drop multicast group ${BLUE}${this.multicastAddress}${db} on interface ${RED}${membershipInterface}${db}: ${getErrorMessage(error)}`,
         );
       }
-    });
-    this.joinedInterfaces = [];
+    }
+    this.joinedInterfacesAddress = [];
     this.socket.close();
     this.log.debug('Stopped dgram multicast socket.');
   }

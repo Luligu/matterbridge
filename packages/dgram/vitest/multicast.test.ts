@@ -47,7 +47,7 @@ describe('Multicast', () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Starting ipv4 dgram multicast socket...'));
     expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Dgram multicast socket listening'));
 
-    mcast.joinedInterfaces = ['127.0.0.1'];
+    mcast.joinedInterfacesAddress = ['127.0.0.1'];
     mcast.stop();
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Stopping dgram multicast socket...'));
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Dgram multicast socket failed to drop multicast group'));
@@ -67,7 +67,7 @@ describe('Multicast', () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Starting ipv6 dgram multicast socket...'));
     expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Dgram multicast socket listening'));
 
-    mcast.joinedInterfaces = ['::1'];
+    mcast.joinedInterfacesAddress = ['::1'];
     mcast.stop();
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Stopping dgram multicast socket...'));
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Dgram multicast socket failed to drop multicast group'));
@@ -269,7 +269,7 @@ describe('Multicast', () => {
     await ready;
 
     // The multicast instance should have successfully started and joined the target interface
-    expect(mcast.joinedInterfaces.length).toBeGreaterThanOrEqual(0);
+    expect(mcast.joinedInterfacesAddress.length).toBeGreaterThanOrEqual(0);
 
     const closed = new Promise<void>((resolve) => {
       mcast.on('close', () => {
@@ -335,7 +335,7 @@ describe('Multicast', () => {
     await ready;
 
     // The multicast instance should have successfully started and joined the target interface
-    expect(mcast.joinedInterfaces.length).toBeGreaterThanOrEqual(0);
+    expect(mcast.joinedInterfacesAddress.length).toBeGreaterThanOrEqual(0);
 
     const closed = new Promise<void>((resolve) => {
       mcast.on('close', () => {
@@ -422,7 +422,7 @@ describe('Multicast', () => {
     mcast.onListening({ address: '::', family: 'IPv6', port: COAP_MULTICAST_PORT });
 
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, process.platform === 'win32' ? `2001:db8::10%4` : `2001:db8::10%eth0`);
-    expect(mcast.joinedInterfaces).toContain(process.platform === 'win32' ? `2001:db8::10%4` : `2001:db8::10%eth0`);
+    expect(mcast.joinedInterfacesAddress).toContain(process.platform === 'win32' ? `2001:db8::10%4` : `2001:db8::10%eth0`);
   });
 
   test('onListening prefers a ULA IPv6 address over a generic IPv6 address', () => {
@@ -509,7 +509,7 @@ describe('Multicast', () => {
 
     mcast.onListening({ address: '::', family: 'IPv6', port: COAP_MULTICAST_PORT });
 
-    expect(mcast.joinedInterfaces).toEqual([]);
+    expect(mcast.joinedInterfacesAddress).toEqual([]);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('failed to join multicast group'));
   });
 
@@ -560,7 +560,7 @@ describe('Multicast', () => {
     expect(addMembershipSpy).toHaveBeenCalledTimes(2);
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, lo0);
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, en0);
-    expect(mcast.joinedInterfaces).toEqual([lo0, en0]);
+    expect(mcast.joinedInterfacesAddress).toEqual([lo0, en0]);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('skipping excluded interface'));
   });
 
@@ -583,7 +583,7 @@ describe('Multicast', () => {
     expect(addMembershipSpy).toHaveBeenCalledTimes(2);
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '127.0.0.1');
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '192.168.1.10');
-    expect(mcast.joinedInterfaces).toEqual(['127.0.0.1', '192.168.1.10']);
+    expect(mcast.joinedInterfacesAddress).toEqual(['127.0.0.1', '192.168.1.10']);
   });
 
   test('should join the loopback interface when it is named explicitly', () => {
@@ -602,7 +602,7 @@ describe('Multicast', () => {
 
     expect(addMembershipSpy).toHaveBeenCalledTimes(1);
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, '127.0.0.1');
-    expect(mcast.joinedInterfaces).toEqual(['127.0.0.1']);
+    expect(mcast.joinedInterfacesAddress).toEqual(['127.0.0.1']);
   });
 
   test('should warn listing the excluded interfaces when no interface was joined', () => {
@@ -620,7 +620,7 @@ describe('Multicast', () => {
     mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
 
     expect(addMembershipSpy).not.toHaveBeenCalled();
-    expect(mcast.joinedInterfaces).toEqual([]);
+    expect(mcast.joinedInterfacesAddress).toEqual([]);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('did not join multicast group'));
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('vEthernet (External)'));
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Set the interface name'));
@@ -675,7 +675,7 @@ describe('Multicast', () => {
     mcast.onListening({ address: '0.0.0.0', family: 'IPv4', port: COAP_MULTICAST_PORT });
 
     expect(addMembershipSpy).not.toHaveBeenCalled();
-    expect(mcast.joinedInterfaces).toEqual([]);
+    expect(mcast.joinedInterfacesAddress).toEqual([]);
   });
 
   test('onListening uses the system default multicast interface when no outgoing address is resolved', () => {
@@ -836,7 +836,7 @@ describe('Multicast', () => {
     mcast.leaveGroup('ff05::fa');
     expect(addMembership).not.toHaveBeenCalled();
     expect(dropMembership).not.toHaveBeenCalled();
-    mcast.joinedInterfaces = ['fe80::1%en0', 'fe80::2%en1'];
+    mcast.joinedInterfacesAddress = ['fe80::1%en0', 'fe80::2%en1'];
     expect(mcast.joinGroup('ff05::fa')).toBe(true);
     expect(addMembership).toHaveBeenCalledWith('ff05::fa', 'fe80::1%en0');
     expect(addMembership).toHaveBeenCalledWith('ff05::fa', 'fe80::2%en1');
@@ -854,7 +854,7 @@ describe('Multicast', () => {
     mcast.leaveGroup('ff05::fa');
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('join failed'));
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('leave failed'));
-    mcast.joinedInterfaces = [];
+    mcast.joinedInterfacesAddress = [];
     addMembership.mockRestore();
     dropMembership.mockRestore();
     mcast.socket.close();

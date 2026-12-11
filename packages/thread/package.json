@@ -1,6 +1,6 @@
 {
   "name": "@matterbridge/thread",
-  "version": "3.11.6",
+  "version": "3.11.7",
   "description": "Matterbridge thread library",
   "author": "https://github.com/Luligu",
   "homepage": "https://matterbridge.io/",
@@ -79,13 +79,13 @@
     "skipTsconfig": true
   },
   "dependencies": {
-    "@matterbridge/types": "3.11.6",
-    "@matterbridge/utils": "3.11.6",
-    "@zip.js/zip.js": "2.25.0",
-    "node-ansi-logger": "3.3.2"
+    "@matterbridge/types": "3.11.7",
+    "@matterbridge/utils": "3.11.7",
+    "@zip.js/zip.js": "2.25.1",
+    "node-ansi-logger": "3.3.3"
   },
   "devDependencies": {
-    "@matterbridge/test-utils": "3.11.6",
+    "@matterbridge/test-utils": "3.11.7",
     "@types/node": "26.6.11",
     "vitest": "5.1.2"
   }

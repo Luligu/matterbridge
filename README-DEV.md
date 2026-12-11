@@ -124,8 +124,10 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.github/instructions/matterbridge/matterbridge.instructions.md`          | Matterbridge endpoint guide — dedicated Copilot instruction file                                     |
 | `.github/instructions/plugin-frontend/plugin-frontend.instructions.md`    | Plugin frontend SPA and custom REST API guide — scoped to frontend and plugin code                   |
 | `.github/instructions/testing/testing.instructions.md`                    | Testing standards — scoped to `**/*.test.ts`                                                         |
+| `.github/skills/chip-tool/SKILL.md`                                       | Pair Matterbridge and run commands with CHIP Tool — agent skill, `/chip-tool`                        |
 | `.github/skills/verify-agent-context/SKILL.md`                            | Verify the agent instructions, rules and skills are loaded — agent skill, `/verify-agent-context`    |
 | `.github/skills/matterjs-pr-workflow/SKILL.md`                            | Open a PR against matter.js from the local fork — agent skill, `/matterjs-pr-workflow`               |
+| `.github/skills/post-publish-check/SKILL.md`                              | Check the published Docker images after a release — agent skill, `/post-publish-check`               |
 | `.github/skills/verify-npm-alignment/SKILL.md`                            | Verify the npm `latest` and `dev` tag alignment — agent skill, `/verify-npm-alignment`               |
 | `.github/skills/verify-server-endpoint-context/SKILL.md`                  | Verify server endpoint context and forwarding order — agent skill, `/verify-server-endpoint-context` |
 | `.github/skills/verify-version-alignment/SKILL.md`                        | Verify the version alignment across the repo — agent skill, `/verify-version-alignment`              |
@@ -139,8 +141,10 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.claude/rules/matterbridge/matterbridge.instructions.md`          | Matterbridge endpoint guide — loaded for all contexts                                                |
 | `.claude/rules/plugin-frontend/plugin-frontend.instructions.md`    | Plugin frontend SPA and custom REST API guide — scoped to frontend and plugin code                   |
 | `.claude/rules/testing/testing.instructions.md`                    | Testing standards — scoped to `**/*.test.ts`                                                         |
+| `.claude/skills/chip-tool/SKILL.md`                                | Pair Matterbridge and run commands with CHIP Tool — agent skill, `/chip-tool`                        |
 | `.claude/skills/verify-agent-context/SKILL.md`                     | Verify the agent instructions, rules and skills are loaded — agent skill, `/verify-agent-context`    |
 | `.claude/skills/matterjs-pr-workflow/SKILL.md`                     | Open a PR against matter.js from the local fork — agent skill, `/matterjs-pr-workflow`               |
+| `.claude/skills/post-publish-check/SKILL.md`                       | Check the published Docker images after a release — agent skill, `/post-publish-check`               |
 | `.claude/skills/verify-npm-alignment/SKILL.md`                     | Verify the npm `latest` and `dev` tag alignment — agent skill, `/verify-npm-alignment`               |
 | `.claude/skills/verify-server-endpoint-context/SKILL.md`           | Verify server endpoint context and forwarding order — agent skill, `/verify-server-endpoint-context` |
 | `.claude/skills/verify-version-alignment/SKILL.md`                 | Verify the version alignment across the repo — agent skill, `/verify-version-alignment`              |
@@ -154,8 +158,10 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.agents/rules/matterbridge.instructions.md`             | Matterbridge endpoint guide                                |
 | `.agents/rules/plugin-frontend.instructions.md`          | Plugin frontend SPA and custom REST API guide              |
 | `.agents/rules/testing.instructions.md`                  | Testing and validation expectations                        |
+| `.agents/skills/chip-tool/SKILL.md`                      | Pair Matterbridge and run commands with CHIP Tool          |
 | `.agents/skills/verify-agent-context/SKILL.md`           | Verify the agent instructions, rules and skills are loaded |
 | `.agents/skills/matterjs-pr-workflow/SKILL.md`           | Open a PR against matter.js from the local fork            |
+| `.agents/skills/post-publish-check/SKILL.md`             | Check the published Docker images after a release          |
 | `.agents/skills/verify-npm-alignment/SKILL.md`           | Verify the npm `latest` and `dev` tag alignment            |
 | `.agents/skills/verify-server-endpoint-context/SKILL.md` | Verify server endpoint context and forwarding order        |
 | `.agents/skills/verify-version-alignment/SKILL.md`       | Verify the version alignment across the repo               |
@@ -172,8 +178,10 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 | `.agents/rules/matterbridge.instructions.md`             | Matterbridge endpoint guide — read on demand                                                         |
 | `.agents/rules/plugin-frontend.instructions.md`          | Plugin frontend SPA and custom REST API guide — read on demand                                       |
 | `.agents/rules/testing.instructions.md`                  | Testing standards — read on demand                                                                   |
+| `.agents/skills/chip-tool/SKILL.md`                      | Pair Matterbridge and run commands with CHIP Tool — agent skill, `/chip-tool`                        |
 | `.agents/skills/verify-agent-context/SKILL.md`           | Verify the agent instructions, rules and skills are loaded — agent skill, `/verify-agent-context`    |
 | `.agents/skills/matterjs-pr-workflow/SKILL.md`           | Open a PR against matter.js from the local fork — agent skill, `/matterjs-pr-workflow`               |
+| `.agents/skills/post-publish-check/SKILL.md`             | Check the published Docker images after a release — agent skill, `/post-publish-check`               |
 | `.agents/skills/verify-npm-alignment/SKILL.md`           | Verify the npm `latest` and `dev` tag alignment — agent skill, `/verify-npm-alignment`               |
 | `.agents/skills/verify-server-endpoint-context/SKILL.md` | Verify server endpoint context and forwarding order — agent skill, `/verify-server-endpoint-context` |
 | `.agents/skills/verify-version-alignment/SKILL.md`       | Verify the version alignment across the repo — agent skill, `/verify-version-alignment`              |
