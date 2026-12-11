@@ -123,7 +123,8 @@ describe('isPortFree()', () => {
   });
 
   it('should check the given host', async () => {
-    const port = await getFreePort('udp4', '127.0.0.1');
+    // A port free on udp is not always free on tcp (Windows reserves port blocks per protocol), so take one free on both
+    const port = await getFreePort('tcp+udp');
     expect(await isPortFree(port, 'udp4', '127.0.0.1')).toBe(true);
     expect(await isPortFree(port, 'tcp', '127.0.0.1')).toBe(true);
   });
