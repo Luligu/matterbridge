@@ -1107,7 +1107,7 @@ export class Mdns extends Multicast {
     this.socket.send(query, 0, query.length, this.multicastPort, this.multicastAddress, (error: Error | null) => {
       if (error) {
         this.log.error(`Dgram mDNS server failed to send query message: ${error instanceof Error ? error.message : error}`);
-        this.emit('error', error);
+        if (this.listenerCount('error') > 0) this.emit('error', error);
       } else {
         if (this.log.logLevel === LogLevel.DEBUG) {
           const names = questions
@@ -1180,7 +1180,7 @@ export class Mdns extends Multicast {
     this.socket.send(response, 0, response.length, this.multicastPort, this.multicastAddress, (error: Error | null) => {
       if (error) {
         this.log.error(`Dgram mDNS server failed to send response message: ${getErrorMessage(error)}`);
-        this.emit('error', error);
+        if (this.listenerCount('error') > 0) this.emit('error', error);
       } else {
         this.log.debug(`Dgram mDNS server sent response message`);
         this.emit('sent', response, this.multicastAddress, this.multicastPort);

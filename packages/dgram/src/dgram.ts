@@ -104,7 +104,7 @@ export class Dgram extends EventEmitter<DgramEvents> {
 
     this.socket.on('error', (error) => {
       this.log.debug(`Socket error: ${getErrorMessage(error)}`);
-      this.emit('error', error);
+      if (this.listenerCount('error') > 0) this.emit('error', error);
       this.onError(error);
     });
 
@@ -149,8 +149,8 @@ export class Dgram extends EventEmitter<DgramEvents> {
       callback?.(error);
       if (error) {
         this.log.error(`Socket failed to send a message: ${getErrorMessage(error)}`);
-        // With a callback the caller handles the error: an 'error' event without listeners would throw.
-        if (!callback) this.emit('error', error);
+        // With a callback the caller handles the error; without one, emit only if a listener is attached.
+        if (!callback && this.listenerCount('error') > 0) this.emit('error', error);
         this.onError(error);
       } else {
         if (this.verbose) this.log.debug(`Socket sent ${BLUE}${msg.length}${db} bytes to ${BLUE}${serverAddress}${db}:${BLUE}${serverPort}${db}`);

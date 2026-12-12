@@ -227,15 +227,16 @@ class MdnsLookup {
             const target = this.srv?.data.target;
             if (target) this.queryAddresses(socket, target, retries);
           });
-          socket.on('error', (error) => {
+          const onError = (error: Error): void => {
             if (ready.has(socket)) return;
             failed.add(socket);
             if (failed.size === sockets.length) reject(error);
-          });
+          };
+          socket.on('error', onError);
           try {
             socket.start();
           } catch (error) {
-            socket.emit('error', error instanceof Error ? error : new Error(getErrorMessage(error)));
+            onError(error instanceof Error ? error : new Error(getErrorMessage(error)));
           }
         }
       });
