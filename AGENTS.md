@@ -51,6 +51,7 @@ Without authorization, or when in doubt about whether authorization is required,
 - Keep tests deterministic and simple. Prefer small data sets and straightforward setup.
 - Some tests are intentionally multi-step flows. State may persist across successive steps within a single test flow, but each test unit must remain isolated from other tests.
 - For validation, run the relevant full test file or the matching suite/task for the touched area rather than assuming arbitrary isolated single-test execution is reliable.
+- Always run `vitest` and `bun test` scripts (`npm run test`, `npm run test:coverage`, `npm run test:bun`, etc.) directly outside the sandbox (`BypassSandbox: true`) on the first attempt — do not try sandboxed first, as tests in this repo bind local ports/sockets and use Matter mDNS/loopback networking.
 
 ## Documentation
 
@@ -63,8 +64,6 @@ Without authorization, or when in doubt about whether authorization is required,
 - Never write a personal email address or any sensitive data into commit messages, trailers, or any generated text.
 
 ## Additional Agent Guidance
-
-Before doing anything in this repo, read `~/.agents/AGENTS.md` and apply it.
 
 For task-specific guidance, read relevant files in [.agents/rules](./.agents/rules/):
 
