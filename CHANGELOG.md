@@ -33,6 +33,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Changed
 
+- [core]: Log the startup time, run count and total runtime immediately after the `Matterbridge is starting...` message.
 - [matterbridge]: Bump `@types/node` to v.26.6.12.
 - [matterbridge]: Bump `marked` to v.18.4.1.
 - [matterbridge]: Bump `jsdom` to v.31.2.0.

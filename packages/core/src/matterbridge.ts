@@ -819,8 +819,6 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
       await this.nodeContext.set('runningTimes', this.runningTimes);
       await this.nodeContext.set('runningDays', this.runningDays);
       await this.nodeContext.set('lastStartupAt', this.startupAt);
-      this.log.info(`Matterbridge started at ${CYAN}${new Date(this.startupAt).toLocaleString()}${nf}`);
-      this.log.info(`Matterbridge has run ${CYAN}${this.runningTimes}${nf} times for a total of ${CYAN}${this.runningDays}${nf} days`);
     }
 
     // Set the first port to use for the commissioning server (will be incremented in childbridge mode and for devices with mode = 'server')
@@ -961,6 +959,10 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
     this.log.debug(`Matterbridge UUID: ${CYAN}${this.uuid}${db} pid: ${CYAN}${process.pid}${db}`);
 
     this.log.notice('Matterbridge is starting...');
+    if (!this.isShutdownCommand) {
+      this.log.info(`Matterbridge started at ${CYAN}${new Date(this.startupAt).toLocaleString()}${nf}`);
+      this.log.info(`Matterbridge has run ${CYAN}${this.runningTimes}${nf} times for a total of ${CYAN}${this.runningDays}${nf} days`);
+    }
 
     this.log.debug(`Matterbridge logLevel: ${this.log.logLevel} fileLogger: ${this.fileLogger}.`);
 
