@@ -50,7 +50,7 @@ export interface MatterAdvertiseCommonOptions {
   durationMs?: number;
   /** Address polling interval in milliseconds, 0 disables polling. Defaults to 10000. */
   addressCheckIntervalMs?: number;
-  /** Number of unsolicited mDNS announcements, 2..8 (RFC 6762 §8.3). Defaults to 8. */
+  /** Number of unsolicited mDNS announcements, 2..8 (RFC 6762 § 8.3). Defaults to 8. */
   announceCount?: number;
   /** mDNS port override for tests. Defaults to 5353. */
   mdnsPort?: number;
@@ -194,7 +194,7 @@ export class MatterAdvertise extends EventEmitter<MatterAdvertiseEvents> {
     const fallbackMac = linkLayerId(Object.values(available).flatMap((infos) => infos ?? []));
     const networks = Object.entries(available).filter(([name]) => !options.interfaceName || options.interfaceName === name);
     // Matter 1.6.1 Core § 4.3.1: commissionable nodes advertise on all connected IP networks unless explicitly scoped.
-    // RFC 6762 §14: each link has an independent name-ownership and address-record scope.
+    // RFC 6762 § 14: each link has an independent name-ownership and address-record scope.
     for (const [name, infos] of networks) {
       const selected = (infos ?? []).filter(
         (info) =>
@@ -212,7 +212,7 @@ export class MatterAdvertise extends EventEmitter<MatterAdvertiseEvents> {
         addressFamily: options.family,
         restrictInterfacePackets: true,
         hostName: mac,
-        // Matter 1.6.1 Core § 4.3.1.1 / § 4.3.2.4: rotate the target host name when its privacy MAC rotates.
+        // Matter 1.6.1 Core § 4.3.1.1, § 4.3.2.4: rotate the target host name when its privacy MAC rotates.
         hostNameProvider: (): string | undefined => {
           const current = os.networkInterfaces();
           return linkLayerId(current[name] ?? []) ?? linkLayerId(Object.values(current).flatMap((entries) => entries ?? [])) ?? randomLinkLayerId;
@@ -263,7 +263,7 @@ export class MatterAdvertise extends EventEmitter<MatterAdvertiseEvents> {
     try {
       await Promise.all(this.responders.map(async (responder) => responder.start()));
       if (this.stopped) return;
-      // Matter 1.6.1 Core § 4.3.1.2 / § 4.3.3: applications must control extended/commissioner discovery lifetime.
+      // Matter 1.6.1 Core § 4.3.1.2, § 4.3.3: applications must control extended/commissioner discovery lifetime.
       // This optional timer is an application convenience, not a duration mandated by Matter.
       if (this.options.durationMs !== undefined) this.durationTimer = setTimeout(() => void this.stop(), this.options.durationMs).unref();
       this.emit('announced');
@@ -350,7 +350,7 @@ function createService(options: MatterAdvertiseOptions): MatterService {
     // Matter 1.6.1 Core § 4.3.2.1: <compressed-fabric-id>-<node-id>, each fixed-width 16-digit uppercase hex.
     const fabric = options.compressedFabricId.toString(16).toUpperCase().padStart(16, '0');
     result.instance = `${fabric}-${options.nodeId.toString(16).toUpperCase().padStart(16, '0')}`;
-    // Matter 1.6.1 Core § 4.3.2.3 / § 4.3.2.5: _tcp is used even for UDP-only nodes; _I filters by fabric.
+    // Matter 1.6.1 Core § 4.3.2.3, § 4.3.2.5: _tcp is used even for UDP-only nodes; _I filters by fabric.
     result.service = '_matter._tcp';
     result.subtypes.push(`_I${fabric}`);
     // Matter 1.6.1 Core § 4.3.4: T is operational-only; reserved bit 0 stays clear, bits 1/2 advertise TCP roles.
@@ -358,7 +358,7 @@ function createService(options: MatterAdvertiseOptions): MatterService {
       if (![0, 2, 4, 6].includes(options.tcpSupport)) throw new Error('MatterAdvertise: invalid tcpSupport');
       result.txt.push(`T=${options.tcpSupport}`);
     }
-    // Matter 1.6.1 Core § 4.3.2.5 / § 4.3.2.7: NFC incomplete commissioning pairs the _IC subtype with IC=1.
+    // Matter 1.6.1 Core § 4.3.2.5, § 4.3.2.7: NFC incomplete commissioning pairs the _IC subtype with IC=1.
     if (options.incompleteCommissioning) {
       result.subtypes.push('_IC');
       result.txt.push('IC=1');
@@ -374,13 +374,13 @@ function createService(options: MatterAdvertiseOptions): MatterService {
     result.txt.push(`VP=${options.vendorId}${options.productId === undefined ? '' : `+${options.productId}`}`);
     result.subtypes.push(`_V${options.vendorId}`);
   }
-  // Matter 1.6.1 Core § 4.3.1.3 / § 4.3.1.8 / § 4.3.3: decimal DT and _T subtype describe the primary type.
+  // Matter 1.6.1 Core § 4.3.1.3, § 4.3.1.8, § 4.3.3: decimal DT and _T subtype describe the primary type.
   if (options.deviceType !== undefined) {
     integer('deviceType', options.deviceType, 0xffffffff);
     result.txt.push(`DT=${options.deviceType}`);
     result.subtypes.push(`_T${options.deviceType}`);
   }
-  // Matter 1.6.1 Core § 4.3.1.9 / § 4.3.3: DN is optional for privacy and limited to 32 UTF-8 bytes.
+  // Matter 1.6.1 Core § 4.3.1.9, § 4.3.3: DN is optional for privacy and limited to 32 UTF-8 bytes.
   if (options.deviceName !== undefined) {
     if (Buffer.byteLength(options.deviceName) > 32) throw new Error('MatterAdvertise: deviceName exceeds 32 UTF-8 bytes');
     result.txt.push(`DN=${options.deviceName}`);

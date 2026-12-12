@@ -94,8 +94,8 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
    *
    * matter.js guards its own StartUpOnOff startup logic with `!this.endpoint.ownerOfType(AggregatorEndpoint)`
    * (matter.js PR #3048), so it never runs for a bridged endpoint — and every Matterbridge device sits under
-   * the aggregator. That guard has no basis in the specification: Matter 1.6.1 § 1.5.6.6 excludes only OTA
-   * reboots, and Core § 7.12.1 counts "a program restart" as a restart. The attribute is still advertised as
+   * the aggregator. That guard has no basis in the specification: Matter 1.6.1 Application Cluster § 1.5.6.6 excludes only OTA
+   * reboots, and Matter 1.6.1 Core § 7.12.1 counts "a program restart" as a restart. The attribute is still advertised as
    * supported (OO.S.A4003), so without this override a controller can write it, read it back, and never see
    * it take effect — which also fails Test_TC_OO_2_4.
    *
@@ -113,7 +113,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       if (startUpOnOff !== null) {
         const currentOnOff = this.state.onOff;
         const targetOnOff = startUpOnOff === OnOff.StartUpOnOff.Toggle ? !currentOnOff : startUpOnOff === OnOff.StartUpOnOff.On;
-        // Matter 1.6.1 § 1.5.6.6: On power-up, reflect the StartUpOnOff behavior in the OnOff attribute (Off, On, or Toggle of the previous value).
+        // Matter 1.6.1 Application Cluster § 1.5.6.6: On power-up, reflect the StartUpOnOff behavior in the OnOff attribute (Off, On, or Toggle of the previous value).
         if (targetOnOff !== currentOnOff) this.state.onOff = targetOnOff;
       }
     }
@@ -128,7 +128,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   override async on(): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.5.7.2.1: On receipt of the On command the server SHALL set the OnOff attribute to TRUE, and when OnTime and OffWaitTime are both supported SHALL set OffWaitTime to 0.
+      // Matter 1.6.1 Application Cluster § 1.5.7.2.1: "on receipt of the On command, a server SHALL set the OnOff attribute to TRUE." "Additionally, when the OnTime and OffWaitTime attributes are both supported, if the value of the OnTime attribute is equal to 0, the server SHALL set the OffWaitTime attribute to 0."
       await super.on();
       return;
     }
@@ -143,7 +143,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       context: this.context,
     });
     device.log.debug(`MatterbridgeOnOffServer: on called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.5.7.2.1: On receipt of the On command the server SHALL set the OnOff attribute to TRUE, and when OnTime and OffWaitTime are both supported SHALL set OffWaitTime to 0.
+    // Matter 1.6.1 Application Cluster § 1.5.7.2.1: "on receipt of the On command, a server SHALL set the OnOff attribute to TRUE." "Additionally, when the OnTime and OffWaitTime attributes are both supported, if the value of the OnTime attribute is equal to 0, the server SHALL set the OffWaitTime attribute to 0."
     await super.on();
     this.endpoint.emitCommand(OnOff, 'on', {}, this.context);
   }
@@ -156,7 +156,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   override async off(): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.5.7.1.1: On receipt of the Off command the server SHALL set the OnOff attribute to FALSE, and when OnTime is supported SHALL set OnTime to 0.
+      // Matter 1.6.1 Application Cluster § 1.5.7.1.1: "On receipt of the Off command, a server SHALL set the OnOff attribute to FALSE." "Additionally, when the OnTime attribute is supported, the server SHALL set the OnTime attribute to 0."
       await super.off();
       return;
     }
@@ -171,7 +171,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       context: this.context,
     });
     device.log.debug(`MatterbridgeOnOffServer: off called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.5.7.1.1: On receipt of the Off command the server SHALL set the OnOff attribute to FALSE, and when OnTime is supported SHALL set OnTime to 0.
+    // Matter 1.6.1 Application Cluster § 1.5.7.1.1: "On receipt of the Off command, a server SHALL set the OnOff attribute to FALSE." "Additionally, when the OnTime attribute is supported, the server SHALL set the OnTime attribute to 0."
     await super.off();
     this.endpoint.emitCommand(OnOff, 'off', {}, this.context);
   }
@@ -184,7 +184,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   override async toggle(): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.5.7.3.1: On receipt of the Toggle command the server SHALL set the OnOff attribute to the inverse of its current value.
+      // Matter 1.6.1 Application Cluster § 1.5.7.3.1: "on receipt of the Toggle command, if the value of the OnOff attribute is equal to FALSE, the server SHALL set the OnOff attribute to TRUE, otherwise, the server SHALL set the OnOff attribute to FALSE."
       await super.toggle();
       return;
     }
@@ -199,7 +199,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       context: this.context,
     });
     device.log.debug(`MatterbridgeOnOffServer: toggle called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.5.7.3.1: On receipt of the Toggle command the server SHALL set the OnOff attribute to the inverse of its current value.
+    // Matter 1.6.1 Application Cluster § 1.5.7.3.1: "on receipt of the Toggle command, if the value of the OnOff attribute is equal to FALSE, the server SHALL set the OnOff attribute to TRUE, otherwise, the server SHALL set the OnOff attribute to FALSE."
     await super.toggle();
     this.endpoint.emitCommand(OnOff, 'toggle', {}, this.context);
   }
@@ -214,7 +214,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   override async offWithEffect(request: OnOff.OffWithEffectRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.5.7.4.3: On receipt of OffWithEffect, when GlobalSceneControl is TRUE the server SHALL store its settings in the global scene, set GlobalSceneControl to FALSE, set OnOff to FALSE and OnTime to 0; otherwise it SHALL only set OnOff to FALSE.
+      // Matter 1.6.1 Application Cluster § 1.5.7.4.3: "If the GlobalSceneControl attribute is equal to TRUE, the server SHALL store its settings in its global scene then set the GlobalSceneControl attribute to FALSE, then set the OnOff attribute to FALSE and if the OnTime attribute is supported set the OnTime attribute to 0." "If the GlobalSceneControl attribute is equal to FALSE, the server SHALL only set the OnOff attribute to FALSE."
       await super.offWithEffect(request);
       return;
     }
@@ -231,7 +231,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       context: this.context,
     });
     device.log.debug(`MatterbridgeOnOffServer: offWithEffect called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.5.7.4.3: On receipt of OffWithEffect, when GlobalSceneControl is TRUE the server SHALL store its settings in the global scene, set GlobalSceneControl to FALSE, set OnOff to FALSE and OnTime to 0; otherwise it SHALL only set OnOff to FALSE.
+    // Matter 1.6.1 Application Cluster § 1.5.7.4.3: "If the GlobalSceneControl attribute is equal to TRUE, the server SHALL store its settings in its global scene then set the GlobalSceneControl attribute to FALSE, then set the OnOff attribute to FALSE and if the OnTime attribute is supported set the OnTime attribute to 0." "If the GlobalSceneControl attribute is equal to FALSE, the server SHALL only set the OnOff attribute to FALSE."
     await super.offWithEffect(request);
     this.endpoint.emitCommand(OnOff, 'offWithEffect', request, this.context);
   }
@@ -244,7 +244,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   override async onWithRecallGlobalScene(): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.5.7.5.1: On receipt of OnWithRecallGlobalScene the server SHALL discard the command when GlobalSceneControl is TRUE, otherwise recall the global scene and set GlobalSceneControl to TRUE.
+      // Matter 1.6.1 Application Cluster § 1.5.7.5.1: "if the GlobalSceneControl attribute is equal to TRUE, the server SHALL discard the command." Otherwise the global scene is recalled and "The OnOff server SHALL then set the GlobalSceneControl attribute to TRUE."
       await super.onWithRecallGlobalScene();
       return;
     }
@@ -261,7 +261,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
     device.log.debug(`MatterbridgeOnOffServer: onWithRecallGlobalScene called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     // matter.js returns silently when it discards the command, so read its condition right before super: GlobalSceneControl TRUE.
     const executes = !this.state.globalSceneControl;
-    // Matter 1.6.1 § 1.5.7.5.1: On receipt of OnWithRecallGlobalScene the server SHALL discard the command when GlobalSceneControl is TRUE, otherwise recall the global scene and set GlobalSceneControl to TRUE.
+    // Matter 1.6.1 Application Cluster § 1.5.7.5.1: "if the GlobalSceneControl attribute is equal to TRUE, the server SHALL discard the command." Otherwise the global scene is recalled and "The OnOff server SHALL then set the GlobalSceneControl attribute to TRUE."
     await super.onWithRecallGlobalScene();
     // Emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(OnOff, 'onWithRecallGlobalScene', {}, this.context);
@@ -277,7 +277,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   override async onWithTimedOff(request: OnOff.OnWithTimedOffRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.5.7.6.4: On receipt of OnWithTimedOff the server SHALL discard the command when AcceptOnlyWhenOn is set and OnOff is FALSE, otherwise adjust OnTime and OffWaitTime as specified and set OnOff to TRUE.
+      // Matter 1.6.1 Application Cluster § 1.5.7.6.4: "if the AcceptOnlyWhenOn sub-field of the OnOffControl field is set to 1, and the value of the OnOff attribute is equal to FALSE, the command SHALL be discarded." Otherwise OnTime and OffWaitTime are adjusted as specified and OnOff is set to TRUE.
       await super.onWithTimedOff(request);
       return;
     }
@@ -300,7 +300,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
     const discarded = request.onOffControl.acceptOnlyWhenOn && !this.state.onOff;
     const delayedOff = this.state.offWaitTime > 0 && !this.state.onOff;
     const executes = !discarded && !delayedOff;
-    // Matter 1.6.1 § 1.5.7.6.4: On receipt of OnWithTimedOff the server SHALL discard the command when AcceptOnlyWhenOn is set and OnOff is FALSE, otherwise adjust OnTime and OffWaitTime as specified and set OnOff to TRUE.
+    // Matter 1.6.1 Application Cluster § 1.5.7.6.4: "if the AcceptOnlyWhenOn sub-field of the OnOffControl field is set to 1, and the value of the OnOff attribute is equal to FALSE, the command SHALL be discarded." Otherwise OnTime and OffWaitTime are adjusted as specified and OnOff is set to TRUE.
     await super.onWithTimedOff(request);
     // Emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(OnOff, 'onWithTimedOff', request, this.context);

@@ -38,7 +38,7 @@ export interface CameraControllerOptions extends MatterbridgeEndpointOptions {
 
 /**
  * Matterbridge endpoint representing a camera controller device.
- * Matter specs 1.6.0 chapter 16.8.
+ * Matter 1.6.1 Device Library § 16.8.
  */
 export class CameraController extends MatterbridgeEndpoint {
   /**

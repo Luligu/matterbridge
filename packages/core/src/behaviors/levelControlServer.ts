@@ -98,7 +98,7 @@
  *     request: LevelControl.MoveToClosestFrequencyRequest {
  *       frequency: number (uint16, Hz),
  *     }
- *     skipped if: requested frequency cannot be approximated (CONSTRAINT_ERROR per spec § 1.6.7.5.1)
+ *     skipped if: requested frequency cannot be approximated (CONSTRAINT_ERROR per spec Matter 1.6.1 Application Cluster § 1.6.7.5.1)
  */
 
 import type { MaybePromise } from '@matter/general';
@@ -122,7 +122,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
    *
    * matter.js returns silently on the skip, so the override cannot tell it from a success: this mirrors line by line its private
    * #calculateEffectiveOptions() and #optionsAllowExecution() (matter.js 0.18), including the OO feature condition that the
-   * spec does not have (Matter 1.6.1 § 1.6.6.9). Call it right before super, where matter.js runs the same check.
+   * spec does not have (Matter 1.6.1 Application Cluster § 1.6.6.9). Call it right before super, where matter.js runs the same check.
    * The tests pin this behavior, so a matter.js upgrade that changes it fails them.
    *
    * @param {Pick<LevelControl.StopRequest, 'optionsMask' | 'optionsOverride'>} request - The request with the OptionsMask and OptionsOverride fields.
@@ -142,7 +142,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
    * Also re-applies StartUpCurrentLevel on restart. matter.js guards its own startup
    * logic with `!this.endpoint.ownerOfType(AggregatorEndpoint)` (matter.js PR #3048), so it never runs for a
    * bridged endpoint — and every Matterbridge device sits under the aggregator. That guard has no basis in
-   * the specification: Matter 1.6.1 § 1.6.6.15 excludes only OTA reboots, and Core § 7.12.1 counts "a program
+   * the specification: Matter 1.6.1 Application Cluster § 1.6.6.15 excludes only OTA reboots, and Matter 1.6.1 Core § 7.12.1 counts "a program
    * restart" as a restart. The attribute is still advertised as supported (LVL.S.A4000), so without this
    * override a controller can write it, read it back, and never see it take effect. StartUpCurrentLevel
    * defaults to null in createDefaultLevelControlClusterServer(), and null means "keep the previous value",
@@ -161,7 +161,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       const state = this.state as unknown as { startUpCurrentLevel: number | null; currentLevel: number | null };
       const startUpCurrentLevel = state.startUpCurrentLevel ?? null;
       const currentLevel = state.currentLevel;
-      // Matter 1.6.1 § 1.6.6.15: 0 selects the minimum permitted level, null keeps the previous value, any
+      // Matter 1.6.1 Application Cluster § 1.6.6.15: 0 selects the minimum permitted level, null keeps the previous value, any
       // other value is used as-is.
       const targetLevel = startUpCurrentLevel === 0 ? this.minLevel : (startUpCurrentLevel ?? currentLevel);
       if (targetLevel !== currentLevel) state.currentLevel = targetLevel;
@@ -179,7 +179,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async moveToLevel(request: LevelControl.MoveToLevelRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress.
+      // Matter 1.6.1 Application Cluster § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress.
       await super.moveToLevel(request);
       return;
     }
@@ -197,7 +197,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
     });
     device.log.debug(`MatterbridgeLevelControlServer: moveToLevel called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress.
+    // Matter 1.6.1 Application Cluster § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress.
     await super.moveToLevel(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(LevelControl, 'moveToLevel', request, this.context);
@@ -213,7 +213,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async moveToLevelWithOnOff(request: LevelControl.MoveToLevelRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 § 1.6.4.1.2).
+      // Matter 1.6.1 Application Cluster § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 Application Cluster § 1.6.4.1.2).
       await super.moveToLevelWithOnOff(request);
       return;
     }
@@ -230,7 +230,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: moveToLevelWithOnOff called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 § 1.6.4.1.2).
+    // Matter 1.6.1 Application Cluster § 1.6.7.1.1: Process the temporary Options bitmap, then move CurrentLevel to the Level field over TransitionTime, updating RemainingTime while the transition is in progress. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 Application Cluster § 1.6.4.1.2).
     await super.moveToLevelWithOnOff(request);
     this.endpoint.emitCommand(LevelControl, 'moveToLevelWithOnOff', request, this.context);
   }
@@ -245,7 +245,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async move(request: LevelControl.MoveRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached.
+      // Matter 1.6.1 Application Cluster § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached.
       await super.move(request);
       return;
     }
@@ -263,7 +263,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
     });
     device.log.debug(`MatterbridgeLevelControlServer: move called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached.
+    // Matter 1.6.1 Application Cluster § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached.
     await super.move(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(LevelControl, 'move', request, this.context);
@@ -279,7 +279,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async moveWithOnOff(request: LevelControl.MoveRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 § 1.6.4.1.2).
+      // Matter 1.6.1 Application Cluster § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 Application Cluster § 1.6.4.1.2).
       await super.moveWithOnOff(request);
       return;
     }
@@ -296,7 +296,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: moveWithOnOff called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 § 1.6.4.1.2).
+    // Matter 1.6.1 Application Cluster § 1.6.7.2.3: Reject a Rate of zero with INVALID_COMMAND, then move CurrentLevel continuously up or down at the given rate until the allowed maximum or minimum is reached. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 Application Cluster § 1.6.4.1.2).
     await super.moveWithOnOff(request);
     this.endpoint.emitCommand(LevelControl, 'moveWithOnOff', request, this.context);
   }
@@ -311,7 +311,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async step(request: LevelControl.StepRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device.
+      // Matter 1.6.1 Application Cluster § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device.
       await super.step(request);
       return;
     }
@@ -329,7 +329,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
     });
     device.log.debug(`MatterbridgeLevelControlServer: step called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device.
+    // Matter 1.6.1 Application Cluster § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device.
     await super.step(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(LevelControl, 'step', request, this.context);
@@ -345,7 +345,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async stepWithOnOff(request: LevelControl.StepRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 § 1.6.4.1.2).
+      // Matter 1.6.1 Application Cluster § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 Application Cluster § 1.6.4.1.2).
       await super.stepWithOnOff(request);
       return;
     }
@@ -362,7 +362,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: stepWithOnOff called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 § 1.6.4.1.2).
+    // Matter 1.6.1 Application Cluster § 1.6.7.3.4: Reject a StepSize of zero with INVALID_COMMAND, then change CurrentLevel by StepSize in the given direction, clamping at the maximum or minimum level allowed for the device. With the 'with On/Off' variant the OnOff attribute is also affected (Matter 1.6.1 Application Cluster § 1.6.4.1.2).
     await super.stepWithOnOff(request);
     this.endpoint.emitCommand(LevelControl, 'stepWithOnOff', request, this.context);
   }
@@ -377,7 +377,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async stop(request: LevelControl.StopRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
+      // Matter 1.6.1 Application Cluster § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
       await super.stop(request);
       return;
     }
@@ -393,7 +393,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
     });
     device.log.debug(`MatterbridgeLevelControlServer: stop called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
+    // Matter 1.6.1 Application Cluster § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
     await super.stop(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(LevelControl, 'stop', request, this.context);
@@ -409,7 +409,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   override async stopWithOnOff(request: LevelControl.StopRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
+      // Matter 1.6.1 Application Cluster § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
       await super.stopWithOnOff(request);
       return;
     }
@@ -424,7 +424,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
       context: this.context,
     });
     device.log.debug(`MatterbridgeLevelControlServer: stopWithOnOff called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
+    // Matter 1.6.1 Application Cluster § 1.6.7.4.1: Terminate any MoveToLevel, Move or Step in progress, leaving CurrentLevel at its value on receipt and setting RemainingTime to 0.
     await super.stopWithOnOff(request);
     this.endpoint.emitCommand(LevelControl, 'stopWithOnOff', request, this.context);
   }

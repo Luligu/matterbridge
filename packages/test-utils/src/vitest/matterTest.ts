@@ -846,7 +846,7 @@ function isMatterbridgeEndpoint(device: Endpoint): device is Endpoint & Matterbr
  * Then adds the device with {@link addDevice}.
  *
  * Aggregator children with BridgedNode are disambiguated by their NodeLabel, so strict endpoint validation does not require
- * a TagList on siblings sharing a device type (Matter 1.6.1 Core § 9.2.9, Device Library § 11.2.6).
+ * a TagList on siblings sharing a device type (Matter 1.6.1 Core § 9.2.9, Matter 1.6.1 Device Library § 11.2.6).
  *
  * @param {Endpoint<AggregatorEndpoint>} owner The aggregator to add the device to.
  * @param {Endpoint} device The device to bridge and add.

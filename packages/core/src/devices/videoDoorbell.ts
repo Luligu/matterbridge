@@ -81,7 +81,7 @@ export interface VideoDoorbellOptions extends MatterbridgeEndpointOptions {
 
 /**
  * Matterbridge endpoint representing a video doorbell device.
- * Matter specs 1.6.0 chapter 16.3.
+ * Matter 1.6.1 Device Library § 16.3.
  */
 export class VideoDoorbell extends MatterbridgeEndpoint {
   /**

@@ -1,6 +1,6 @@
 /**
  * @file packages/core/src/devices/pump.ts
- * @description Pump device class exposing OnOff, LevelControl and PumpConfigurationAndControl (Matter 1.6.1 § 5.5).
+ * @description Pump device class exposing OnOff, LevelControl and PumpConfigurationAndControl (Matter 1.6.1 Device Library § 5.5).
  * @author Luca Liguori
  * @created 2026-11-03
  * @version 1.0.0
@@ -76,7 +76,7 @@ export interface PumpOptions {
 /**
  * Matterbridge endpoint representing a Pump (Device Type 0x0303).
  *
- * Mapping (Matter 1.6.1 § 5.5.6):
+ * Mapping (Matter 1.6.1 Device Library § 5.5.6):
  *  - OnOff FALSE => pump stopped, OnOff TRUE => pump running at the stored level (or at the maximum level when none was stored).
  *  - LevelControl CurrentLevel => pump setpoint: 0 stopped, 1..200 Level / 2 percent, 201..254 100%.
  *
@@ -101,10 +101,10 @@ export class Pump extends MatterbridgeEndpoint {
     } else {
       this.createDefaultPowerSourceWiredClusterServer();
     }
-    // Matter 1.6.1 § 5.5.5: On/Off is mandatory, Level Control is optional.
+    // Matter 1.6.1 Device Library § 5.5.5: On/Off is mandatory, Level Control is optional.
     this.createOnOffClusterServer(options.onOff ?? false);
     if (options.levelControl !== false) this.createLevelControlClusterServer(options.currentLevel ?? 254);
-    // Matter 1.6.1 § 5.5.5: Pump Configuration and Control is mandatory.
+    // Matter 1.6.1 Device Library § 5.5.5: Pump Configuration and Control is mandatory.
     this.createDefaultPumpConfigurationAndControlClusterServer(
       options.operationMode,
       options.maxPressure ?? null,
@@ -113,7 +113,7 @@ export class Pump extends MatterbridgeEndpoint {
       options.minConstSpeed ?? null,
       options.maxConstSpeed ?? null,
     );
-    // Matter 1.6.1 § 5.5.5: Temperature, Pressure and Flow Measurement are optional.
+    // Matter 1.6.1 Device Library § 5.5.5: Temperature, Pressure and Flow Measurement are optional.
     if (options.temperatureMeasuredValue !== undefined) this.createDefaultTemperatureMeasurementClusterServer(options.temperatureMeasuredValue);
     if (options.pressureMeasuredValue !== undefined) this.createDefaultPressureMeasurementClusterServer(options.pressureMeasuredValue);
     if (options.flowMeasuredValue !== undefined) this.createDefaultFlowMeasurementClusterServer(options.flowMeasuredValue);

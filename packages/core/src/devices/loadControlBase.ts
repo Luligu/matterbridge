@@ -1,6 +1,6 @@
 /**
  * @file packages/core/src/devices/loadControlBase.ts
- * @description Shared base class of the On/Off and Dimmable Plug-in Unit and Mounted Load Control device classes (Matter 1.6.1 § 5.1 - 5.4).
+ * @description Shared base class of the On/Off and Dimmable Plug-in Unit and Mounted Load Control device classes (Matter 1.6.1 Device Library § 5.1, § 5.2, § 5.3, § 5.4).
  * @author Luca Liguori
  * @created 2026-11-03
  * @version 1.0.0
@@ -40,7 +40,7 @@ export interface LoadControlOptions {
   onOff?: boolean;
   /** OnOff StartUpOnOff attribute. Defaults to `null` (restore the previous state). */
   startUpOnOff?: OnOff.StartUpOnOff | null;
-  /** Initial Level Control CurrentLevel (coerced to 1..254, Matter 1.6.1 § 5.1.6). Defaults to 254. Ignored without the Level Control cluster. */
+  /** Initial Level Control CurrentLevel (coerced to 1..254, Matter 1.6.1 Device Library § 5.1.6). Defaults to 254. Ignored without the Level Control cluster. */
   currentLevel?: number;
   /** Level Control OnLevel attribute (1..254, or `null` to use the previous level). Defaults to `null`. Ignored without the Level Control cluster. */
   onLevel?: number | null;
@@ -55,7 +55,7 @@ export interface LoadControlOptions {
 }
 
 /**
- * Coerces a level to the 1..254 range required by Matter 1.6.1 § 5.1.6 (CurrentLevel 1 to 254, MinLevel 1, MaxLevel 254).
+ * Coerces a level to the 1..254 range required by Matter 1.6.1 Device Library § 5.1.6 (CurrentLevel 1 to 254, MinLevel 1, MaxLevel 254).
  *
  * @param {number} level - The level to coerce.
  * @returns {number} The rounded level clamped to 1..254.
@@ -67,7 +67,7 @@ function coerceLevel(level: number): number {
 /**
  * Shared base class of the On/Off and Dimmable Plug-in Unit and Mounted Load Control device classes.
  *
- * Matter 1.6.1 § 5.1.5 - 5.4.5: Identify (with TriggerEffect), Groups, On/Off (feature Lighting) and Scenes Management
+ * Matter 1.6.1 Device Library § 5.1.5, § 5.2.5, § 5.3.5, § 5.4.5: Identify (with TriggerEffect), Groups, On/Off (feature Lighting) and Scenes Management
  * (with CopyScene) are mandatory. Level Control (features OnOff and Lighting, MinLevel 1, MaxLevel 254) is optional for the
  * On/Off device types and mandatory for the Dimmable device types. The load is always mains powered (wired Power Source).
  */
@@ -88,12 +88,12 @@ export abstract class LoadControlBase extends MatterbridgeEndpoint {
     this.createDefaultIdentifyClusterServer();
     this.createDefaultBasicInformationClusterServer(name, serial, 0xfff1, 'Matterbridge', 0x8000, productName);
     this.createDefaultPowerSourceWiredClusterServer();
-    // Matter 1.6.1 § 5.1.5: Groups and Scenes Management are mandatory.
+    // Matter 1.6.1 Device Library § 5.1.5: Groups and Scenes Management are mandatory.
     this.createDefaultGroupsClusterServer();
     this.createDefaultScenesManagementClusterServer();
-    // Matter 1.6.1 § 5.1.6: On/Off is mandatory with the Lighting feature.
+    // Matter 1.6.1 Device Library § 5.1.6: On/Off is mandatory with the Lighting feature.
     this.createDefaultOnOffClusterServer(options.onOff ?? false, false, 0, 0, options.startUpOnOff ?? null);
-    // Matter 1.6.1 § 5.1.6: Level Control has the OnOff and Lighting features, CurrentLevel 1 to 254, MinLevel 1 and MaxLevel 254.
+    // Matter 1.6.1 Device Library § 5.1.6: Level Control has the OnOff and Lighting features, CurrentLevel 1 to 254, MinLevel 1 and MaxLevel 254.
     if (levelControl) {
       this.createDefaultLevelControlClusterServer(coerceLevel(options.currentLevel ?? 254), 1, 254, options.onLevel ?? null, options.startUpCurrentLevel ?? null);
     }

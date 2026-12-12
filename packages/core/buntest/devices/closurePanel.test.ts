@@ -154,7 +154,7 @@ describe('Matterbridge ' + NAME, () => {
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: 4 as ThreeLevelAuto }),
     ).rejects.toMatchObject({ code: Status.ConstraintError });
 
-    // CurrentState.latch is true, so a position change must explicitly request latch: false (Matter spec §5.5.8.1.4).
+    // CurrentState.latch is true, so a position change must explicitly request latch: false (Matter 1.6.1 Application Cluster § 5.5.8.1.4).
     await device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 5000, latch: false });
     expect(device.getAttribute(ClosureDimension.id, 'targetState')).toMatchObject({ position: 5000 });
 
@@ -169,8 +169,8 @@ describe('Matterbridge ' + NAME, () => {
     await device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: true });
     expect(device.getAttribute(ClosureDimension.id, 'targetState')).toEqual({ position: 5000, latch: true, speed: ThreeLevelAuto.Auto });
 
-    // Direction, NumberOfSteps and Speed are constrained fields (Matter spec §5.5.8.2.1-3): an out-of-range value
-    // SHALL return CONSTRAINT_ERROR, checked ahead of the latch/mainState InvalidInState checks below.
+    // Direction, NumberOfSteps and Speed are constrained fields (Matter 1.6.1 Application Cluster § 5.5.8.2.1, § 5.5.8.2.2, § 5.5.8.2.3): an out-of-range value
+    // gets CONSTRAINT_ERROR (Matter 1.6.1 Core § 8.8.2.3), checked ahead of the latch/mainState InvalidInState checks below.
     expect(
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         // oxlint-disable-next-line typescript/no-unsafe-enum-assignment
@@ -195,8 +195,8 @@ describe('Matterbridge ' + NAME, () => {
       }),
     ).rejects.toMatchObject({ code: Status.ConstraintError });
 
-    // Step is only allowed while CurrentState is unlatched (Matter spec §5.5.8.2.4) and only updates TargetState,
-    // computed from CurrentState.Position (Matter spec §5.5.8.2.4).
+    // Step is only allowed while CurrentState is unlatched (Matter 1.6.1 Application Cluster § 5.5.8.2.4) and only updates TargetState,
+    // computed from CurrentState.Position (Matter 1.6.1 Application Cluster § 5.5.8.2.4).
     expect(
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         direction: ClosureDimension.StepDirection.Increase,

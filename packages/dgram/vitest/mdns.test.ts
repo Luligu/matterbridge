@@ -1464,7 +1464,7 @@ describe('Mdns', () => {
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('Discovered response devices:'));
   });
 
-  describe('DNS name escapes and limits (RFC 6763 §4.3)', () => {
+  describe('DNS name escapes and limits (RFC 6763 § 4.3)', () => {
     it('should reject a label longer than 63 bytes while decoding', () => {
       const msg = Buffer.concat([Buffer.from([64]), Buffer.alloc(64, 0x61), Buffer.from([0])]);
       expect(() => mdns.decodeDnsName(msg, 0)).toThrow('Invalid DNS label length');

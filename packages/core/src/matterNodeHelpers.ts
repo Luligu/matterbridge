@@ -622,10 +622,10 @@ export function truncateUtf8(value: string, maxBytes: number): string {
  * `MATTERBRIDGE_CHIP_TEST`): the Root Node with the Power Source, Time Synchronization client and server, TLS
  * Certificate Management and TLS Client Management clusters.
  *
- * Matter 1.6.1 § 2.1: Camera, Floodlight Camera and Video Doorbell (through their Camera), Intercom, Audio Doorbell and
+ * Matter 1.6.1 Device Library § 2.1: Camera, Floodlight Camera and Video Doorbell (through their Camera), Intercom, Audio Doorbell and
  * Snapshot Camera assert PowerSourceCond, TimeSync*Cond, TLSCertificatesCond and TLSClientCond on the Root Node. These
- * clusters have Node scope and SHALL NOT be present on any other endpoint (§ 11.17, § 14.4, § 14.5 of the Core
- * specification), so a bridge exposing any of these device types needs them on its own Root Node.
+ * clusters have Node scope: each "SHALL NOT be present on any other Endpoint of any Node" than the root node endpoint
+ * (Matter 1.6.1 Core § 11.17, § 14.4, § 14.5), so a bridge exposing any of these device types needs them on its own Root Node.
  *
  * @returns {ServerNode.RootEndpoint} The Root Node endpoint type with the camera-required clusters.
  */
@@ -651,12 +651,12 @@ export function rootCameraOptions() {
       status: PowerSource.PowerSourceStatus.Active,
       order: 0,
       description: 'AC Power',
-      // Matter 1.6.1 § 11.7.7.32: an empty EndpointList means the source powers the entire node. On a bridge the root power
+      // Matter 1.6.1 Core § 11.7.7.32: an empty EndpointList means the source powers the entire node. On a bridge the root power
       // source only powers the root endpoint: the bridged endpoints have their own (or an unknown) power source.
       endpointList: [EndpointNumber(0)],
       wiredCurrentType: PowerSource.WiredCurrentType.Ac,
     },
-    // Matter 1.6.1 § 11.17: the TimeSyncClient, NTPClient and TimeZone features are required by a Camera; the clock is the host clock.
+    // Matter 1.6.1 Core § 11.17: the TimeSyncClient, NTPClient and TimeZone features are required by a Camera; the clock is the host clock.
     timeSynchronization: {
       utcTime: null,
       granularity: TimeSynchronization.Granularity.NoTimeGranularity,
@@ -664,24 +664,24 @@ export function rootCameraOptions() {
       trustedTimeSource: null,
       defaultNtp: null,
       supportsDnsResolve: false,
-      // Matter 1.6.1 § 11.17.8.6: the TimeZone attribute SHALL have at least one entry, UTC by default. The epoch-us ValidAt 0 is the
+      // Matter 1.6.1 Core § 11.17.8.6: TimeZone "SHALL have at least one entry.", UTC by default. The epoch-us ValidAt 0 is the
       // Matter epoch, kept by matter.js as Unix microseconds.
       timeZone: [{ offset: 0, validAt: MATTER_EPOCH_US }],
       dstOffset: [],
       localTime: null,
       timeZoneDatabase: TimeSynchronization.TimeZoneDatabase.None,
-      // Matter 1.6.1 § 11.17.8.11: TimeZoneListMaxSize is 1 or 2, the second entry handling a scheduled time zone change.
+      // Matter 1.6.1 Core § 11.17.8.11: TimeZoneListMaxSize is 1 or 2, the second entry handling a scheduled time zone change.
       timeZoneListMaxSize: 2,
       dstOffsetListMaxSize: 2,
     },
-    // Matter 1.6.1 § 14.4.5: MaxRootCertificates is 5 to 254 and MaxClientCertificates is 2 to 254, per fabric.
+    // Matter 1.6.1 Core § 14.4.5: MaxRootCertificates is 5 to 254 and MaxClientCertificates is 2 to 254, per fabric.
     tlsCertificateManagement: {
       maxRootCertificates: 5,
       provisionedRootCertificates: [],
       maxClientCertificates: 5,
       provisionedClientCertificates: [],
     },
-    // Matter 1.6.1 § 14.5.6.1: MaxProvisioned is 5 to 254, per fabric.
+    // Matter 1.6.1 Core § 14.5.6.1: MaxProvisioned is 5 to 254, per fabric.
     tlsClientManagement: {
       maxProvisioned: 5,
       provisionedEndpoints: [],

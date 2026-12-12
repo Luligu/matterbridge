@@ -1,6 +1,6 @@
 /**
  * @file packages/core/src/devices/dimmablePlugInUnit.ts
- * @description Dimmable Plug-in Unit device class exposing OnOff and LevelControl (Matter 1.6.1 § 5.2).
+ * @description Dimmable Plug-in Unit device class exposing OnOff and LevelControl (Matter 1.6.1 Device Library § 5.2).
  * @author Luca Liguori
  * @created 2026-11-03
  * @version 1.0.0
@@ -34,7 +34,7 @@ export type DimmablePlugInUnitOptions = LoadControlOptions;
  * Matterbridge endpoint representing a Dimmable Plug-in Unit (Device Type 0x010B).
  *
  * A device that provides power to another device that is plugged into it, and is capable of being switched on or off and have its
- * level adjusted (Matter 1.6.1 § 5.2). For devices mounted permanently use `MountedDimmableLoadControl`.
+ * level adjusted (Matter 1.6.1 Device Library § 5.2). For devices mounted permanently use `MountedDimmableLoadControl`.
  */
 export class DimmablePlugInUnit extends LoadControlBase {
   /**
@@ -45,7 +45,7 @@ export class DimmablePlugInUnit extends LoadControlBase {
    * @param {DimmablePlugInUnitOptions} [options] - Optional configuration values. Missing fields use defaults.
    */
   constructor(name: string, serial: string, options: DimmablePlugInUnitOptions = {}) {
-    // Matter 1.6.1 § 5.2.5: Level Control is mandatory.
+    // Matter 1.6.1 Device Library § 5.2.5: Level Control is mandatory.
     super([dimmablePlugInUnit, powerSource], name, serial, 'Matterbridge Dimmable Plug-in Unit', true, options);
   }
 }

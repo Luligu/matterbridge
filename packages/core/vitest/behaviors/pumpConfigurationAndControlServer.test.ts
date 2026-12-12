@@ -96,8 +96,8 @@ describe('Server clusters and behaviors', () => {
   });
 
   test('should map LevelControl CurrentLevel to the Pump Speed and Capacity setpoints using the Level/2 percent rule', async () => {
-    // Device Library Pump clarifications (§5.5.5.2): Level 1-200 is a setpoint of Level/2 percent, applied to
-    // maxConstSpeed for Speed (§4.2.7.3) and to the Capacity attribute (§4.2.7.17, 0.005% granularity: percent x 200).
+    // Pump clarifications (Matter 1.6.1 Device Library § 5.5.6.2): Level 1-200 is a setpoint of Level/2 percent, applied to
+    // maxConstSpeed for Speed (Matter 1.6.1 Application Cluster § 4.2.7.3) and to the Capacity attribute (§ 4.2.7.17, 0.005% granularity: percent x 200).
     // With maxConstSpeed=3000: level 120 -> 60.0% -> speed 1800, capacity 12000; level 200 -> 100.0% -> speed 3000,
     // capacity 20000.
     const levelPump = new MatterbridgeEndpoint(pump, { id: 'levelPump' });
@@ -222,7 +222,7 @@ describe('Server clusters and behaviors', () => {
     const noStatusPump = new MatterbridgeEndpoint(pump, { id: 'noStatusPump' });
     noStatusPump.createDefaultIdentifyClusterServer();
     noStatusPump.createOnOffClusterServer(false);
-    // PumpStatus is optional (§4.2.7.14): require the server without it.
+    // PumpStatus is optional (Matter 1.6.1 Application Cluster § 4.2.7.14): require the server without it.
     noStatusPump.behaviors.require(MatterbridgePumpConfigurationAndControlServer, {
       maxPressure: null,
       maxSpeed: null,
@@ -331,7 +331,7 @@ describe('Server clusters and behaviors', () => {
   });
 
   test('should mirror OperationMode writes onto EffectiveOperationMode', async () => {
-    // Device Library Pump clarifications (§4.2.7.15): "The value of the EffectiveOperationMode attribute is
+    // Matter 1.6.1 Application Cluster § 4.2.7.15: "The value of the EffectiveOperationMode attribute is
     // the same as the OperationMode attribute" (outside of LocalOverride, covered separately below).
     const opModePump = new MatterbridgeEndpoint(pump, { id: 'opModePump' });
     opModePump.createDefaultIdentifyClusterServer();
@@ -352,7 +352,7 @@ describe('Server clusters and behaviors', () => {
   });
 
   test('should reject OperationMode writes while PumpStatus.LocalOverride is set', async () => {
-    // §4.2.6.1.3 LocalOverride Bit: "Any request changing OperationMode SHALL generate a FAILURE error
+    // Matter 1.6.1 Application Cluster § 4.2.6.1.3 LocalOverride Bit: "Any request changing OperationMode SHALL generate a FAILURE error
     // status until LocalOverride is cleared on the physical device." This Pump only enables the
     // ConstantSpeed feature, so LocalOverride never legitimately gets set by this class itself (the Local
     // OperationMode value requires the LocalOperation feature) — this test sets it directly to exercise the
@@ -382,8 +382,8 @@ describe('Server clusters and behaviors', () => {
   });
 
   test('should force Speed/Capacity to MinConstSpeed/MaxConstSpeed for Minimum/Maximum OperationMode, independent of LevelControl', async () => {
-    // §4.2.6.2 Minimum/Maximum Values: "run at the minimum/maximum possible speed", independent of the
-    // LevelControl-driven setpoint that only applies in Normal mode (§4.2.6.2.1). With minConstSpeed=1000,
+    // Matter 1.6.1 Application Cluster § 4.2.6.2 Minimum/Maximum Values: "run at the minimum/maximum possible speed", independent of the
+    // LevelControl-driven setpoint that only applies in Normal mode (Matter 1.6.1 Application Cluster § 4.2.6.2.1). With minConstSpeed=1000,
     // maxConstSpeed=3000: Minimum -> speed 1000, capacity round(1000/3000*100*200)=6667; Maximum -> speed
     // 3000 (100%), capacity 20000.
     const opSpeedPump = new MatterbridgeEndpoint(pump, { id: 'opSpeedPump' });
@@ -451,7 +451,7 @@ describe('Server clusters and behaviors', () => {
   });
 
   test('should keep the pump stopped on OperationMode and CurrentLevel changes while Off, and apply them on the next On', async () => {
-    // Device Library Pump clarifications (§5.5.5.1): only the On command powers the pump on. While Off, an
+    // Pump clarifications (Matter 1.6.1 Device Library § 5.5.6.1): only the On command powers the pump on. While Off, an
     // OperationMode or CurrentLevel change only updates EffectiveOperationMode and the stored level.
     const offPump = new MatterbridgeEndpoint(pump, { id: 'offPump' });
     offPump.createDefaultIdentifyClusterServer();

@@ -201,7 +201,7 @@ describe('MatterbridgeTimeSynchronizationServer', () => {
     await emitFabrics([]);
     await vi.waitFor(() => expect(events.missingTrustedTimeSource).toHaveBeenCalledTimes(1));
     expect(server.stateOf(MatterbridgeTimeSynchronizationServer).trustedTimeSource).toBeNull();
-    // Matter 1.6.1 § 11.18.6.12: removing the last fabric sets the DefaultNTP to null
+    // Matter 1.6.1 Core § 11.18.6.12: removing the last fabric sets the DefaultNTP to null
     expect(server.stateOf(MatterbridgeTimeSynchronizationServer).defaultNtp).toBeNull();
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('the last fabric was removed, the DefaultNTP was cleared'));
 
@@ -447,7 +447,7 @@ describe('MatterbridgeTimeSynchronizationServer', () => {
     }
     const state = server.stateOf(MatterbridgeTimeSynchronizationServer);
     expect(state.timeZone).toEqual([{ offset: 7200, validAt: MATTER_EPOCH_US, name: 'Scheduled' }]);
-    // Matter 1.6.1 § 11.17.10.3: the scheduled entry changes the time zone offset and name, so TimeZoneStatus is generated.
+    // Matter 1.6.1 Core § 11.17.10.3: the scheduled entry changes the time zone offset and name, so TimeZoneStatus is generated.
     expect(events.timeZoneStatus).toHaveBeenLastCalledWith({ offset: 7200, name: 'Scheduled' }, expect.anything());
     expect(BigInt(state.localTime ?? 0) - BigInt(later) * 1000n).toBe(2n * HOUR_US);
   });

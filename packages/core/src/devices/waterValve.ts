@@ -1,6 +1,6 @@
 /**
  * @file packages/core/src/devices/waterValve.ts
- * @description Water Valve device class exposing ValveConfigurationAndControl and optional FlowMeasurement (Matter 1.6.1 § 5.6).
+ * @description Water Valve device class exposing ValveConfigurationAndControl and optional FlowMeasurement (Matter 1.6.1 Device Library § 5.6).
  * @author Luca Liguori
  * @created 2026-11-03
  * @version 1.0.0
@@ -82,13 +82,13 @@ export class WaterValve extends MatterbridgeEndpoint {
     } else {
       this.createDefaultPowerSourceWiredClusterServer();
     }
-    // Matter 1.6.1 § 5.6.4: Valve Configuration and Control is mandatory.
+    // Matter 1.6.1 Device Library § 5.6.4: Valve Configuration and Control is mandatory.
     if (options.level === false) {
       this.createOnOffValveConfigurationAndControlClusterServer(options.valveState, options.movementDuration, options.autoClose);
     } else {
       this.createDefaultValveConfigurationAndControlClusterServer(options.valveState, options.valveLevel, options.movementDuration, options.autoClose);
     }
-    // Matter 1.6.1 § 5.6.4.3: The optional Flow Measurement cluster server reports the measured flow through the valve.
+    // Matter 1.6.1 Device Library § 5.6.4.3: The optional Flow Measurement cluster server reports the measured flow through the valve.
     if (options.flowMeasuredValue !== undefined) this.createDefaultFlowMeasurementClusterServer(options.flowMeasuredValue);
   }
 

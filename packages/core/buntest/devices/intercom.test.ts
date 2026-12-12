@@ -99,7 +99,7 @@ describe('Intercom', () => {
     expect(device.type.clientClusters['webRtcTransportRequestor']).toBe(WebRtcTransportRequestorClient);
     expect(device.type.clientClusters['chime']).toBe(ChimeClient);
 
-    // Matter 1.6.1 § 16.4.4: the mandatory Generic Switch component is a child endpoint with a momentary switch (§ 16.4.8)
+    // Matter 1.6.1 Device Library § 16.4.4: the mandatory Generic Switch component is a child endpoint with a momentary switch (§ 16.4.8)
     const switchChild = device.getChildEndpointById('Switch');
     expect(switchChild).toBeDefined();
     expect(switchChild?.deviceTypes.has(genericSwitch.code)).toBeTruthy();

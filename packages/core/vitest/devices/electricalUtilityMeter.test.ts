@@ -231,7 +231,7 @@ describe('Matterbridge ' + NAME, () => {
     });
     expect(tariff.getClusterServerOptions(CommodityTariff.id)).toMatchObject({
       tariffInfo: null,
-      // Application Cluster Specification § 9.12.6.2: TariffUnit SHALL be null when TariffInfo is null.
+      // Matter 1.6.1 Application Cluster § 9.12.6.2: TariffUnit "If the tariff is unavailable, this attribute SHALL be null."
       tariffUnit: null,
     });
     expect(tariff.getClusterServerOptions(ElectricalGridConditions.id)).toMatchObject({

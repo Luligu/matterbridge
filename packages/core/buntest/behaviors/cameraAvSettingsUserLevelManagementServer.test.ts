@@ -89,7 +89,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
     expect(position()).toEqual({ pan: 0, tilt: 0, zoom: 1 });
     expect([device.getAttribute(PTZ, 'movementState'), device.getAttribute(PTZ, 'maxPresets'), device.getAttribute(PTZ, 'mptzPresets')]).toEqual([Idle, 5, []]);
-    // Matter 1.6.1 § 11.3.6.4: seeded for the self-allocated video stream with the global Viewport.
+    // Matter 1.6.1 Application Cluster § 11.3.6.4: seeded for the self-allocated video stream with the global Viewport.
     expect(dptzStreams()).toEqual([{ videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 1920, y2: 1080 } }]);
     for (const command of commands) device.subscribeCommand(PTZ, command, (data) => emitted.push(data.command as Command));
   });
@@ -204,7 +204,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     ]);
   });
 
-  test('a move in progress keeps MPTZPosition and rejects further moves with BUSY (§ 11.3.7.1.4)', async () => {
+  test('a move in progress keeps MPTZPosition and rejects further moves with BUSY (Matter 1.6.1 Application Cluster § 11.3.7.1.4)', async () => {
     vi.useFakeTimers();
     try {
       await invoke('mptzSetPosition', { pan: 30 });
@@ -227,7 +227,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     expect(emitted.splice(0)).toEqual(['mptzSetPosition']);
   });
 
-  test('dptzSetViewport and dptzRelativeMove validate and update the stream viewport (§ 11.3.7.6, § 11.3.7.7)', async () => {
+  test('dptzSetViewport and dptzRelativeMove validate and update the stream viewport (Matter 1.6.1 Application Cluster § 11.3.7.6, § 11.3.7.7)', async () => {
     const viewportOf = (x1: number, y1: number, x2: number, y2: number): object => [{ videoStreamId: 0, viewport: { x1, y1, x2, y2 } }];
     const rejections: [Command, object, number, string][] = [
       ['dptzSetViewport', { videoStreamId: 5, viewport: { x1: 0, y1: 0, x2: 1920, y2: 1080 } }, Status.NotFound, 'video stream 5 is not present in dptzStreams'],
@@ -287,7 +287,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     expect(emitted.splice(0)).toEqual(steps.map(([command]) => command));
   });
 
-  test('DPTZStreams follows the global Viewport and the allocated video streams (§ 11.2.7.25)', async () => {
+  test('DPTZStreams follows the global Viewport and the allocated video streams (Matter 1.6.1 Application Cluster § 11.2.7.25)', async () => {
     await invoke('dptzSetViewport', { videoStreamId: 0, viewport: { x1: 640, y1: 360, x2: 1280, y2: 720 } });
     // A Viewport change re-bases every entry.
     await device.setAttribute(CameraAvStreamManagement, 'viewport', { x1: 0, y1: 0, x2: 1280, y2: 720 });

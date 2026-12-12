@@ -116,10 +116,10 @@ describe('MatterbridgeLevelControlServer', () => {
     });
     expectCurrentLevel(1);
 
-    // Matter 1.6.1 §1.6.7.6: reaching minimum with MoveWithOnOff turns the light off.
+    // Matter 1.6.1 Application Cluster § 1.6.7.6: reaching minimum with MoveWithOnOff turns the light off.
     expect(light.getAttribute(OnOff, 'onOff')).toBe(false);
     const stepRequest = getStepRequest(LevelControl.StepMode.Up, 10, 3, false);
-    // Ordinary Step cannot execute while off without ExecuteIfOff (§1.6.4.1.3).
+    // Ordinary Step cannot execute while off without ExecuteIfOff (Matter 1.6.1 Application Cluster § 1.6.4.1.3).
     await light.invokeBehaviorCommand(LevelControl, 'step', stepRequest);
     expectCurrentLevel(1);
     expect(light.getAttribute(OnOff, 'onOff')).toBe(false);

@@ -36,7 +36,7 @@ import { MDNS_ADVERTISE_DEFAULT_ADDRESS_CHECK_MS, MdnsResponder, type MdnsRespon
 export const MATTERBRIDGE_ADVERTISE_DEFAULT_PORT = 8283;
 /** Default service types advertised. */
 export const MATTERBRIDGE_ADVERTISE_DEFAULT_SERVICES = ['_matterbridge._tcp', '_http._tcp'];
-/** Default TXT entries (RFC 6763 §6.7 txtvers first). */
+/** Default TXT entries (RFC 6763 § 6.7 txtvers first). */
 export const MATTERBRIDGE_ADVERTISE_DEFAULT_TXT = ['txtvers=1', 'path=/'];
 /** Default alias host label, given up on conflict. */
 export const MATTERBRIDGE_ADVERTISE_DEFAULT_ALIAS = 'matterbridge';
@@ -55,8 +55,8 @@ export class MatterbridgeAdvertise extends MdnsResponder {
     const interfaceName = options.interfaceName ?? MatterbridgeAdvertise.findInterfaceName();
     if (!interfaceName || !os.networkInterfaces()[interfaceName]) throw new Error(`MatterbridgeAdvertise: network interface ${interfaceName ?? '(none found)'} not available`);
     const id = MatterbridgeAdvertise.interfaceId(interfaceName);
-    // RFC 6763 §6.7 recommends a profile version tag first; the frontend profile also supplies its HTTP path.
-    // RFC 6762 §9 handles conflicts in the base responder; the optional friendly alias is expendable.
+    // RFC 6763 § 6.7 recommends a profile version tag first; the frontend profile also supplies its HTTP path.
+    // RFC 6762 § 9 handles conflicts in the base responder; the optional friendly alias is expendable.
     super({
       ...options,
       interfaceName,

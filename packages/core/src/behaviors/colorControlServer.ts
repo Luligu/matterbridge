@@ -26,16 +26,16 @@
 /*
  * Color Control Cluster (0x0300) commands (Matter 1.6.1):
  * (effectiveExecuteIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : state.options.executeIfOff)
- * (while a color loop is active, the device MAY ignore commands that change the hue; only ColorLoopSet with Deactivate stops the loop, § 3.2.8.1)
+ * (while a color loop is active, the device MAY ignore commands that change the hue; only ColorLoopSet with Deactivate stops the loop, Matter 1.6.1 Application Cluster § 3.2.8.1)
  *
  * Transitions: managedTransitionTimeHandling is false, so matter.js does not run
  * transitions and sets the end value at once:
  * - MoveTo* and Step* commands: the attributes are set to the final target (clipped, step applied, color mode converted).
  * - MoveHue, EnhancedMoveHue, MoveSaturation (Up/Down) and MoveColor: matter.js has no target, so it leaves the attributes unchanged.
  *   moveSaturationLogic() and moveColorLogic() are overridden to apply at once the end point its managed transitions would reach:
- *   - MoveSaturation: CurrentSaturation goes to 254 (Up) or 0 (Down) (§ 3.2.8.8.4: the move stops at the limit).
- *   - MoveColor: each axis with a nonzero rate goes to its own limit, 65279 (positive) or 0 (negative) (§ 3.2.8.12.4).
- *   - MoveHue and EnhancedMoveHue: the hue wraps around and goes on until stopped (§ 3.2.8.5.4, § 3.2.8.16.4), so there is no end point
+ *   - MoveSaturation: CurrentSaturation goes to 254 (Up) or 0 (Down) (Matter 1.6.1 Application Cluster § 3.2.8.8.4: the move stops at the limit).
+ *   - MoveColor: each axis with a nonzero rate goes to its own limit, 65279 (positive) or 0 (negative) (Matter 1.6.1 Application Cluster § 3.2.8.12.4).
+ *   - MoveHue and EnhancedMoveHue: the hue wraps around and goes on until stopped (Matter 1.6.1 Application Cluster § 3.2.8.5.4, § 3.2.8.16.4), so there is no end point
  *     and CurrentHue/EnhancedCurrentHue do not change.
  * - MoveColorTemperature (Up/Down): colorTemperatureMireds jumps at once to request.colorTemperatureMaximumMireds/MinimumMireds
  *   (0 selects the physical limit; the result is clipped to the physical range).
@@ -219,7 +219,7 @@
  *       optionsOverride: { executeIfOff?: boolean },
  *     }
  *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
- *     note: has no effect on an active color loop (§ 3.2.8.20)
+ *     note: has no effect on an active color loop (Matter 1.6.1 Application Cluster § 3.2.8.20)
  *
  * - MoveColorTemperature (0x4B) [CT]:
  *     request: ColorControl.MoveColorTemperatureRequest {
@@ -274,7 +274,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
    * Returns true when matter.js executes a command and false on the ExecuteIfOff skip.
    *
    * matter.js returns silently on the skip, so the override cannot tell it from a success: this mirrors line by line its private
-   * #calculateEffectiveOptions() and #optionsAllowExecution() (matter.js 0.18), as in Matter 1.6.1 § 3.2.7.11.
+   * #calculateEffectiveOptions() and #optionsAllowExecution() (matter.js 0.18), as in Matter 1.6.1 Application Cluster § 3.2.7.11.
    * Call it right before super, where matter.js runs the same check.
    * The tests pin this behavior, so a matter.js upgrade that changes it fails them.
    *
@@ -296,7 +296,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
    * `initializeColorTemperature()` with `!this.endpoint.ownerOfType(AggregatorEndpoint)` (matter.js PR #3048),
    * so it never runs for a bridged endpoint — and every Matterbridge device sits under the aggregator. The
    * guard sits inside that method, so it cannot be re-entered; the logic is mirrored here instead. It has no
-   * basis in the specification: Matter 1.6.1 § 3.2.7.23 excludes only OTA reboots, and Core § 7.12.1 counts
+   * basis in the specification: Matter 1.6.1 Application Cluster § 3.2.7.23 excludes only OTA reboots, and Matter 1.6.1 Core § 7.12.1 counts
    * "a program restart" as a restart. The attribute is still advertised as supported (CC.S.A4010), so without
    * this override a controller can write it, read it back, and never see it take effect — which also fails
    * TC_CC_6_5. StartUpColorTemperatureMireds defaults to null in every create*ColorControlClusterServer()
@@ -322,8 +322,8 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
       const startUpMireds = this.state.startUpColorTemperatureMireds ?? null;
       if (startUpMireds !== null) {
         const targetMireds = crop(startUpMireds);
-        // Matter 1.6.1 § 3.2.7.23: the startup value SHALL be reflected in ColorTemperatureMireds and, in addition,
-        // ColorMode/EnhancedColorMode SHALL be set to 2 (ColorTemperatureMireds). The mode switch is unconditional:
+        // Matter 1.6.1 Application Cluster § 3.2.7.23: "this value SHALL be reflected in the ColorTemperatureMireds attribute" and
+        // "In addition, the ColorMode and EnhancedColorMode attributes SHALL be set to 2 (ColorTemperatureMireds)." The mode switch is unconditional:
         // it also applies when the startup value already equals the persisted ColorTemperatureMireds but the device
         // was last in hue/saturation or x/y mode. matter.js's own initializeColorTemperature() guards all three
         // writes with a target !== current check, so it leaves ColorMode stale in that case.
@@ -345,7 +345,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveToHue(request: ColorControl.MoveToHueRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.4.5: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue continuously to the Hue field over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.4.5: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue continuously to the Hue field over TransitionTime.
       await super.moveToHue(request);
       return;
     }
@@ -363,7 +363,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveToHue called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.4.5: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue continuously to the Hue field over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.4.5: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue continuously to the Hue field over TransitionTime.
     await super.moveToHue(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveToHue', request, this.context);
@@ -379,7 +379,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveHue(request: ColorControl.MoveHueRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.5.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue continuously at the given rate.
+      // Matter 1.6.1 Application Cluster § 3.2.8.5.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue continuously at the given rate.
       await super.moveHue(request);
       return;
     }
@@ -397,7 +397,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveHue called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.5.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue continuously at the given rate.
+    // Matter 1.6.1 Application Cluster § 3.2.8.5.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue continuously at the given rate.
     await super.moveHue(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveHue', request, this.context);
@@ -413,7 +413,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async stepHue(request: ColorControl.StepHueRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.6.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue by StepSize over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.6.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue by StepSize over TransitionTime.
       await super.stepHue(request);
       return;
     }
@@ -431,7 +431,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: stepHue called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.6.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue by StepSize over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.6.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentHue by StepSize over TransitionTime.
     await super.stepHue(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'stepHue', request, this.context);
@@ -447,7 +447,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async enhancedMoveToHue(request: ColorControl.EnhancedMoveToHueRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.15.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue continuously to the EnhancedHue field over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.15.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue continuously to the EnhancedHue field over TransitionTime.
       await super.enhancedMoveToHue(request);
       return;
     }
@@ -465,7 +465,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: enhancedMoveToHue called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.15.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue continuously to the EnhancedHue field over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.15.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue continuously to the EnhancedHue field over TransitionTime.
     await super.enhancedMoveToHue(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'enhancedMoveToHue', request, this.context);
@@ -481,7 +481,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async enhancedMoveHue(request: ColorControl.EnhancedMoveHueRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.16.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue continuously at the given rate.
+      // Matter 1.6.1 Application Cluster § 3.2.8.16.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue continuously at the given rate.
       await super.enhancedMoveHue(request);
       return;
     }
@@ -499,7 +499,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: enhancedMoveHue called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.16.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue continuously at the given rate.
+    // Matter 1.6.1 Application Cluster § 3.2.8.16.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue continuously at the given rate.
     await super.enhancedMoveHue(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'enhancedMoveHue', request, this.context);
@@ -515,7 +515,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async enhancedStepHue(request: ColorControl.EnhancedStepHueRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.17.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue by StepSize over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.17.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue by StepSize over TransitionTime.
       await super.enhancedStepHue(request);
       return;
     }
@@ -533,7 +533,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: enhancedStepHue called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.17.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue by StepSize over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.17.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise move EnhancedCurrentHue by StepSize over TransitionTime.
     await super.enhancedStepHue(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'enhancedStepHue', request, this.context);
@@ -549,7 +549,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveToSaturation(request: ColorControl.MoveToSaturationRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.7.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentSaturation continuously to the Saturation field over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.7.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentSaturation continuously to the Saturation field over TransitionTime.
       await super.moveToSaturation(request);
       return;
     }
@@ -567,7 +567,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveToSaturation called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.7.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentSaturation continuously to the Saturation field over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.7.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentSaturation continuously to the Saturation field over TransitionTime.
     await super.moveToSaturation(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveToSaturation', request, this.context);
@@ -583,7 +583,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveSaturation(request: ColorControl.MoveSaturationRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.8.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation continuously at the given rate.
+      // Matter 1.6.1 Application Cluster § 3.2.8.8.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation continuously at the given rate.
       await super.moveSaturation(request);
       return;
     }
@@ -601,7 +601,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveSaturation called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.8.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation continuously at the given rate.
+    // Matter 1.6.1 Application Cluster § 3.2.8.8.4: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation continuously at the given rate.
     await super.moveSaturation(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveSaturation', request, this.context);
@@ -617,7 +617,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async stepSaturation(request: ColorControl.StepSaturationRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.9.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation by StepSize over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.9.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation by StepSize over TransitionTime.
       await super.stepSaturation(request);
       return;
     }
@@ -635,7 +635,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: stepSaturation called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.9.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation by StepSize over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.9.5: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentHueAndCurrentSaturation and move CurrentSaturation by StepSize over TransitionTime.
     await super.stepSaturation(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'stepSaturation', request, this.context);
@@ -651,7 +651,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveToHueAndSaturation(request: ColorControl.MoveToHueAndSaturationRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.10.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue and CurrentSaturation continuously to the Hue and Saturation fields over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.10.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue and CurrentSaturation continuously to the Hue and Saturation fields over TransitionTime.
       await super.moveToHueAndSaturation(request);
       return;
     }
@@ -669,7 +669,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveToHueAndSaturation called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.10.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue and CurrentSaturation continuously to the Hue and Saturation fields over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.10.2: Set ColorMode to CurrentHueAndCurrentSaturation, then move CurrentHue and CurrentSaturation continuously to the Hue and Saturation fields over TransitionTime.
     await super.moveToHueAndSaturation(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveToHueAndSaturation', request, this.context);
@@ -685,7 +685,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async enhancedMoveToHueAndSaturation(request: ColorControl.EnhancedMoveToHueAndSaturationRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.18.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue and CurrentSaturation continuously to the EnhancedHue and Saturation fields over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.18.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue and CurrentSaturation continuously to the EnhancedHue and Saturation fields over TransitionTime.
       await super.enhancedMoveToHueAndSaturation(request);
       return;
     }
@@ -703,7 +703,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: enhancedMoveToHueAndSaturation called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.18.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue and CurrentSaturation continuously to the EnhancedHue and Saturation fields over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.18.5: Set EnhancedColorMode to CurrentHueAndCurrentSaturation, then move EnhancedCurrentHue and CurrentSaturation continuously to the EnhancedHue and Saturation fields over TransitionTime.
     await super.enhancedMoveToHueAndSaturation(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'enhancedMoveToHueAndSaturation', request, this.context);
@@ -719,7 +719,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveToColor(request: ColorControl.MoveToColorRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.11.2: Set ColorMode to CurrentXAndCurrentY, then move CurrentX and CurrentY continuously to the ColorX and ColorY fields over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.11.2: Set ColorMode to CurrentXAndCurrentY, then move CurrentX and CurrentY continuously to the ColorX and ColorY fields over TransitionTime.
       await super.moveToColor(request);
       return;
     }
@@ -737,7 +737,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveToColor called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.11.2: Set ColorMode to CurrentXAndCurrentY, then move CurrentX and CurrentY continuously to the ColorX and ColorY fields over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.11.2: Set ColorMode to CurrentXAndCurrentY, then move CurrentX and CurrentY continuously to the ColorX and ColorY fields over TransitionTime.
     await super.moveToColor(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveToColor', request, this.context);
@@ -753,7 +753,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveColor(request: ColorControl.MoveColorRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.12.4: A RateX and RateY of zero performs no movement and only stops any command in progress, otherwise move CurrentX and CurrentY continuously at the given rates.
+      // Matter 1.6.1 Application Cluster § 3.2.8.12.4: A RateX and RateY of zero performs no movement and only stops any command in progress, otherwise move CurrentX and CurrentY continuously at the given rates.
       await super.moveColor(request);
       return;
     }
@@ -771,7 +771,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveColor called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.12.4: A RateX and RateY of zero performs no movement and only stops any command in progress, otherwise move CurrentX and CurrentY continuously at the given rates.
+    // Matter 1.6.1 Application Cluster § 3.2.8.12.4: A RateX and RateY of zero performs no movement and only stops any command in progress, otherwise move CurrentX and CurrentY continuously at the given rates.
     await super.moveColor(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveColor', request, this.context);
@@ -793,7 +793,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override moveSaturationLogic(moveMode: ColorControl.MoveMode, rate: number): MaybePromise {
     // v8 ignore next - managed transitions are enabled only under MATTERBRIDGE_CHIP_TEST
     if (this.state.managedTransitionTimeHandling) return super.moveSaturationLogic(moveMode, rate);
-    // Matter 1.6.1 § 3.2.8.8.4: Up increases and Down decreases CurrentSaturation continuously, stopping at the maximum or minimum saturation.
+    // Matter 1.6.1 Application Cluster § 3.2.8.8.4: Up increases and Down decreases CurrentSaturation continuously, stopping at the maximum or minimum saturation.
     this.state.currentSaturation = moveMode === ColorControl.MoveMode.Up ? 254 : 0;
   }
 
@@ -815,9 +815,9 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     // v8 ignore next - managed transitions are enabled only under MATTERBRIDGE_CHIP_TEST
     if (this.state.managedTransitionTimeHandling) return super.moveColorLogic(rateX, rateY);
     const limit = (current: number, rate: number): number => (rate > 0 ? 65279 : rate < 0 ? 0 : current);
-    // Matter 1.6.1 § 3.2.8.12.4: CurrentX moves continuously at RateX until the next step cannot be implemented, and does not change when RateX is zero.
+    // Matter 1.6.1 Application Cluster § 3.2.8.12.4: CurrentX moves continuously at RateX until the next step cannot be implemented, and does not change when RateX is zero.
     this.state.currentX = limit(this.state.currentX, rateX);
-    // Matter 1.6.1 § 3.2.8.12.4: CurrentY moves continuously at RateY until the next step cannot be implemented, and does not change when RateY is zero.
+    // Matter 1.6.1 Application Cluster § 3.2.8.12.4: CurrentY moves continuously at RateY until the next step cannot be implemented, and does not change when RateY is zero.
     this.state.currentY = limit(this.state.currentY, rateY);
   }
 
@@ -831,7 +831,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async stepColor(request: ColorControl.StepColorRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.13.4: Reject a StepX and StepY both of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentXAndCurrentY and move CurrentX and CurrentY by the step over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.13.4: Reject a StepX and StepY both of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentXAndCurrentY and move CurrentX and CurrentY by the step over TransitionTime.
       await super.stepColor(request);
       return;
     }
@@ -849,7 +849,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: stepColor called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.13.4: Reject a StepX and StepY both of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentXAndCurrentY and move CurrentX and CurrentY by the step over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.13.4: Reject a StepX and StepY both of zero with INVALID_COMMAND, otherwise set ColorMode to CurrentXAndCurrentY and move CurrentX and CurrentY by the step over TransitionTime.
     await super.stepColor(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'stepColor', request, this.context);
@@ -865,7 +865,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveToColorTemperature(request: ColorControl.MoveToColorTemperatureRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.14.2: Set ColorMode to ColorTemperatureMireds, then move ColorTemperatureMireds continuously to the requested value over TransitionTime.
+      // Matter 1.6.1 Application Cluster § 3.2.8.14.2: Set ColorMode to ColorTemperatureMireds, then move ColorTemperatureMireds continuously to the requested value over TransitionTime.
       await super.moveToColorTemperature(request);
       return;
     }
@@ -883,7 +883,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveToColorTemperature called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.14.2: Set ColorMode to ColorTemperatureMireds, then move ColorTemperatureMireds continuously to the requested value over TransitionTime.
+    // Matter 1.6.1 Application Cluster § 3.2.8.14.2: Set ColorMode to ColorTemperatureMireds, then move ColorTemperatureMireds continuously to the requested value over TransitionTime.
     await super.moveToColorTemperature(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveToColorTemperature', request, this.context);
@@ -899,7 +899,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async moveColorTemperature(request: ColorControl.MoveColorTemperatureRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.21.6: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move continuously at the given rate within the requested mireds limits.
+      // Matter 1.6.1 Application Cluster § 3.2.8.21.6: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move continuously at the given rate within the requested mireds limits.
       await super.moveColorTemperature(request);
       return;
     }
@@ -917,7 +917,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: moveColorTemperature called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.21.6: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move continuously at the given rate within the requested mireds limits.
+    // Matter 1.6.1 Application Cluster § 3.2.8.21.6: Reject an Up or Down MoveMode with a Rate of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move continuously at the given rate within the requested mireds limits.
     await super.moveColorTemperature(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'moveColorTemperature', request, this.context);
@@ -933,7 +933,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async stepColorTemperature(request: ColorControl.StepColorTemperatureRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.22.7: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move by StepSize over TransitionTime within the requested mireds limits.
+      // Matter 1.6.1 Application Cluster § 3.2.8.22.7: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move by StepSize over TransitionTime within the requested mireds limits.
       await super.stepColorTemperature(request);
       return;
     }
@@ -951,7 +951,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: stepColorTemperature called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.22.7: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move by StepSize over TransitionTime within the requested mireds limits.
+    // Matter 1.6.1 Application Cluster § 3.2.8.22.7: Reject a StepSize of zero with INVALID_COMMAND, otherwise set ColorMode and EnhancedColorMode to ColorTemperatureMireds and move by StepSize over TransitionTime within the requested mireds limits.
     await super.stepColorTemperature(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'stepColorTemperature', request, this.context);
@@ -967,7 +967,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
   override async stopMoveStep(request: ColorControl.StopMoveStepRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 § 3.2.8.20.2: Terminate any MoveTo, Move or Step in progress, leaving CurrentHue, EnhancedCurrentHue and CurrentSaturation at their present values and setting RemainingTime to 0.
+      // Matter 1.6.1 Application Cluster § 3.2.8.20.2: Terminate any MoveTo, Move or Step in progress, leaving CurrentHue, EnhancedCurrentHue and CurrentSaturation at their present values and setting RemainingTime to 0.
       await super.stopMoveStep(request);
       return;
     }
@@ -983,7 +983,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     });
     device.log.debug(`MatterbridgeColorControlServer: stopMoveStep called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     const executes = this.#executesIfOff(request);
-    // Matter 1.6.1 § 3.2.8.20.2: Terminate any MoveTo, Move or Step in progress, leaving CurrentHue, EnhancedCurrentHue and CurrentSaturation at their present values and setting RemainingTime to 0.
+    // Matter 1.6.1 Application Cluster § 3.2.8.20.2: Terminate any MoveTo, Move or Step in progress, leaving CurrentHue, EnhancedCurrentHue and CurrentSaturation at their present values and setting RemainingTime to 0.
     await super.stopMoveStep(request);
     // matter.js returns silently on the ExecuteIfOff skip: emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(ColorControl, 'stopMoveStep', request, this.context);

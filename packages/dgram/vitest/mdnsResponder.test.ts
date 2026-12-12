@@ -156,7 +156,7 @@ describe('MdnsResponder', () => {
       });
       const families = (['ipv4', 'ipv6'] as const).filter((family) => advertiser.sockets[family]);
       const ready = Promise.all(families.map(async (family) => new Promise((resolve) => advertiser.sockets[family]?.once('ready', resolve))));
-      // Pin the random 0-250 ms first probe delay (RFC 6762 §8.1) to 125 ms: a delay of 0 or 250 would put two probes
+      // Pin the random 0-250 ms first probe delay (RFC 6762 § 8.1) to 125 ms: a delay of 0 or 250 would put two probes
       // or none in the first 250 ms window the tests advance. No other random value is drawn before probing starts.
       const random = vi.spyOn(Math, 'random').mockReturnValueOnce(0.5);
       started = advertiser.start();
@@ -430,7 +430,7 @@ describe('MdnsResponder', () => {
         flags: DnsHeaderFlag.QR,
         answers: [{ name: 'rotated-host.local', type: DnsRecordType.A, ttl: 120, rdata: codec.encodeA('203.0.113.200') }],
       });
-      inject('ipv4', conflict); // Owned-name conflict returns the claim to probing (RFC 6762 §9).
+      inject('ipv4', conflict); // Owned-name conflict returns the claim to probing (RFC 6762 § 9).
       vi.advanceTimersByTime(250);
       inject('ipv4', conflict); // The existing owner defends, so choose a replacement.
       expect(advertiser.hostName).toBe(custom ? 'resolved-host.local' : 'rotated-host-2.local');
@@ -628,7 +628,7 @@ describe('MdnsResponder', () => {
       await completeProbing();
     });
 
-    it('should probe with QM questions when another responder is bound first to the port (RFC 6762 §15.1)', async () => {
+    it('should probe with QM questions when another responder is bound first to the port (RFC 6762 § 15.1)', async () => {
       let blockedPort = 0;
       const blockers: dgram.Socket[] = [];
       try {
@@ -730,9 +730,9 @@ describe('MdnsResponder', () => {
       const nameChanged = vi.fn();
       advertiser.on('nameChanged', nameChanged);
       const conflicting = buildPacket({ flags: DnsHeaderFlag.QR, answers: [{ name: advertiser.hostName, type: DnsRecordType.A, ttl: 120, rdata: Buffer.from([10, 9, 8, 7]) }] });
-      inject('ipv4', conflicting); // Before the first probe (RFC 6762 §8.1)
+      inject('ipv4', conflicting); // Before the first probe (RFC 6762 § 8.1)
       vi.advanceTimersByTime(250);
-      inject('ipv4', conflicting, { port: 12345 }); // Not from the mDNS port (RFC 6762 §6)
+      inject('ipv4', conflicting, { port: 12345 }); // Not from the mDNS port (RFC 6762 § 6)
       await completeProbing();
       expect(nameChanged).not.toHaveBeenCalled();
     });
@@ -781,7 +781,7 @@ describe('MdnsResponder', () => {
       await completeProbing();
     });
 
-    it('should log an error after one minute of failed probing (RFC 6762 §9)', async () => {
+    it('should log an error after one minute of failed probing (RFC 6762 § 9)', async () => {
       const advertiser = await startAdvertiser({ alias: false });
       // Conflicts on every probe cycle for more than one minute (throttled to one every 5 s after 15 in 10 s)
       const start = Date.now();
@@ -792,7 +792,7 @@ describe('MdnsResponder', () => {
       }
       expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, 'Unable to find an unused name after one minute of probing');
       expect(loggerLogSpy.mock.calls.filter((call) => call[0] === LogLevel.ERROR)).toHaveLength(1);
-      vi.advanceTimersByTime(5000); // The last probe can still be throttled to 5 s after the conflict (RFC 6762 §8.1)
+      vi.advanceTimersByTime(5000); // The last probe can still be throttled to 5 s after the conflict (RFC 6762 § 8.1)
       await completeProbing();
     });
   });
@@ -812,14 +812,14 @@ describe('MdnsResponder', () => {
       vi.advanceTimersByTime(2000);
       expect(announcements()).toHaveLength(3);
       vi.advanceTimersByTime(60000);
-      expect(announcements()).toHaveLength(3); // RFC 6762 §8.3: no periodic announcements
+      expect(announcements()).toHaveLength(3); // RFC 6762 § 8.3: no periodic announcements
 
       for (const family of ['ipv4', 'ipv6'] as const) {
         const announcement = sentOn(family).find((packet) => packet.message.qr === 1)?.message;
         if (!announcement) throw new Error('No announcement');
         expect(announcement.aa).toBe(true);
         const answers = announcement.answers ?? [];
-        // Both address families on both sockets (RFC 6762 §6.2)
+        // Both address families on both sockets (RFC 6762 § 6.2)
         expect(answers.filter((record) => record.name === advertiser.hostName && record.type === DnsRecordType.A)).toHaveLength(ipv4.length);
         expect(answers.filter((record) => record.name === advertiser.hostName && record.type === DnsRecordType.AAAA)).toHaveLength(ipv6.length);
         expect(answers.filter((record) => record.name === 'example.local')).toHaveLength(ipv4.length + ipv6.length);
@@ -845,7 +845,7 @@ describe('MdnsResponder', () => {
       }
     });
 
-    it('should announce 8 times by default, doubling the interval (RFC 6762 §8.3)', async () => {
+    it('should announce 8 times by default, doubling the interval (RFC 6762 § 8.3)', async () => {
       expect(MDNS_ANNOUNCE_DEFAULT_COUNT).toBe(8);
       await startAdvertiser({ announceCount: undefined });
       await completeProbing();
@@ -866,7 +866,7 @@ describe('MdnsResponder', () => {
       const srv = sentOn('ipv4')[0].message.answers?.find((record) => record.type === DnsRecordType.SRV);
       expect(srv?.type === DnsRecordType.SRV ? srv.data.port : undefined).toBe(9000);
       const txt = sentOn('ipv4')[0].message.answers?.find((record) => record.type === DnsRecordType.TXT);
-      expect(txt?.data).toEqual(['']); // RFC 6763 §6.1: an empty TXT is a single zero byte
+      expect(txt?.data).toEqual(['']); // RFC 6763 § 6.1: an empty TXT is a single zero byte
       expect(() => advertiser.update({ port: 70000 })).toThrow('invalid port');
       sent.length = 0;
       advertiser.update({ txt: ['version=1'] }); // The invalid port was not kept
@@ -877,7 +877,7 @@ describe('MdnsResponder', () => {
       expect(srvAfter?.type === DnsRecordType.SRV ? srvAfter.data.port : undefined).toBe(9000);
     });
 
-    it('should reannounce without probing when only addresses change (RFC 6762 §8.4)', async () => {
+    it('should reannounce without probing when only addresses change (RFC 6762 § 8.4)', async () => {
       const advertiser = await announcedAdvertiser({ addressCheckIntervalMs: 10000 });
       vi.advanceTimersByTime(10000);
       expect(sent).toHaveLength(0); // Addresses unchanged
@@ -942,7 +942,7 @@ describe('MdnsResponder', () => {
       expect(sentOn('ipv6').map((packet) => packet.address)).toEqual(['ff02::fb']);
     });
 
-    it('should answer by unicast, when probing succeeds, a query received while probing (RFC 6762 §8.1)', async () => {
+    it('should answer by unicast, when probing succeeds, a query received while probing (RFC 6762 § 8.1)', async () => {
       const advertiser = await startAdvertiser();
       const instance = `${advertiser.instanceName}._example._tcp.local`;
       inject('ipv6', buildPacket({ questions: [{ name: instance, type: DnsRecordType.SRV, qu: true }] }));
@@ -997,7 +997,7 @@ describe('MdnsResponder', () => {
       ]);
     });
 
-    it('should answer an address query at once, with the other address family as additionals (RFC 6762 §6.2)', async () => {
+    it('should answer an address query at once, with the other address family as additionals (RFC 6762 § 6.2)', async () => {
       const advertiser = await announcedAdvertiser();
       inject('ipv6', buildPacket({ questions: [{ name: advertiser.hostName.toUpperCase(), type: DnsRecordType.A }] }));
       expect(sentOn('ipv6')).toHaveLength(2);
@@ -1007,7 +1007,7 @@ describe('MdnsResponder', () => {
       expect(response?.additionals?.at(-1)?.type).toBe(DnsRecordType.NSEC);
     });
 
-    it('should answer a query for a type that does not exist on an owned name with an NSEC record (RFC 6762 §6.1)', async () => {
+    it('should answer a query for a type that does not exist on an owned name with an NSEC record (RFC 6762 § 6.1)', async () => {
       const advertiser = await announcedAdvertiser();
       inject('ipv4', buildPacket({ questions: [{ name: advertiser.hostName, type: DnsRecordType.TXT }] }));
       const answer = sentOn('ipv4')[0].message.answers?.[0];
@@ -1015,7 +1015,7 @@ describe('MdnsResponder', () => {
       expect(answer?.type === DnsRecordType.NSEC ? answer.data.types : undefined).toEqual([...(ipv4.length > 0 ? ['A'] : []), ...(ipv6.length > 0 ? ['AAAA'] : [])]);
     });
 
-    it('should answer ANY with all the records of the name except NSEC (RFC 6762 §6.5)', async () => {
+    it('should answer ANY with all the records of the name except NSEC (RFC 6762 § 6.5)', async () => {
       const advertiser = await announcedAdvertiser();
       const instance = `${advertiser.instanceName}._http._tcp.local`;
       inject('ipv4', buildPacket({ questions: [{ name: instance, type: DnsRecordType.ANY }] }));
@@ -1043,7 +1043,7 @@ describe('MdnsResponder', () => {
       expect(sent).toHaveLength(0);
     });
 
-    it('should suppress the answers the querier lists as known with at least half the TTL (RFC 6762 §7.1)', async () => {
+    it('should suppress the answers the querier lists as known with at least half the TTL (RFC 6762 § 7.1)', async () => {
       const advertiser = await announcedAdvertiser();
       const instance = `${advertiser.instanceName}._example._tcp.local`;
       const known = (ttl: number): Record => ({ name: '_example._tcp.local', type: DnsRecordType.PTR, ttl, rdata: codec.encodeDnsName(instance) });
@@ -1055,7 +1055,7 @@ describe('MdnsResponder', () => {
       expect(sent).toHaveLength(1);
     });
 
-    it('should wait for the Known-Answer packets of a truncated query and answer 400-500 ms after the last TC-set packet (RFC 6762 §7.2)', async () => {
+    it('should wait for the Known-Answer packets of a truncated query and answer 400-500 ms after the last TC-set packet (RFC 6762 § 7.2)', async () => {
       const advertiser = await announcedAdvertiser();
       const http = `${advertiser.instanceName}._http._tcp.local`;
       inject(
@@ -1078,7 +1078,7 @@ describe('MdnsResponder', () => {
       expect(sent[0].message.answers?.map((record) => record.name)).toEqual(['_example._tcp.local']);
     });
 
-    it('should answer a QU question by unicast when the record was multicast recently, and by multicast otherwise (RFC 6762 §5.4)', async () => {
+    it('should answer a QU question by unicast when the record was multicast recently, and by multicast otherwise (RFC 6762 § 5.4)', async () => {
       const advertiser = await announcedAdvertiser();
       const query = buildPacket({ questions: [{ name: advertiser.hostName, type: ipv4.length > 0 ? DnsRecordType.A : DnsRecordType.AAAA, qu: true }] });
       inject('ipv4', query);
@@ -1090,7 +1090,7 @@ describe('MdnsResponder', () => {
       expect(sent[1].address).toBe('224.0.0.251');
     });
 
-    it('should reply by multicast to a QU question from an off-link or malformed source address, and by unicast to an on-link IPv6 source (RFC 6762 §11)', async () => {
+    it('should reply by multicast to a QU question from an off-link or malformed source address, and by unicast to an on-link IPv6 source (RFC 6762 § 11)', async () => {
       const advertiser = await announcedAdvertiser();
       const query = buildPacket({ questions: [{ name: advertiser.hostName, type: DnsRecordType.NSEC, qu: true }] });
       inject('ipv6', query, { address: '2001:db8::1' }); // Off link
@@ -1126,7 +1126,7 @@ describe('MdnsResponder', () => {
       expect(sent.every((packet) => packet.message.answers?.every((record) => record.ttl === 0))).toBe(true); // Only the goodbyes
     });
 
-    it('should answer a legacy query from a port other than 5353 by unicast with its ID, question, no flush bit and TTL at most 10 s (RFC 6762 §6.7)', async () => {
+    it('should answer a legacy query from a port other than 5353 by unicast with its ID, question, no flush bit and TTL at most 10 s (RFC 6762 § 6.7)', async () => {
       const advertiser = await announcedAdvertiser();
       inject('ipv4', buildPacket({ id: 0x1234, questions: [{ name: advertiser.hostName, type: DnsRecordType.ANY }] }), { port: 12345 });
       expect(sent).toHaveLength(1);
@@ -1142,7 +1142,7 @@ describe('MdnsResponder', () => {
       expect(sent).toHaveLength(1); // Not on link: ignored
     });
 
-    it('should not multicast a record again within one second and aggregate the pending answers (RFC 6762 §6, §6.4)', async () => {
+    it('should not multicast a record again within one second and aggregate the pending answers (RFC 6762 § 6, § 6.4)', async () => {
       const advertiser = await announcedAdvertiser();
       inject('ipv4', buildPacket({ questions: [{ name: '_example._tcp.local', type: DnsRecordType.PTR }] }));
       inject('ipv4', buildPacket({ questions: [{ name: '_http._tcp.local', type: DnsRecordType.PTR }] }));
@@ -1155,7 +1155,7 @@ describe('MdnsResponder', () => {
       expect(advertiser.instanceName).toBeDefined();
     });
 
-    it('should answer a probe for an owned name at once, by unicast and multicast (RFC 6762 §6, §8.1)', async () => {
+    it('should answer a probe for an owned name at once, by unicast and multicast (RFC 6762 § 6, § 8.1)', async () => {
       const advertiser = await announcedAdvertiser({ alias: false });
       inject(
         'ipv4',
@@ -1176,7 +1176,7 @@ describe('MdnsResponder', () => {
       expect(sent.slice(1).map((packet) => packet.address)).toEqual([ipv4[0] ?? '192.168.1.99', '224.0.0.251']);
     });
 
-    it('should drop a pending answer when another host sends it first (RFC 6762 §7.4)', async () => {
+    it('should drop a pending answer when another host sends it first (RFC 6762 § 7.4)', async () => {
       const advertiser = await announcedAdvertiser();
       const instance = `${advertiser.instanceName}._example._tcp.local`;
       inject('ipv4', buildPacket({ questions: [{ name: '_example._tcp.local', type: DnsRecordType.PTR }] }));
@@ -1188,7 +1188,7 @@ describe('MdnsResponder', () => {
       expect(sent).toHaveLength(0);
     });
 
-    it('should multicast a record again when another host sends it with less than half the TTL (RFC 6762 §6.6)', async () => {
+    it('should multicast a record again when another host sends it with less than half the TTL (RFC 6762 § 6.6)', async () => {
       const advertiser = await announcedAdvertiser();
       const instance = `${advertiser.instanceName}._example._tcp.local`;
       inject('ipv4', buildPacket({ flags: DnsHeaderFlag.QR, answers: [{ name: '_example._tcp.local', type: DnsRecordType.PTR, ttl: 10, rdata: codec.encodeDnsName(instance) }] }));
@@ -1202,7 +1202,7 @@ describe('MdnsResponder', () => {
     // Six TXT entries of 225 bytes: a 1350-byte TXT rdata, that fits alone in a packet but not after a PTR and a SRV record
     const bigTxt = Array.from({ length: 6 }, (_, index) => `k${index}=${'x'.repeat(221)}`);
 
-    it('should compress the names in the packets (RFC 6762 §18.14)', async () => {
+    it('should compress the names in the packets (RFC 6762 § 18.14)', async () => {
       const advertiser = await startAdvertiser();
       await completeProbing();
       const announcement = sentOn('ipv4').find((packet) => packet.message.qr === 1);
@@ -1219,7 +1219,7 @@ describe('MdnsResponder', () => {
       expect(announcement.packet.includes(Buffer.from([0xc0, 0x0c]))).toBe(true); // A pointer to the first name at 12
     });
 
-    it('should split the announcement over several packets that fit in the maximum message length (RFC 6762 §17)', async () => {
+    it('should split the announcement over several packets that fit in the maximum message length (RFC 6762 § 17)', async () => {
       const advertiser = await startAdvertiser({ txt: bigTxt });
       await completeProbing();
       for (const packet of sent) expect(packet.packet.length).toBeLessThanOrEqual(MDNS_MAX_MESSAGE_LENGTH);

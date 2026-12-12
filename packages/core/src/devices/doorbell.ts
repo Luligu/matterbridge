@@ -46,7 +46,7 @@ export interface DoorbellOptions extends MatterbridgeEndpointOptions {
 
 /**
  * Matterbridge endpoint representing a doorbell device.
- * Matter specs 1.6.0 chapter 16.9.
+ * Matter 1.6.1 Device Library § 16.9.
  */
 export class Doorbell extends MatterbridgeEndpoint {
   /**

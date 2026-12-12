@@ -75,22 +75,22 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
     // oxlint-disable-next-line typescript/unbound-method
     this.reactTo(this.events.operationMode$Changed, this.#handleOperationModeChanged);
 
-    // Matter 1.6.1 § 5.5.5.1: A pump that starts powered on runs at the setpoint of the stored level, so sync Speed, Capacity and the PumpStatus Running bit now instead of waiting for the first change.
+    // Matter 1.6.1 Device Library § 5.5.6.1: A pump that starts powered on runs at the setpoint of the stored level, so sync Speed, Capacity and the PumpStatus Running bit now instead of waiting for the first change.
     if (this.endpoint.behaviors.has(OnOffServer.id) && this.agent.get(OnOffServer).state.onOff) this.#applySetpoint(this.internal.lastLevel ?? 254);
   }
 
   /**
    * Maps a LevelControl CurrentLevel onto a pump setpoint percentage, per the Matter Device Library Pump
-   * device type clarifications (§5.5.5.2): Level 0 stops the pump; Level 1-200 is a setpoint of Level/2
+   * device type clarifications (Matter 1.6.1 Device Library § 5.5.6.2): Level 0 stops the pump; Level 1-200 is a setpoint of Level/2
    * percent (0.5-100.0%); Level 201-255 is a setpoint of 100.0%.
    *
    * @param {number} currentLevel - The LevelControl CurrentLevel to map.
    * @returns {number} The resulting setpoint, in percent (0-100).
    */
   #percentFromLevel(currentLevel: number): number {
-    // Matter 1.6.1 § 5.5.5.2: Level 0 stops the pump, so the setpoint is 0%.
+    // Matter 1.6.1 Device Library § 5.5.6.2: Level 0 stops the pump, so the setpoint is 0%.
     if (currentLevel <= 0) return 0;
-    // Matter 1.6.1 § 5.5.5.2: Level 1-200 maps to a setpoint of Level/2 percent, while Level 201-255 maps to 100.0%.
+    // Matter 1.6.1 Device Library § 5.5.6.2: Level 1-200 maps to a setpoint of Level/2 percent, while Level 201-255 maps to 100.0%.
     return currentLevel <= 200 ? currentLevel / 2 : 100;
   }
 
@@ -117,7 +117,7 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
   }
 
   /**
-   * Converts a setpoint percentage into the Capacity attribute value (§4.2.7.17): "the actual capacity of
+   * Converts a setpoint percentage into the Capacity attribute value (Matter 1.6.1 Application Cluster § 4.2.7.17): "the actual capacity of
    * the pump as a percentage of the effective maximum setpoint value", in units of 0.005%.
    *
    * @param {number} percent - The setpoint, in percent (0-100).
@@ -129,24 +129,24 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
 
   /**
    * Computes the current setpoint (as a Speed value and its equivalent percentage) for OperationMode
-   * (§4.2.6.2): Minimum and Maximum fix it to MinConstSpeed/MaxConstSpeed regardless of LevelControl;
-   * Normal (§4.2.6.2.1) derives it from `normalLevel`, "e.g., by means of the Level Control cluster".
+   * (Matter 1.6.1 Application Cluster § 4.2.6.2): Minimum and Maximum fix it to MinConstSpeed/MaxConstSpeed regardless of LevelControl;
+   * Normal (Matter 1.6.1 Application Cluster § 4.2.6.2.1) derives it from `normalLevel`, "e.g., by means of the Level Control cluster".
    *
    * @param {number} normalLevel - The LevelControl CurrentLevel to use while in Normal OperationMode.
    * @returns {{ speed: number; percent: number }} The Speed value and its equivalent setpoint percentage.
    */
   #currentSetpoint(normalLevel: number): { speed: number; percent: number } {
     const maxConstSpeed = this.state.maxConstSpeed ?? this.state.maxSpeed ?? 0;
-    // Matter 1.6.1 § 4.2.6.2: OperationMode Minimum runs the pump at the minimum possible speed, independent of the LevelControl setpoint.
+    // Matter 1.6.1 Application Cluster § 4.2.6.2: OperationMode Minimum runs the pump at the minimum possible speed, independent of the LevelControl setpoint.
     if (this.state.operationMode === PumpConfigurationAndControl.OperationMode.Minimum) {
       const speed = this.state.minConstSpeed ?? 0;
       return { speed, percent: maxConstSpeed > 0 ? (speed / maxConstSpeed) * 100 : 0 };
     }
-    // Matter 1.6.1 § 4.2.6.2: OperationMode Maximum runs the pump at its maximum possible speed, independent of the LevelControl setpoint.
+    // Matter 1.6.1 Application Cluster § 4.2.6.2: OperationMode Maximum runs the pump at its maximum possible speed, independent of the LevelControl setpoint.
     if (this.state.operationMode === PumpConfigurationAndControl.OperationMode.Maximum) {
       return { speed: maxConstSpeed, percent: 100 };
     }
-    // Matter 1.6.1 § 4.2.6.2.1: In OperationMode Normal the setpoint is an internal variable controlled between 0% and 100%, e.g. by the Level Control cluster.
+    // Matter 1.6.1 Application Cluster § 4.2.6.2.1: In OperationMode Normal the setpoint is an internal variable controlled between 0% and 100%, e.g. by the Level Control cluster.
     const percent = this.#percentFromLevel(normalLevel);
     return { speed: this.#speedFromPercent(percent), percent };
   }
@@ -163,9 +163,9 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
     const { speed, percent } = this.#currentSetpoint(normalLevel);
     const capacity = this.#capacityFromPercent(percent);
     this.agent.asLocalActor(() => {
-      // Matter 1.6.1 § 4.2.7.18: Speed indicates the actual speed of the pump in RPM and is updated dynamically as the speed changes.
+      // Matter 1.6.1 Application Cluster § 4.2.7.18: Speed indicates the actual speed of the pump in RPM and is updated dynamically as the speed changes.
       this.state.speed = speed;
-      // Matter 1.6.1 § 4.2.7.17: Capacity indicates the actual capacity as a percentage of the effective maximum setpoint, in units of 0.005%.
+      // Matter 1.6.1 Application Cluster § 4.2.7.17: Capacity indicates the actual capacity as a percentage of the effective maximum setpoint, in units of 0.005%.
       this.state.capacity = capacity;
       this.#setRunning(speed > 0);
     });
@@ -180,9 +180,9 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
    * @param {boolean} running - Whether the pump is running.
    */
   #setRunning(running: boolean): void {
-    // Matter 1.6.1 § 4.2.7.14: PumpStatus is optional; skip it when the attribute is not implemented.
+    // Matter 1.6.1 Application Cluster § 4.2.7.14: PumpStatus is optional; skip it when the attribute is not implemented.
     if (this.state.pumpStatus === undefined || this.state.pumpStatus.running === running) return;
-    // Matter 1.6.1 § 4.2.7.14 / § 4.2.6.1: The Running bit SHALL be set to 1 while the pump is running, and to 0 while it is not.
+    // Matter 1.6.1 Application Cluster § 4.2.7.14: "Where a pump controller function is active, the corresponding bit SHALL be set to 1." "Where a pump controller function is not active, the corresponding bit SHALL be set to 0." Here the function is the Running bit (§ 4.2.6.1).
     const pumpStatus = new PumpConfigurationAndControl.PumpStatus(this.state.pumpStatus);
     pumpStatus.running = running;
     this.state.pumpStatus = pumpStatus;
@@ -196,9 +196,9 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
    */
   #stopPump(): { speed: number; capacity: number } {
     this.agent.asLocalActor(() => {
-      // Matter 1.6.1 § 4.2.7.18 (with § 5.5.5.2, Level 0 stops the pump): Speed indicates the actual pump speed, which is 0 RPM while stopped.
+      // Matter 1.6.1 Application Cluster § 4.2.7.18 (with Matter 1.6.1 Device Library § 5.5.6.2, Level 0 stops the pump): Speed indicates the actual pump speed, which is 0 RPM while stopped.
       this.state.speed = 0;
-      // Matter 1.6.1 § 4.2.7.17 (with § 5.5.5.2, Level 0 stops the pump): Capacity indicates the actual capacity, which is 0% while stopped.
+      // Matter 1.6.1 Application Cluster § 4.2.7.17 (with Matter 1.6.1 Device Library § 5.5.6.2, Level 0 stops the pump): Capacity indicates the actual capacity, which is 0% while stopped.
       this.state.capacity = 0;
       this.#setRunning(false);
     });
@@ -206,12 +206,12 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
   }
 
   /**
-   * Rejects an OperationMode write while LocalOverride is set (§4.2.6.1.3): "Any request changing
+   * Rejects an OperationMode write while LocalOverride is set (Matter 1.6.1 Application Cluster § 4.2.6.1.3): "Any request changing
    * OperationMode SHALL generate a FAILURE error status until LocalOverride is cleared on the physical
    * device."
    */
   #handleOperationModeChanging(): void {
-    // Matter 1.6.1 § 4.2.6.1.3: While PumpStatus.LocalOverride is set, any request changing OperationMode SHALL generate a FAILURE error status.
+    // Matter 1.6.1 Application Cluster § 4.2.6.1.3: "Any request changing OperationMode SHALL generate a FAILURE error status until LocalOverride is cleared on the physical device."
     if (this.state.pumpStatus?.localOverride) {
       throw new StatusResponseError(
         `MatterbridgePumpConfigurationAndControlServer: operationMode cannot be changed while PumpStatus.LocalOverride is set (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -221,13 +221,13 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
   }
 
   /**
-   * Reacts to OperationMode changes by mirroring the new value onto EffectiveOperationMode (§4.2.7.15):
+   * Reacts to OperationMode changes by mirroring the new value onto EffectiveOperationMode (Matter 1.6.1 Application Cluster § 4.2.7.15):
    * "The value of the EffectiveOperationMode attribute is the same as the OperationMode attribute", unless
    * PumpStatus.LocalOverride is set — but #handleOperationModeChanging already rejects OperationMode writes
    * in that case, so this handler only ever runs while LocalOverride is clear. While the pump is on, also
-   * re-applies the setpoint (§4.2.6.2): switching to/from Minimum or Maximum immediately forces Speed/Capacity to
+   * re-applies the setpoint (Matter 1.6.1 Application Cluster § 4.2.6.2): switching to/from Minimum or Maximum immediately forces Speed/Capacity to
    * MinConstSpeed/MaxConstSpeed, independent of LevelControl; switching back to Normal restores the
-   * LevelControl-derived setpoint (§4.2.6.2.1).
+   * LevelControl-derived setpoint (Matter 1.6.1 Application Cluster § 4.2.6.2.1).
    *
    * @param {PumpConfigurationAndControl.OperationMode} operationMode - The new OperationMode value.
    * @param {PumpConfigurationAndControl.OperationMode} oldOperationMode - The previous OperationMode value.
@@ -241,12 +241,12 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
     // EffectiveOperationMode is Read-only (access "R V", no Write) per the Matter spec — asLocalActor()
     // authorizes this internal, spec-mandated update.
     this.agent.asLocalActor(() => {
-      // Matter 1.6.1 § 4.2.7.15: EffectiveOperationMode has the same value as OperationMode unless the pump runs with local settings or PumpStatus.LocalOverride is set.
+      // Matter 1.6.1 Application Cluster § 4.2.7.15: EffectiveOperationMode has the same value as OperationMode unless the pump runs with local settings or PumpStatus.LocalOverride is set.
       this.state.effectiveOperationMode = operationMode;
     });
-    // Matter 1.6.1 § 5.5.5.1: Only the On command powers the pump on, so while it is Off the new mode only takes effect at the next On.
+    // Matter 1.6.1 Device Library § 5.5.6.1: Only the On command powers the pump on, so while it is Off the new mode only takes effect at the next On.
     if (!this.#isOn()) return;
-    // Matter 1.6.1 § 4.2.6.2: Re-apply the setpoint so Minimum and Maximum immediately force the minimum and maximum possible speed, and Normal restores the LevelControl-derived setpoint.
+    // Matter 1.6.1 Application Cluster § 4.2.6.2: Re-apply the setpoint so Minimum and Maximum immediately force the minimum and maximum possible speed, and Normal restores the LevelControl-derived setpoint.
     const { speed, capacity } = this.#applySetpoint(this.internal.lastLevel ?? 254);
     device.log.info(
       `MatterbridgePumpConfigurationAndControlServer: pump speed changed to ${speed}, capacity changed to ${capacity} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -266,7 +266,7 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
     const device = this.endpoint.stateOf(MatterbridgeServer);
     device.log.info(`MatterbridgePumpConfigurationAndControlServer: onOff changed to ${onOff} from ${oldOnOff} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
 
-    // Matter 1.6.1 § 5.5.5.1: On powers the pump on and moves it to the level stored by a previous Off, or to the maximum level allowed for the pump when none is stored; Off powers it off.
+    // Matter 1.6.1 Device Library § 5.5.6.1: On powers the pump on and moves it to the level stored by a previous Off, or to the maximum level allowed for the pump when none is stored; Off powers it off.
     const { speed, capacity } = onOff ? this.#applySetpoint(this.internal.lastLevel ?? 254) : this.#stopPump();
     device.log.info(
       `MatterbridgePumpConfigurationAndControlServer: pump speed changed to ${speed}, capacity changed to ${capacity} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -287,9 +287,9 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
     );
 
     this.internal.lastLevel = currentLevel ?? this.internal.lastLevel;
-    // Matter 1.6.1 § 5.5.5.1: Only the On command powers the pump on, so while it is Off the stored level only takes effect at the next On.
+    // Matter 1.6.1 Device Library § 5.5.6.1: Only the On command powers the pump on, so while it is Off the stored level only takes effect at the next On.
     if (!this.#isOn()) return;
-    // Matter 1.6.1 § 5.5.5.2: The Level Control cluster controls the pump setpoint, with the setpoint given as a percentage derived from CurrentLevel.
+    // Matter 1.6.1 Device Library § 5.5.6.2: The Level Control cluster controls the pump setpoint, with the setpoint given as a percentage derived from CurrentLevel.
     const { speed, capacity } = this.#applySetpoint(currentLevel ?? 0);
     device.log.info(
       `MatterbridgePumpConfigurationAndControlServer: pump speed changed to ${speed}, capacity changed to ${capacity} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,

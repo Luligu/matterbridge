@@ -453,7 +453,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   ep.createDefaultPowerSourceBatteryClusterServer();
   await ep.addFixedLabel('composed', 'GenericSwitch');
   // Each button combines a Switches-domain function tag with a Common Number position tag, per the Generic
-  // Switch device type section's guidance on applying tags from multiple namespaces (Matter spec § 21).
+  // Switch device type section's guidance on applying tags from multiple namespaces (Matter 1.6.1 Device Library § 6.6.4.2).
   ep.addChildDeviceType('Button1', getSupportedDeviceType('GenericSwitch')!, {
     number: EndpointNumber(6_06_3),
     tagList: [getSemtag(SwitchesTag.On), getSemtag(CommonNumberTag.One)],
@@ -1084,7 +1084,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
     energyTariff: {},
     tagList: [getSemtag(ElectricalMeasurementTag.Ac), getSemtag(PowerSourceTag.Grid), getSemtag(CommodityTariffFlowTag.Import), getSemtag(CommodityTariffChronologyTag.Current)],
   });
-  // Device Library Specification § 14.9.6.1 (Basic Utility Meter, Figure 30): optional endpoint, sibling of the
+  // Matter 1.6.1 Device Library § 14.9.6.1 (Basic Utility Meter, Figure 30): optional endpoint, sibling of the
   // meter endpoint, representing the upcoming import tariff for grid power.
   electricalUtilityMeterEndpoint.addElectricalEnergyTariff('Electrical Energy Tariff Upcoming', {
     id: 'ElectricalEnergyTariffUpcoming',
@@ -1093,8 +1093,8 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   });
   await registerDevice(electricalUtilityMeterEndpoint, 'Electrical Utility Meter', 'ENERGY-14-09');
 
-  // Device Library Specification § 14.9.6.2 (Separate EV Rate, Figure 32): building on the basic topology
-  // (§ 14.9.6.1), a second Electrical Utility Meter device keeps the grid meter (+ its optional upcoming tariff)
+  // Matter 1.6.1 Device Library § 14.9.6.2 (Separate EV Rate, Figure 32): building on the basic topology
+  // (Matter 1.6.1 Device Library § 14.9.6.1), a second Electrical Utility Meter device keeps the grid meter (+ its optional upcoming tariff)
   // and adds a separate EV meter (+ its optional upcoming tariff) for a separate EV charging rate.
   const electricalUtilityMeterEvEndpoint = new ElectricalUtilityMeter('Electrical Utility Meter Ev', 'ENERGY-14-10', {
     id: 'ElectricalUtilityMeterEv',

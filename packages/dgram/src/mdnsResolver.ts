@@ -67,7 +67,7 @@ export interface MdnsResolvedService {
   port: number;
   /**
    * Unique IPv4 and IPv6 addresses from the target's A and AAAA records. A link-local IPv6 address carries the zone of the interface
-   * it was received on (RFC 4007 §11), e.g. `fe80::1%en0`, or `fe80::1%15` on Windows, and has no zone when that interface cannot be determined.
+   * it was received on (RFC 4007 § 11), e.g. `fe80::1%en0`, or `fe80::1%15` on Windows, and has no zone when that interface cannot be determined.
    */
   addresses: string[];
   /** TXT strings in wire order. */
@@ -303,7 +303,7 @@ class MdnsLookup {
       const host = dnsCase(record.name);
       if (target && host !== target) continue;
       let data = record.data;
-      // A link-local address is reachable only through the interface it was received on (RFC 4007 §6)
+      // A link-local address is reachable only through the interface it was received on (RFC 4007 § 6)
       if (record.type === DnsRecordType.AAAA && isLinkLocalIpv6(data) && !data.includes('%')) {
         zone ??= receivingZone(source, this.interfaceName) ?? '';
         data += zone;
@@ -360,7 +360,7 @@ function abortReason(signal: AbortSignal | undefined): Error {
 }
 
 /**
- * Folds DNS names using ASCII case rules (RFC 6762 §16).
+ * Folds DNS names using ASCII case rules (RFC 6762 § 16).
  *
  * @param {string} name - DNS name in presentation form.
  * @returns {string} Case-insensitive lookup key.
