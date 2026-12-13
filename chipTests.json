@@ -76,7 +76,7 @@
       "name": "BasicInformation attributes with node-as-subject on RootNode",
       "test": "TC_BINFO_2_2.py",
       "endpoint": 0,
-      "args": ["--PICS /root/matterbridge.pics", "--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"]
+      "args": ["--PICS /root/matterbridge.pics"]
     },
     {
       "name": "BasicInformation ProductAppearance on RootNode",
@@ -168,8 +168,7 @@
     {
       "name": "AccessControl multi-fabric ACL/Extension write with server-as-subject",
       "test": "TC_ACL_2_10.py",
-      "endpoint": 0,
-      "args": ["--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"]
+      "endpoint": 0
     },
     {
       "name": "AccessControl Managed Device feature (ARL) on RootNode",
@@ -2509,7 +2508,7 @@
       "test": "TC_CC_6_5.py",
       "endpoint": 403,
       "note": "Exercises CT: StartUpColorTemperatureMireds (A4010) applied to ColorTemperatureMireds on restart.",
-      "args": ["--PICS /root/color-control-ct.pics", "--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"],
+      "args": ["--PICS /root/color-control-ct.pics"],
       "comment": "Reboots the DUT via createChipTestRestartFlag(). matter.js skips StartUpColorTemperatureMireds on aggregator-owned endpoints (PR #3048), which has no basis in the spec, so MatterbridgeColorControlServer.initialize() re-applies it."
     },
     {
@@ -3789,7 +3788,7 @@
       "name": "CameraAvStreamManagement allocated video stream persistence on Camera",
       "test": "TC_AVSM_2_18.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/camera-av-stream-management.pics", "--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"],
+      "args": ["--PICS /root/camera-av-stream-management.pics"],
       "resetBefore": true,
       "comment": "Reboots the DUT mid-test via request_device_reboot(). The restart flag is served by createChipTestRestartFlag() in chipTests.ts, which restarts Matterbridge in-process (restartProcess(), the /api/restart path) and clears the flag once the root server node is back online."
     },
@@ -3797,7 +3796,7 @@
       "name": "CameraAvStreamManagement allocated audio stream persistence on Camera",
       "test": "TC_AVSM_2_19.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/camera-av-stream-management.pics", "--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"],
+      "args": ["--PICS /root/camera-av-stream-management.pics"],
       "resetBefore": true,
       "comment": "Reboots the DUT mid-test via request_device_reboot(). The restart flag is served by createChipTestRestartFlag() in chipTests.ts, which restarts Matterbridge in-process (restartProcess(), the /api/restart path) and clears the flag once the root server node is back online."
     },
@@ -3805,7 +3804,7 @@
       "name": "CameraAvStreamManagement allocated snapshot stream persistence on Camera",
       "test": "TC_AVSM_2_20.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/camera-av-stream-management.pics", "--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"],
+      "args": ["--PICS /root/camera-av-stream-management.pics"],
       "resetBefore": true,
       "comment": "Reboots the DUT mid-test via request_device_reboot(). The restart flag is served by createChipTestRestartFlag() in chipTests.ts, which restarts Matterbridge in-process (restartProcess(), the /api/restart path) and clears the flag once the root server node is back online."
     },
@@ -3813,7 +3812,7 @@
       "name": "CameraAvStreamManagement stream usage priority persistence on Camera",
       "test": "TC_AVSM_2_21.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/camera-av-stream-management.pics", "--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"],
+      "args": ["--PICS /root/camera-av-stream-management.pics"],
       "resetBefore": true,
       "comment": "Reboots the DUT mid-test via request_device_reboot(). The restart flag is served by createChipTestRestartFlag() in chipTests.ts, which restarts Matterbridge in-process (restartProcess(), the /api/restart path) and clears the flag once the root server node is back online."
     },
@@ -4094,7 +4093,7 @@
       "name": "CameraAvSettingsUserLevelManagement MPTZPosition persistence on PTZ Camera",
       "test": "TC_AVSUM_2_9.py",
       "endpoint": 16011,
-      "args": ["--PICS /root/camera-av-settings-user-level-management.pics", "--restart-flag-file /tmp/matterbridge-chip-test-restart-flag"],
+      "args": ["--PICS /root/camera-av-settings-user-level-management.pics"],
       "resetBefore": true
     },
     {

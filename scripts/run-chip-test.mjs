@@ -1,6 +1,6 @@
 /**
  * run-chip-test.mjs
- * Version: 1.6.0
+ * Version: 1.7.0
  *
  * Manage the `luligu/matterbridge:chip-test` docker container and run the Matter CHIP test suite defined
  * in chipTests.json, logging full results to chipTests.log and just the pass/fail summary to
@@ -147,7 +147,7 @@
  *
  * start() also copies every docker/chip-test/*.pics file over the same-named file under /root/ in the
  * container, right alongside applying "patches" — the image already bakes in its own copy of each file at
- * build time (see §1 of the CHIP-test harness rules), but rebuilding and republishing the image is far more
+ * build time (see § 1 of the CHIP-test harness rules), but rebuilding and republishing the image is far more
  * expensive than a local .pics edit, so this keeps a freshly-started container always in sync with whatever
  * is checked in locally, the same way "patches" does for test files, without needing a manual `docker cp`
  * after every --start.
@@ -160,7 +160,7 @@ import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileS
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const scriptVersion = '1.6.0';
+const scriptVersion = '1.7.0';
 
 const root = process.cwd();
 const containerName = 'chip-test';
@@ -174,7 +174,7 @@ const summaryLogFile = path.resolve(root, 'chipTestsSummary.log');
 // remotePythonTestingDir/remoteCertificationDir in the container by applyPatches() — see the "patches" doc
 // comment above.
 const patchesDir = path.resolve(root, 'docker/chip-test/patches');
-// Local source of the hand-verified PICS files (see §1 of the CHIP-test harness rules), copied over the
+// Local source of the hand-verified PICS files (see § 1 of the CHIP-test harness rules), copied over the
 // same-named file under /root/ in the container by copyPicsFiles() — see the "patches" doc comment above.
 const picsDir = path.resolve(root, 'docker/chip-test');
 const remotePythonTestingDir = '/root/connectedhomeip/src/python_testing';
@@ -188,6 +188,10 @@ const matterstorageRoot = `${matterstorageDirectory}/Matterbridge`;
 // The CHIP test app-pipe (createChipTestAppPipe() in chipTests.ts), used here to pin chipTests.ts's
 // chipTestActiveEndpointId to a test's "endpoint" before it runs — see setActiveTestEndpoint() below.
 const chipTestAppPipePath = '/tmp/matterbridge-chip-test-app-pipe';
+// The CHIP test restart flag file (ChipTestRestartFlag in chipTests.ts), passed to every Python test as
+// --restart-flag-file, as the SDK's run_python_test.py does, so request_device_reboot() and
+// request_device_factory_reset() can restart or reset the DUT through it.
+const chipTestRestartFlagPath = '/tmp/matterbridge-chip-test-restart-flag';
 // Printed once Matterbridge's root server node has finished coming online after a (re)start; polled from
 // `docker logs` so the next test doesn't race a not-yet-ready device.
 let readyLogMarker = 'Server node for Matterbridge is online';
@@ -217,6 +221,47 @@ const nativeRootStoragePattern = /^matter-.*\.json$/;
 // The chip-tool CLI storage (/tmp/chip_tool_*) and the Python controller storage (admin_storage.json and /tmp/chip_*).
 const controllerStorage = '/root/connectedhomeip/admin_storage.json /tmp/chip_*';
 const matterbridgeFactoryResetFile = '/tmp/matterbridge-chip-test-factory-reset';
+/**
+ * Wrap the DUT launch lines in a portable POSIX sh supervisor loop so PID 1 stays alive while the DUT
+ * restarts on the CHIP test restart flag file (exiting PID 1 would make Docker SIGKILL the running
+ * `docker exec` test waiting for the flag file to disappear).
+ *
+ * @param {string[]} launchLines Shell lines that start the DUT in the background (`&`).
+ * @returns {string[]} The supervisor loop lines.
+ */
+function superviseCommand(launchLines) {
+  return [
+    'child=""',
+    'stopping=0',
+    'stop() {',
+    '  stopping=1',
+    '  if [ -n "$child" ]; then',
+    '    kill "-$1" "$child" 2>/dev/null || true',
+    '  else',
+    '    exit "$2"',
+    '  fi',
+    '}',
+    "trap 'stop TERM 143' TERM",
+    "trap 'stop INT 130' INT",
+    'while :; do',
+    ...launchLines.map((line) => `  ${line}`),
+    '  child=$!',
+    '  status=0',
+    '  wait "$child" || status=$?',
+    '  if [ "$stopping" -ne 0 ]; then',
+    '    status=0',
+    '    wait "$child" 2>/dev/null || status=$?',
+    '    exit "$status"',
+    '  fi',
+    '  child=""',
+    `  if [ "$status" -eq 0 ] && [ -f ${chipTestRestartFlagPath} ]; then`,
+    '    continue',
+    '  fi',
+    '  exit "$status"',
+    'done',
+  ];
+}
+
 const matterbridgeCommand = [
   `if [ -f ${matterbridgeFactoryResetFile} ]; then`,
   `  rm -rf ${matterstorageDirectory} ${matterstorageDirectory}.backup ${nodeStorageDirectory} ${nodeStorageDirectory}.backup ${controllerStorage}`,
@@ -225,7 +270,7 @@ const matterbridgeCommand = [
   '  fi',
   `  rm -f ${matterbridgeFactoryResetFile}`,
   'fi',
-  'exec matterbridge --docker --novirtual',
+  ...superviseCommand(['matterbridge --docker --novirtual &']),
 ].join('\n');
 // The first native start clears the image's pairing data and installs dependencies. A factory reset passes --reset on restart.
 const nativeCommand = [
@@ -236,11 +281,12 @@ const nativeCommand = [
   `  touch ${nativeInitializedFile}`,
   'fi',
   `cd ${nativeRemoteDir}`,
+  'reset_flag=""',
   `if [ -f ${nativeFactoryResetFile} ]; then`,
   `  rm -f ${nativeFactoryResetFile}`,
-  '  exec bun run ./src/module.ts --reset',
+  '  reset_flag="--reset"',
   'fi',
-  'exec bun run ./src/module.ts',
+  ...superviseCommand(['if [ -n "$reset_flag" ]; then', '  reset_flag=""', '  bun run ./src/module.ts --reset &', 'else', '  bun run ./src/module.ts &', 'fi']),
 ].join('\n');
 
 /**
@@ -928,7 +974,10 @@ function buildExecArgs(test) {
   if (test.kind === 'yaml') {
     return ['python3', 'scripts/tests/chipyaml/chiptool.py', 'tests', test.test, ...args];
   }
-  return ['python3', `src/python_testing/${test.test}`, ...args];
+  // Every Python test gets the restart flag file, as the SDK's run_python_test.py does, so request_device_reboot()
+  // and request_device_factory_reset() can restart or reset the DUT through it; the YAML runner uses the
+  // pseudo-cluster XML-RPC control service instead.
+  return ['python3', `src/python_testing/${test.test}`, ...args, '--restart-flag-file', chipTestRestartFlagPath];
 }
 
 /**

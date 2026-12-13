@@ -93,8 +93,8 @@ type ChipTestAppPipeCommand = {
 
 const chipTestAppPipePath = '/tmp/matterbridge-chip-test-app-pipe';
 // Written by MatterBaseTest.request_device_reboot() (matter/testing/matter_testing.py) whenever a Python test
-// is started with --restart-flag-file, and polled by createChipTestRestartFlag(). Must match the path passed
-// in chipTests.json's "args" for every test that reboots the DUT mid-run.
+// is started with --restart-flag-file, and polled by createChipTestRestartFlag(). Must match the path
+// run-chip-test.mjs passes as --restart-flag-file to every Python test (chipTestRestartFlagPath there).
 const chipTestRestartFlagPath = '/tmp/matterbridge-chip-test-restart-flag';
 // The only flag content createChipTestRestartFlag() acts on. request_device_reboot() always writes exactly
 // this; request_device_factory_reset() writes "factory reset"/"factory reset app only" instead, which this
@@ -296,8 +296,8 @@ function removeChipTestRestartFlag(log: AnsiLogger): void {
  * tests instead fall into the manual branch, where wait_for_user_input() swallows the EOF this harness's
  * closed stdin produces and the test continues as if a reboot had happened, passing vacuously.
  *
- * Restarting the container is not an option here: the entrypoint execs Matterbridge as PID 1, so the Python
- * test — which runs inside that same container via docker exec — would be killed along with it. Instead this
+ * Restarting the container is not an option here: the Python test runs inside that same container via
+ * docker exec, so it would be killed along with it. Instead this
  * reuses Matterbridge's own frontend restart path (restartProcess(), i.e. /api/restart), which tears the
  * instance down and reloads a fresh one in-process without ever exiting Node. The container, and the test,
  * stay up while the DUT genuinely restarts and reloads its state from the node storage.
