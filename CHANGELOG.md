@@ -48,6 +48,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 - [core]: Include all ready descendants in `PowerSource.EndpointList` at startup.
 - [core]: Include all descendant endpoints in the Bridged Node Descriptor `PartsList`.
+- [core]: Stop showing a node as advertising once matter.js closes its commissioning window (48 hours uncommissioned, 15 minutes commissioned, since matter.js v.0.18.0).
 - [dgram]: Guard `emit('error', ...)` calls in `Dgram` and `Mdns` with `listenerCount('error') > 0` and call the local error handler directly in `MdnsResolver` so unhandled errors do not throw without listeners.
 - [thread]: Add the missing JSDoc `@param` tags for the `startup` and `shutdown` constructor parameters of `ThreadsWrapper`.
 

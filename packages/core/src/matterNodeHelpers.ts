@@ -32,7 +32,7 @@ import { Lifecycle } from '@matter/general';
 import { ServerNode, type SessionsBehavior } from '@matter/node';
 import { PowerSourceServer } from '@matter/node/behaviors/power-source';
 import { TimeSynchronizationClient } from '@matter/node/behaviors/time-synchronization';
-import type { ExposedFabricInformation } from '@matter/protocol';
+import { DeviceCommissioner, type ExposedFabricInformation } from '@matter/protocol';
 import { getClusterNameById } from '@matter/types/cluster';
 import { AirQuality } from '@matter/types/clusters/air-quality';
 import type { Binding } from '@matter/types/clusters/binding';
@@ -455,6 +455,28 @@ export function deleteAdvertisingNode(storeId: string): void {
  */
 export function clearAdvertisingNodes(): void {
   advertisingNodes.clear();
+}
+
+/**
+ * Opens, or restarts, the basic commissioning window of the server node and tracks the node as advertising until the window closes.
+ *
+ * matter.js closes a window the node opened itself after 48 hours on an uncommissioned node and after 15 minutes on a
+ * commissioned node (Matter 1.6.1 Core § 5.4.2.3), and also when the node is commissioned, after 20 failed commissioning
+ * attempts, or when an Administrator replaces it. Whatever closes it, the node is no longer tracked as advertising and
+ * {@link onClosed} is invoked.
+ *
+ * @param {ServerNode} serverNode - The server node whose commissioning window to open.
+ * @param {() => void} onClosed - Invoked once the window closes, after the node is no longer tracked as advertising.
+ * @returns {Promise<void>} A promise that resolves once the window is open.
+ */
+export async function allowBasicCommissioning(serverNode: ServerNode, onClosed: () => void): Promise<void> {
+  await serverNode.env.get(DeviceCommissioner).allowBasicCommissioning({
+    onClose: () => {
+      deleteAdvertisingNode(serverNode.id);
+      onClosed();
+    },
+  });
+  setAdvertisingNode(serverNode.id, Date.now());
 }
 
 /**

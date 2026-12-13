@@ -16,8 +16,6 @@ import { MbfWindow, MbfWindowContent, MbfWindowFooter, MbfWindowFooterText, MbfW
 import { UiContext } from './UiContext';
 import { WebSocketContext } from './WebSocketProvider';
 
-type TimeoutHandle = ReturnType<typeof window.setTimeout>;
-
 const localDebug = false; // Set to true to enable local debug logging
 
 // Reusable hover styling for all action icon buttons (mdi icons)
@@ -56,7 +54,6 @@ function QRDiv({ id }: QRDivProps) {
   const [matter, setMatter] = useState<ApiMatter | null>(null);
   // Refs
   const storeIdRef = useRef<string | null>(null);
-  const advertiseTimeoutRef = useRef<TimeoutHandle | null>(null);
   const uniqueId = useRef(getUniqueId());
   // Ui context
   const { mobile, showConfirmCancelDialog } = useContext(UiContext);
@@ -67,8 +64,6 @@ function QRDiv({ id }: QRDivProps) {
   useEffect(() => {
     if (debug || localDebug) console.log(`QRDiv id effect "${id}"`);
     storeIdRef.current = id;
-    if (advertiseTimeoutRef.current) clearTimeout(advertiseTimeoutRef.current);
-    advertiseTimeoutRef.current = null;
     if (id) {
       if (debug || localDebug) console.log(`QRDiv id effect sending data request for storeId "${id}"`);
       sendMessage({ id: uniqueId.current, sender: 'QRDiv', method: '/api/matter', src: 'Frontend', dst: 'Matterbridge', params: { id: id, server: true } });
@@ -87,24 +82,7 @@ function QRDiv({ id }: QRDivProps) {
         if (debug || localDebug) console.log(`QRDiv received refresh_required: changed=${msg.response.changed} for storeId "${msg.response.matter.id}":`, msg.response.matter);
         if (storeIdRef.current === msg.response.matter.id) {
           if (debug || localDebug) console.log(`QRDiv received refresh_required/matter: setting matter data for storeId "${msg.response.matter.id}":`, msg.response.matter);
-          if (advertiseTimeoutRef.current) clearTimeout(advertiseTimeoutRef.current);
-          // if (msg.response.matter.advertising && msg.response.matter.advertiseTime && msg.response.matter.advertiseTime + 15 * 60 * 1000 <= Date.now()) msg.response.matter.advertising = false; // already expired
           setMatter(msg.response.matter);
-          /*
-          Removed in matter.js
-          if (msg.response.matter.advertising) {
-            if (debug || localDebug) console.log(`QRDiv setting matter advertise timeout for storeId "${msg.response.matter.id}":`, msg.response.matter.advertiseTime + 15 * 60 * 1000 - Date.now());
-            advertiseTimeoutRef.current = setTimeout(
-              () => {
-                // Clear advertising state after 15 minutes
-                if (advertiseTimeoutRef.current) clearTimeout(advertiseTimeoutRef.current);
-                if (debug || localDebug) console.log(`QRDiv clearing advertising state for storeId "${storeIdRef.current}" after 15 minutes`);
-                setMatter((prev) => (prev ? { ...prev, advertising: false } : prev));
-              },
-              msg.response.matter.advertiseTime + 15 * 60 * 1000 - Date.now(),
-            );
-          }
-          */
         }
       }
     };
@@ -114,8 +92,6 @@ function QRDiv({ id }: QRDivProps) {
 
     return () => {
       removeListener(handleWebSocketMessage);
-      if (advertiseTimeoutRef.current) clearTimeout(advertiseTimeoutRef.current);
-      advertiseTimeoutRef.current = null;
       if (debug || localDebug) console.log('QRDiv webSocket effect unmounted');
     };
   }, [addListener, removeListener]);

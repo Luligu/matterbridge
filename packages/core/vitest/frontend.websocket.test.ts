@@ -20,6 +20,7 @@ const NAME = 'FrontendWebsocket';
 import path from 'node:path';
 
 import { LogLevel as MatterLogLevel } from '@matter/general';
+import { DeviceCommissioner } from '@matter/protocol';
 import { Identify } from '@matter/types/clusters/identify';
 import { EndpointNumber } from '@matter/types/datatype';
 import { flushAsync } from '@matterbridge/test-utils';
@@ -36,7 +37,7 @@ import { Frontend } from '../src/frontend.js';
 import { Matterbridge } from '../src/matterbridge.js';
 import { onOffLight, onOffLightSwitch, onOffPlugInUnit, temperatureSensor } from '../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../src/matterbridgeEndpoint.js';
-import { toApiDevice } from '../src/matterNodeHelpers.js';
+import { getServerNodeData, toApiDevice } from '../src/matterNodeHelpers.js';
 import { type Plugin, PluginManager } from '../src/pluginManager.js';
 import { destroyInstance } from './vitestUtils.js';
 
@@ -529,6 +530,38 @@ describe('Matterbridge frontend', () => {
     const msg = await waitMessageId(++WS_ID, '/api/download-historypage', { id: WS_ID, dst: 'Matterbridge', src: 'Jest test', method: '/api/download-historypage', params: {} });
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringMatching(/^Received message from websocket client/));
     expect(msg.success).toBe(true);
+  });
+
+  test('should track the commissioning window of the bridge until matter.js closes it when it is opened at startup or by /api/matter', async () => {
+    const serverNode = matterbridge.serverNode;
+    if (!serverNode) throw new Error('No server node');
+    // The window opened at startup by the online handler is tracked until it closes
+    expect(serverNode.lifecycle.isCommissioned).toBe(false);
+    expect(getServerNodeData(serverNode)).toMatchObject({ advertising: true });
+    loggerLogSpy.mockClear();
+    wssSendRefreshRequiredFrontendSpy.mockClear();
+    // Closes the window as matter.js does on its timeout
+    await serverNode.env.get(DeviceCommissioner).endCommissioning();
+    expect(getServerNodeData(serverNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.NOTICE, `Commissioning window for server node ${serverNode.id} closed`);
+    expect(wssSendRefreshRequiredFrontendSpy).toHaveBeenCalledWith('matter', { matter: expect.objectContaining({ advertising: false }) });
+
+    // The window opened by /api/matter startCommission is tracked until it closes
+    const msg = await waitMessageId(++WS_ID, '/api/matter', {
+      id: WS_ID,
+      dst: 'Matterbridge',
+      src: 'Jest test',
+      method: '/api/matter',
+      params: { id: 'Matterbridge', startCommission: true },
+    });
+    expect(msg.success).toBe(true);
+    expect(getServerNodeData(serverNode)).toMatchObject({ advertising: true });
+    loggerLogSpy.mockClear();
+    wssSendRefreshRequiredFrontendSpy.mockClear();
+    await serverNode.env.get(DeviceCommissioner).endCommissioning();
+    expect(getServerNodeData(serverNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.NOTICE, `Commissioning window for server node ${serverNode.id} closed`);
+    expect(wssSendRefreshRequiredFrontendSpy).toHaveBeenCalledWith('matter', { matter: expect.objectContaining({ advertising: false }) });
   });
 
   test('Websocket API send /api/matter', async () => {
