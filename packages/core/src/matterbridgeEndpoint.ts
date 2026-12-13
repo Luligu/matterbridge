@@ -38,6 +38,7 @@ import {
   type ClusterState,
   Endpoint,
   type EndpointType,
+  IndexBehavior,
   MutableEndpoint,
   type ServerNode,
   SupportedBehaviors,
@@ -136,7 +137,7 @@ import { MatterbridgeThermostatServer } from './behaviors/thermostatServer.js';
 import { MatterbridgeValveConfigurationAndControlServer } from './behaviors/valveConfigurationAndControlServer.js';
 import { MatterbridgeWaterTankLevelMonitoringServer } from './behaviors/waterTankLevelMonitoringServer.js';
 import { MatterbridgeLiftTiltWindowCoveringServer, MatterbridgeLiftWindowCoveringServer, MatterbridgeTiltWindowCoveringServer } from './behaviors/windowCoveringServer.js';
-import { DeviceClasses, type DeviceTypeDefinition } from './matterbridgeDeviceTypes.js';
+import { bridgedNode, DeviceClasses, type DeviceTypeDefinition } from './matterbridgeDeviceTypes.js';
 import {
   CommandHandler,
   type CommandHandlerData,
@@ -487,6 +488,9 @@ export class MatterbridgeEndpoint extends Endpoint {
     this.log.debug(
       `${YELLOW}new${db} MatterbridgeEndpoint: ${zb}${'0x' + firstDefinition.code.toString(16).padStart(4, '0')}${db}-${zb}${firstDefinition.name}${db} mode: ${CYAN}${this.mode}${db} id: ${CYAN}${optionsV8.id}${db} number: ${CYAN}${optionsV8.number}${db} taglist: ${CYAN}${options.tagList ? debugStringify(options.tagList) : 'undefined'}${db}`,
     );
+
+    // Matter 1.6.1 Device Library § 2.5.6 and Core § 9.2.7.2 require all descendants in the Bridged Node Descriptor.PartsList.
+    if (this.deviceTypes.has(bridgedNode.code)) this.behaviors.require(IndexBehavior);
 
     // Add MatterbridgeServer
     this.behaviors.require(MatterbridgeServer, { log: this.log, commandHandler: this.commandHandler });

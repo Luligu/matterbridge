@@ -15,7 +15,6 @@ import path from 'node:path';
 
 import { BasicInformation } from '@matter/types/clusters/basic-information';
 import { BridgedDeviceBasicInformation } from '@matter/types/clusters/bridged-device-basic-information';
-import { Descriptor } from '@matter/types/clusters/descriptor';
 import { EndpointNumber } from '@matter/types/datatype';
 import { Namespace } from '@matter/types/globals';
 import { flushAsync } from '@matterbridge/test-utils';
@@ -90,7 +89,7 @@ describe('Matterbridge platform', () => {
     await createTestEnvironment();
 
     // Create the server node and aggregator
-    await createServerNode(MATTER_PORT);
+    await createServerNode(MATTER_PORT, undefined, 0, 0, 0);
 
     // Start the server node if not in create-only mode
     if (!MATTER_CREATE_ONLY) await startServerNode();
@@ -1039,9 +1038,10 @@ describe('Matterbridge platform', () => {
     device.addRequiredClusterServers();
     await platform.registerDevice(device);
     expect(device.deviceTypes.has(bridgedNode.code)).toBeTruthy();
-    expect(device.getClusterServerOptions(Descriptor.id)?.deviceTypeList).toEqual([
-      { deviceType: 17, revision: 1 },
-      { deviceType: 19, revision: 3 },
+    expect(device.behaviors.supported).toHaveProperty('index');
+    expect(getSnapshot(device.state.descriptor.deviceTypeList)).toEqual([
+      { deviceType: powerSource.code, revision: powerSource.revision },
+      { deviceType: bridgedNode.code, revision: bridgedNode.revision },
     ]);
     expect(device.hasClusterServer('BasicInformation')).toBeFalsy();
     expect(device.hasClusterServer('BridgedDeviceBasicInformation')).toBeTruthy();

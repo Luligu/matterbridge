@@ -28,7 +28,7 @@ import path from 'node:path';
 
 // @matter
 import { Environment, Lifecycle, LogFormat as MatterLogFormat, LogLevel as MatterLogLevel } from '@matter/general';
-import { Endpoint, ServerNode, ServerNodeStore } from '@matter/node';
+import { Endpoint, IndexBehavior, ServerNode, ServerNodeStore } from '@matter/node';
 import { BridgedDeviceBasicInformationServer } from '@matter/node/behaviors/bridged-device-basic-information';
 import { DescriptorServer } from '@matter/node/behaviors/descriptor';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
@@ -870,6 +870,7 @@ export async function addBridgedDevice(
 ): Promise<boolean> {
   if (isMatterbridgeEndpoint(device)) {
     if (!device.deviceTypes.has(bridgedNode.code)) device.deviceTypes.set(bridgedNode.code, bridgedNode);
+    if (!device.behaviors.has(IndexBehavior)) device.behaviors.require(IndexBehavior);
     if (device.behaviors.supported.bridgedDeviceBasicInformation === undefined) {
       // Values from the MatterbridgeEndpoint, when present. matter.js creates the UniqueID when missing.
       device.behaviors.require(BridgedDeviceBasicInformationServer, {

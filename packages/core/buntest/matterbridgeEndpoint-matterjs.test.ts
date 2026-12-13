@@ -101,7 +101,7 @@ describe('Matterbridge ' + NAME, () => {
     await createTestEnvironment();
 
     // Create the server node and aggregator
-    await createServerNode(MATTER_PORT);
+    await createServerNode(MATTER_PORT, undefined, 0, 0, 0);
 
     // Start the server node if not in create-only mode
     if (!MATTER_CREATE_ONLY) await startServerNode();

@@ -158,6 +158,7 @@ describe('Matterbridge ' + NAME, () => {
       'thermostat',
       'thermostatUserInterfaceConfiguration',
       'fanControl',
+      'index',
       'bridgedDeviceBasicInformation',
     ]);
     expect(await deleteDevice(aggregator, custom, 0, 0, 0, 0)).toBeTruthy();
@@ -174,6 +175,7 @@ describe('Matterbridge ' + NAME, () => {
       'thermostat',
       'thermostatUserInterfaceConfiguration',
       'fanControl',
+      'index',
       'bridgedDeviceBasicInformation',
     ]);
   });
