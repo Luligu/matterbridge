@@ -43,6 +43,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [core]: Bump `ws` to v.8.23.2.
 - [frontend]: Bump `react-router` to v.8.5.4.
 - [frontend]: Bump `vite` to v.8.4.2.
+- [codex]: Update `.codex/config.toml` to v.1.0.9: default permissions `:workspace` and allow the Docker socket `/var/run/docker.sock` in both sandbox profiles.
 
 ### Fixed
 
