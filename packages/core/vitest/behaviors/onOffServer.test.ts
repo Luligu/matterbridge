@@ -8,24 +8,28 @@ const NAME = 'OnOffServer';
 const MATTER_PORT = 13000;
 const MATTER_CREATE_ONLY = true;
 
+import { CommonNumberTag } from '@matter/node';
 import { OnOffBaseServer } from '@matter/node/behaviors/on-off';
 import { OnOff } from '@matter/types/clusters/on-off';
 import { getOffWithEffectRequest, getOnWithTimedOffRequest } from '@matterbridge/test-utils/matter';
 import {
   addBridgedDevice,
+  addDevice,
   aggregator,
   createServerNode,
   createTestEnvironment,
   destroyTestEnvironment,
   flushServerNode,
+  server,
   startServerNode,
   stopServerNode,
 } from '@matterbridge/test-utils/vitest/matter';
 import { setupTest } from '@matterbridge/test-utils/vitest/setup';
 
 import { MatterbridgeOnOffServer } from '../../src/behaviors/onOffServer.js';
-import { bridge, bridgedNode, extendedColorLight, lightSensor, occupancySensor, onOffPlugInUnit, powerSource } from '../../src/matterbridgeDeviceTypes.js';
+import { bridge, bridgedNode, extendedColorLight, lightSensor, occupancySensor, onOffLight, onOffPlugInUnit, powerSource } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
+import { getSemtag } from '../../src/matterbridgeEndpointHelpers.js';
 import { expectCommand } from '../vitestUtils.js';
 
 // Setup the test environment
@@ -242,6 +246,19 @@ describe('MatterbridgeOnOffServer', () => {
 
     it('applies Toggle', async () => {
       expect(await addLight('suOnOffToggle', false, OnOff.StartUpOnOff.Toggle)).toBe(true);
+    });
+
+    // Matter 1.6.1 Application Cluster § 1.5.6.6: Toggle must invert the previous state exactly once, including outside an aggregator.
+    it.each([
+      ['off', false],
+      ['on', true],
+    ] as const)('applies StartUpOnOff Toggle once on a direct ServerNode endpoint starting %s', async (label, initial) => {
+      const tagList = [getSemtag(initial ? CommonNumberTag.Two : CommonNumberTag.One)];
+      const device = new MatterbridgeEndpoint([onOffLight], { id: `suDirectToggle${label}`, mode: 'matter', tagList });
+      device.createDefaultOnOffClusterServer(initial, false, 0, 0, OnOff.StartUpOnOff.Toggle);
+      device.addRequiredClusterServers();
+      expect(await addDevice(server, device)).toBeTruthy();
+      expect(device.getAttribute(OnOff, 'onOff')).toBe(!initial);
     });
 
     it('keeps the previous value when null', async () => {

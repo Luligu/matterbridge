@@ -159,7 +159,6 @@
 </ul>
 <h3 id="development-breaking-changes">Development Breaking changes</h3>
 <ul>
-<li>[core]: A <code>LevelControl</code> <code>*WithOnOff</code> command that turns the device on or off now also runs the <code>OnOff.on</code> / <code>OnOff.off</code> handlers and emits the <code>on</code> / <code>off</code> command observables (matter.js 0.18.2). A plugin should not also turn the device on or off in its <code>*WithOnOff</code> handler.</li>
 <li>[core]: <code>MoveToHue</code>, <code>MoveHue</code>, <code>StepHue</code> and <code>MoveToHueAndSaturation</code> set <code>EnhancedColorMode</code> to 0 (<code>CurrentHueAndCurrentSaturation</code>), so read <code>currentHue</code> when <code>enhancedColorMode</code> is 0 and <code>enhancedCurrentHue</code> when it is 3.</li>
 <li>[core]: <code>IdentifyTime</code> is reset to 0 at startup: the <code>identifyTime</code> argument of <code>createDefaultIdentifyClusterServer()</code> and the device <code>identifyTime</code> options no longer survive startup.</li>
 </ul>
@@ -185,6 +184,9 @@
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li>[core]: Apply <code>StartUpOnOff.Toggle</code> exactly once on direct ServerNode endpoints.</li>
+<li>[core]: Clamp <code>StartUpCurrentLevel</code> to the configured level limits at startup to prevent endpoint initialization failures.</li>
+<li>[core]: A <code>LevelControl</code> <code>*WithOnOff</code> command that turns the device on or off reaches the plugin only as itself: the <code>OnOff.on</code> / <code>OnOff.off</code> handlers and observables no longer run for it (matter.js 0.18.2 calls <code>OnOffServer.on()</code> / <code>off()</code>).</li>
 <li>[core]: Include all ready descendants in <code>PowerSource.EndpointList</code> at startup.</li>
 <li>[core]: Include all descendant endpoints in the Bridged Node Descriptor <code>PartsList</code>.</li>
 <li>[core]: Stop showing a node as advertising once matter.js closes its commissioning window (48 hours uncommissioned, 15 minutes commissioned, since matter.js v.0.18.0).</li>

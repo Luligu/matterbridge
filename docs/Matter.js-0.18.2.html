@@ -148,8 +148,8 @@
 </tr>
 <tr>
 <td>Identify</td>
-<td>TriggerEffect ends a running countdown as the CHIP SDK does; <code>stopIdentifying</code> is emitted when the endpoint closes while identifying.</td>
-<td>Plugins may see an extra <code>stopIdentifying</code> at shutdown.</td>
+<td>During identification, <code>FinishEffect</code> ends the countdown at the next tick and <code>StopEffect</code> ends it immediately. Other effects end identification before triggering.</td>
+<td>Closing an identifying endpoint also emits <code>stopIdentifying</code>.</td>
 </tr>
 <tr>
 <td>LevelControl ExecuteIfOff</td>
@@ -158,28 +158,33 @@
 </tr>
 <tr>
 <td>LevelControl with On/Off</td>
-<td>The <code>*WithOnOff</code> commands turn the light on and off through <code>OnOffServer.on()</code> / <code>off()</code> instead of writing <code>onOff.state.onOff</code> (§ 1.6.4.1.2; § 1.6.4.1.4 requires GlobalSceneControl to follow).</td>
-<td>Kept as is (spec-correct) and documented in the <code>MatterbridgeLevelControlServer</code> class JSDoc and the <code>MatterbridgeOnOffServer.on()</code> / <code>off()</code> JSDoc. Order: on turn on, the <code>OnOff.on</code> handler runs after the level handler but before the new level is applied (CurrentLevel still holds the old level), and the <code>on</code> observable comes before the <code>*WithOnOff</code> one; on turn off at MinLevel, the <code>OnOff.off</code> handler runs at transaction commit, after the level handler and the <code>*WithOnOff</code> observable. Plugin impact: a <code>*WithOnOff</code> handler that also turns the device on or off sends it twice; an <code>OnOff.on</code> handler that resends the current level it reads (the old one) (or a device whose plain on restores its last brightness) can override the new level; an error thrown by the OnOff handler fails the whole level command. The OnOff handler receives the level command&#39;s own context: same transaction, same controller fabric and subject.</td>
+<td>Level changes now use <code>OnOffServer.on()</code> and <code>off()</code>.</td>
+<td>Matterbridge suppresses the nested plugin callbacks. See <a href="#withonoff-forwarding">WithOnOff forwarding</a>.</td>
 </tr>
 <tr>
 <td>LevelControl</td>
-<td><code>Step</code> with <code>StepSize</code> 0 is INVALID_COMMAND; <code>Move</code> and <code>Step</code> (and their WithOnOff variants) fail with FAILURE while <code>CurrentLevel</code> is null; <code>MoveToLevel</code> sets the level at once while it is null; level clamped to Min/Max at every startup.</td>
-<td>No behavior change in Matterbridge. The <code>MatterbridgeLevelControlServer</code> class JSDoc now documents all four: StepSize 0 and a null <code>CurrentLevel</code> are listed as &quot;rejected if&quot; (INVALID_COMMAND / FAILURE), the null-level MoveToLevel rule and the startup clamp have their own paragraphs, and it states that the plugin handler still runs for rejected and ExecuteIfOff-skipped commands (it is called before <code>super</code>), while the attributes and the command observable do not change.</td>
+<td>Validation, null handling and startup range checks changed.</td>
+<td>Matterbridge inherits the changes described under <a href="#levelcontrol-behavior">LevelControl behavior</a>.</td>
 </tr>
 <tr>
 <td>LevelControl API</td>
-<td><code>*Logic</code> methods take <code>transitionTime</code> as a <code>Duration</code> (milliseconds); <code>couple()</code> no longer turns On/Off on; <code>handleOnOffChange()</code> skipped for its own changes.</td>
-<td>Matterbridge overrides no <code>*Logic</code> method of <code>LevelControlServer</code>: no impact.</td>
+<td>Transition times passed to level logic use <code>Duration</code> (milliseconds). Turn-on moved out of <code>couple()</code>.</td>
+<td>No override migration was needed. The server skips <code>handleOnOffChange()</code> for its own changes, so <code>OnLevel</code> no longer replaces the requested level.</td>
+</tr>
+<tr>
+<td>LevelControl scenes</td>
+<td><a href="https://github.com/matter-js/matter.js/pull/5149">PR #5149</a> stops a running level transition even when a recalled scene specifies the current level.</td>
+<td>Managed transitions stop at the recalled level.</td>
 </tr>
 <tr>
 <td>ColorControl</td>
-<td>Many fixes: Stop handling, EnhancedColorMode, color loop, xy ↔ hue/saturation conversion, scene recall, bounds without managed transitions.</td>
-<td><code>MoveToHue</code> / <code>MoveHue</code> / <code>StepHue</code> / <code>MoveToHueAndSaturation</code> now set EnhancedColorMode to CurrentHueAndCurrentSaturation (0), as § 3.2.7.13 requires (&quot;its new value SHALL be copied to the EnhancedColorMode attribute&quot;). Done: the <code>MatterbridgeColorControlServer</code> class JSDoc has a new color mode paragraph (CurrentHue is the hue to read when EnhancedColorMode is 0), and the four <code>enhancedMoveToHue</code> / <code>enhancedMoveToHueAndSaturation</code> spec comments that said EnhancedColorMode 0 now say ColorMode 0 and EnhancedColorMode 3 (§ 3.2.8.15.5, § 3.2.8.18.5).</td>
+<td>Updated Stop handling, EnhancedColorMode, color loops, XY and hue conversion, and scene recall.</td>
+<td>See <a href="#color-modes">Color modes</a> for which hue attribute to read.</td>
 </tr>
 <tr>
 <td>ColorControl</td>
-<td><code>moveSaturationLogic()</code> and <code>moveColorLogic()</code> set the bound themselves without managed transitions.</td>
-<td>Done: the two redundant <code>MatterbridgeColorControlServer</code> overrides are removed, and the header now credits matter.js for the MoveSaturation / MoveColor end points.</td>
+<td>Without managed transitions, <code>moveSaturationLogic()</code> and <code>moveColorLogic()</code> set the bounds directly.</td>
+<td>Matterbridge removed both redundant overrides.</td>
 </tr>
 <tr>
 <td>Thermostat</td>
@@ -189,17 +194,17 @@
 <tr>
 <td>Thermostat API</td>
 <td><code>AtomicRequest</code> / <code>AtomicResponse</code> use the global <code>AtomicRequestType</code> / <code>AtomicAttributeStatus</code> (<code>Thermostat.RequestType</code> / <code>Thermostat.Entry</code> removed).</td>
-<td>Not effect in Matterbridge.</td>
+<td>Matterbridge does not use the removed types.</td>
 </tr>
 <tr>
 <td>ModeSelect / ModeBase</td>
-<td>Out-of-range <code>startUpMode</code> / <code>onMode</code> writes return CONSTRAINT_ERROR; a stored mode outside <code>supportedModes</code> is replaced at startup with a warning.</td>
-<td>Avoids startup failures after a plugin changes its supported modes.</td>
+<td>Writes of unsupported <code>StartUpMode</code> or <code>OnMode</code> values return CONSTRAINT_ERROR.</td>
+<td>At startup, unsupported <code>CurrentMode</code> falls back to the first supported mode. Unsupported <code>StartUpMode</code> and <code>OnMode</code> become null. Each correction logs a warning.</td>
 </tr>
 <tr>
 <td>OTA</td>
 <td>Requestor <code>maxDownloadSize</code> (default 102,400,000 bytes); provider restricted to the offered image; BDX hardening.</td>
-<td>No Matterbridge OTA code.</td>
+<td>Matterbridge has OTA cluster definitions and client mappings. No custom transfer implementation needs updating.</td>
 </tr>
 <tr>
 <td>Logging</td>
@@ -207,6 +212,30 @@
 <td>Log output only.</td>
 </tr>
 </tbody></table>
+<h3 id="withonoff-forwarding">WithOnOff forwarding</h3>
+<p>For <code>MoveToLevelWithOnOff</code>, <code>MoveWithOnOff</code> and <code>StepWithOnOff</code>, matter.js turns an off device on before moving above MinLevel. It turns an on device off at commit when the level reaches MinLevel (Matter 1.6.1 Application Cluster § 1.6.4.1.2, § 1.6.7.6). The base OnOff server still handles GlobalSceneControl and timers (§ 1.6.4.1.4, § 1.5.7.1.1, § 1.5.7.2.1).</p>
+<p>Matterbridge suppresses the nested OnOff handlers and observables to avoid sending a second device command. As in 0.18.1, plugins should forward both level and power from the WithOnOff command. In production with unmanaged transitions, the two APIs see different states.</p>
+<ul>
+<li><code>addCommandHandler</code> receives the request before the level or power changes.</li>
+<li><code>subscribeCommand</code> sees the updated level. At MinLevel, OnOff still has its previous value until commit. Use MinLevel to determine that the device should turn off.</li>
+</ul>
+<p>This depends on the internal <code>LevelControlServer</code> set <code>onOffChangesOfLevelCommands</code>. matter.js marks the transaction before calling <code>on()</code> or <code>off()</code>. The marker identifies a transaction, so it cannot distinguish another OnOff call in the same marked transaction. The forwarding test in <code>levelControlServer.test.ts</code> covers the normal on and off paths.</p>
+<h3 id="levelcontrol-behavior">LevelControl behavior</h3>
+<ul>
+<li><code>Step</code> and <code>StepWithOnOff</code> reject a zero StepSize with INVALID_COMMAND. Zero Move rates also return INVALID_COMMAND.</li>
+<li>With a valid rate or step size and a null CurrentLevel, Move and Step return FAILURE before Options processing. MoveToLevel sets the target immediately. These rules also apply to the WithOnOff variants.</li>
+<li>matter.js clamps a non-null CurrentLevel to MinLevel..MaxLevel on every startup, including OTA. On non-OTA starts, Matterbridge applies a non-null StartUpCurrentLevel within the same limits without changing the stored setting.</li>
+</ul>
+<p>In production, the plugin handler runs before matter.js validates or skips the request. A rejected or ExecuteIfOff-skipped command does not emit its command observable. Under <code>MATTERBRIDGE_CHIP_TEST</code>, the servers bypass plugin handlers and observables and enable managed level and color transitions.</p>
+<h3 id="onoff-startup">OnOff startup</h3>
+<p>matter.js applies StartUpOnOff on Lighting endpoints outside aggregators. Matterbridge handles endpoints under an aggregator. This applies Toggle exactly once in either case and preserves OnOff across OTA reboots (Matter 1.6.1 Application Cluster § 1.5.6.6).</p>
+<h3 id="color-modes">Color modes</h3>
+<p>When ColorMode changes, its new value must be copied to EnhancedColorMode (Matter 1.6.1 Application Cluster § 3.2.7.13). Both hue modes share ColorMode 0, so a switch between them can leave ColorMode unchanged.</p>
+<ul>
+<li><code>MoveToHue</code>, <code>MoveHue</code> (Up or Down), <code>StepHue</code> and <code>MoveToHueAndSaturation</code> select EnhancedColorMode 0. When leaving mode 3, matter.js derives CurrentHue from EnhancedCurrentHue before processing the movement. Read CurrentHue in mode 0.</li>
+<li>Enhanced hue movements select ColorMode 0 and EnhancedColorMode 3 (§ 3.2.8.15.5, § 3.2.8.16.4, § 3.2.8.17.5, § 3.2.8.18.5). Read EnhancedCurrentHue in mode 3.</li>
+<li>Stop requests preserve both modes. Saturation-only commands preserve mode 3 when already active.</li>
+</ul>
 <h2 id="status-of-the-conformance-issues-opened-in-0181">Status of the conformance issues opened in 0.18.1</h2>
 <table>
 <thead>
@@ -249,7 +278,7 @@
 <tr>
 <td>LevelControl 2: <code>*WithOnOff</code> bypasses <code>OnOffServer.on()</code> / <code>off()</code></td>
 <td>Fixed</td>
-<td><code>#turnOnForLevel()</code> calls <code>onOff.on()</code>, <code>#coupleOnCommit()</code> calls <code>onOff.off()</code>. See the plugin handler side effect above.</td>
+<td><code>#turnOnForLevel()</code> calls <code>onOff.on()</code>, <code>#coupleOnCommit()</code> calls <code>onOff.off()</code>. Matterbridge keeps these calls away from the plugin handlers and observables (see above).</td>
 </tr>
 <tr>
 <td>LevelControl 3: <code>OnLevel</code> applied on <code>*WithOnOff</code></td>
@@ -288,8 +317,8 @@
 </tr>
 <tr>
 <td>CT 5: <code>initializeColorTemperature()</code> skips bridged endpoints / equal value</td>
-<td>Open (by design)</td>
-<td>The aggregator guard is now commented as intentional; the <code>ColorMode</code> write is still skipped when the value is unchanged. Matterbridge workaround in <code>initialize()</code> stays. Since the guard is intended (also in <code>OnOffServer</code> and <code>LevelControlServer</code>), the &quot;Remove once matter.js applies StartUp… on aggregator-owned endpoints&quot; notes of the three <code>initialize()</code> overrides now say they are permanent.</td>
+<td>Open (aggregator guard by design)</td>
+<td>matter.js leaves startup to bridged devices and skips the mode update when the temperature matches. Matterbridge reapplies non-null startup temperatures and selects mode 2 even for equal values. Skipping OTA follows matter.js policy. § 3.2.7.23 has no explicit OTA exception.</td>
 </tr>
 <tr>
 <td>CT 6: <code>MIN_TEMPERATURE_VALUE</code> is 0</td>
@@ -309,7 +338,7 @@
 <tr>
 <td>HS 3: hue distance wrap-around and ties</td>
 <td>Partly fixed</td>
-<td>The EnhancedCurrentHue ring (65536) and the Shortest tie are now right. CurrentHue still uses a 255-position ring (<code>max - MIN_HUE_VALUE + 1</code>), while § 3.2.7.2 maps 0–254 to 0–360° (254 ≡ 0), and the Longest tie still picks Down (§ 3.2.8.4.5: Up). Managed transitions only.</td>
+<td>Managed transitions use 255 CurrentHue positions, although § 3.2.7.2 maps 254 to 360° (equivalent to 0°). The 65536-position enhanced ring chooses Up for a Shortest tie and Down for Longest. § 3.2.8.4.5 requires Up for both ties in MoveToHue. EnhancedMoveToHue (§ 3.2.8.15.5) does not repeat that rule.</td>
 </tr>
 <tr>
 <td>HS 4: <code>move*Logic()</code> no-ops without managed transitions</td>
@@ -344,7 +373,7 @@
 </tbody></table>
 <h2 id="follow-ups">Follow-ups</h2>
 <ul>
-<li>Tell plugin developers (release notes) that <code>*WithOnOff</code> level commands now also call the <code>OnOff.on</code> / <code>OnOff.off</code> handlers, with the order and the impact above.</li>
+<li>Watch <code>LevelControlServer</code> internal <code>onOffChangesOfLevelCommands</code> on every matter.js upgrade: <code>MatterbridgeOnOffServer</code> relies on it to keep the <code>*WithOnOff</code> on/off calls away from the plugins.</li>
 <li>Re-run the thermostat CHIP tests (<code>TC_TSTAT_4_3.py</code>) for the new host-clock time source.</li>
 <li>Upstream candidates still open: OnOff 1, CT 3, CT 6, HS 3 (CurrentHue ring and Longest tie), HS 8, EVSE <code>SetTargets</code>, Closure Dimension <code>SetTarget.Speed</code>, the extra Acl <code>Changed</code> event on legacy list writes (blocks <code>TC_ACL_2_6.py</code>).</li>
 </ul>

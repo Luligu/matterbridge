@@ -37,7 +37,6 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Development Breaking changes
 
-- [core]: A `LevelControl` `*WithOnOff` command that turns the device on or off now also runs the `OnOff.on` / `OnOff.off` handlers and emits the `on` / `off` command observables (matter.js 0.18.2). A plugin should not also turn the device on or off in its `*WithOnOff` handler.
 - [core]: `MoveToHue`, `MoveHue`, `StepHue` and `MoveToHueAndSaturation` set `EnhancedColorMode` to 0 (`CurrentHueAndCurrentSaturation`), so read `currentHue` when `enhancedColorMode` is 0 and `enhancedCurrentHue` when it is 3.
 - [core]: `IdentifyTime` is reset to 0 at startup: the `identifyTime` argument of `createDefaultIdentifyClusterServer()` and the device `identifyTime` options no longer survive startup.
 
@@ -63,6 +62,9 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Fixed
 
+- [core]: Apply `StartUpOnOff.Toggle` exactly once on direct ServerNode endpoints.
+- [core]: Clamp `StartUpCurrentLevel` to the configured level limits at startup to prevent endpoint initialization failures.
+- [core]: A `LevelControl` `*WithOnOff` command that turns the device on or off reaches the plugin only as itself: the `OnOff.on` / `OnOff.off` handlers and observables no longer run for it (matter.js 0.18.2 calls `OnOffServer.on()` / `off()`).
 - [core]: Include all ready descendants in `PowerSource.EndpointList` at startup.
 - [core]: Include all descendant endpoints in the Bridged Node Descriptor `PartsList`.
 - [core]: Stop showing a node as advertising once matter.js closes its commissioning window (48 hours uncommissioned, 15 minutes commissioned, since matter.js v.0.18.0).

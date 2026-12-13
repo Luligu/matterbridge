@@ -3,7 +3,7 @@
  * @description This file contains the MatterbridgeOnOffServer class of Matterbridge.
  * @author Luca Liguori
  * @created 2026-03-28
- * @version 1.2.0
+ * @version 1.2.1
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -22,7 +22,9 @@
  */
 
 import type { MaybePromise } from '@matter/general';
+import { LevelControlServer } from '@matter/node/behaviors/level-control';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
+import { AggregatorEndpoint } from '@matter/node/endpoints/aggregator';
 import { OnOff } from '@matter/types/clusters/on-off';
 
 import type { MatterbridgeEndpoint } from '../matterbridgeEndpoint.js';
@@ -36,26 +38,23 @@ import { isSoftwareUpdateBoot, MatterbridgeServer } from './matterbridgeServer.j
  *
  * On/Off Cluster (0x0006) commands (Matter 1.6.1):
  *
- * Timers: there are no transitions (no managedTransitionTimeHandling), but with the LT feature matter.js always runs a 100 ms
- * periodic timer for the onTime countdown (OnWithTimedOff) and one for the offWaitTime countdown, plus a one-shot timer for a
- * scene recall with a transition time. Every Toggle and LT path ends in this.on()/this.off(), and so does a LevelControl WithOnOff
- * command that changes OnOff (matter.js 0.18.2 and later), so the overridden on()/off() below run: the OnOff.on / OnOff.off handler
- * and the on / off command observable fire every time. The handlers run outer command first, the observables inner command first:
+ * With Lighting, matter.js creates 100 ms timers on demand for OnTime and OffWaitTime. A one-shot timer
+ * can delay a scene change. In production, handlers run before command processing and nested commands
+ * emit their observables first. MATTERBRIDGE_CHIP_TEST bypasses plugin handlers and observables.
  * - Toggle: handlers 'toggle', then 'on' or 'off'; observables 'on' or 'off', then 'toggle'.
  * - OnWithTimedOff: handlers 'onWithTimedOff', then 'on'; observables 'on', then 'onWithTimedOff'. When discarded or when it only
  *   lowers offWaitTime (see below), only the 'onWithTimedOff' handler runs.
  * - onTime countdown expiry: 'off', with a local context (context.fabric === undefined).
  * - OffWithEffect: handlers 'offWithEffect', then 'off'; observables 'off', then 'offWithEffect'.
- * - OnWithRecallGlobalScene: handlers 'onWithRecallGlobalScene', then 'on'; observables 'on', then 'onWithRecallGlobalScene'. When
- *   discarded because globalSceneControl is true, only the 'onWithRecallGlobalScene' handler runs.
- * - Scene recall: 'on' or 'off' (delayed by the scene transition time).
- * - LevelControl MoveToLevelWithOnOff, MoveWithOnOff and StepWithOnOff: 'on' when the device is off and the target is above MinLevel,
- *   'off' when the level reaches MinLevel (see MatterbridgeLevelControlServer for the order of the handlers and observables).
- * A plugin that forwards On/Off to a device should subscribeCommand only 'on' and 'off': this covers Toggle, every LT path and the
- * LevelControl WithOnOff commands without double events, and it must not drop the local-context 'off' of the timer expiry. Do not
- * subscribeAttribute onTime/offWaitTime: they change every 100 ms while a countdown is running.
- * The plugin handler of a command runs before matter.js processes it, so it also runs for the discarded and partially applied
- * cases below; the command observables are emitted only for executed commands.
+ * - OnWithRecallGlobalScene runs only its handler when GlobalSceneControl is true. Otherwise, applying the
+ *   scene can call on() or off() if the stored state differs. matter.js 0.18.2 then always calls on() before
+ *   emitting onWithRecallGlobalScene, even if the scene just turned the device off.
+ * - Scene recall calls on() or off() only for a state change, after any scene transition delay.
+ *
+ * Plugins forwarding on/off changes can subscribe to 'on' and 'off'. Keep the local timer-expiry 'off'
+ * and allow for repeated calls during global scene recall. OnTime and OffWaitTime can change every 100 ms.
+ * For LevelControl WithOnOff changes, forward the level command itself. Matterbridge suppresses the nested
+ * OnOff handlers and observables while retaining the base server's scene and timer behavior.
  *
  * - Off (0x00) [M]:
  *     request: {}
@@ -94,26 +93,22 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   declare readonly endpoint: MatterbridgeEndpoint;
 
   /**
-   * Re-applies StartUpOnOff on restart.
+   * Applies StartUpOnOff to bridged Lighting endpoints on restart.
    *
-   * matter.js guards its own StartUpOnOff startup logic with `!this.endpoint.ownerOfType(AggregatorEndpoint)`
-   * (matter.js PR #3048), so it never runs for a bridged endpoint — and every Matterbridge device sits under
-   * the aggregator. That guard has no basis in the specification: Matter 1.6.1 Application Cluster § 1.5.6.6 excludes only OTA
-   * reboots, and Matter 1.6.1 Core § 7.12.1 counts "a program restart" as a restart. The attribute is still advertised as
-   * supported (OO.S.A4003), so without this override a controller can write it, read it back, and never see
-   * it take effect — which also fails Test_TC_OO_2_4.
+   * On power-up, StartUpOnOff selects Off, On, Toggle or the previous state (null). OTA reboots preserve the
+   * previous state (Matter 1.6.1 Application Cluster § 1.5.6.6). Matterbridge also applies this setting on a
+   * program restart, which counts as a restart for persistence (Matter 1.6.1 Core § 7.12.1).
+   * The factory defaults to null. A plugin or controller can supply a different value.
    *
-   * StartUpOnOff defaults to null in createDefaultOnOffClusterServer(), and null means "keep the previous
-   * value", so this is a no-op unless a controller has explicitly written a non-null value — which is exactly
-   * the request the attribute exists to express. matter.js 0.18.2 documents
-   * the guard as intended (a bridged device applies its own startup state), so this override is permanent: in Matterbridge
-   * the bridge is that device.
+   * matter.js 0.18.2 applies StartUpOnOff outside aggregators. Matterbridge handles only endpoints under
+   * an aggregator so Toggle runs exactly once in either topology (OO.S.A4003, Test_TC_OO_2_4).
    *
    * @returns {MaybePromise} The result of the base class initialization.
    */
   override initialize(): MaybePromise {
     const result = super.initialize();
-    if (this.features.lighting && !isSoftwareUpdateBoot(this.env)) {
+    // Matter 1.6.1 Application Cluster § 1.5.6.6: Preserve OnOff after OTA. On other starts, handle only the endpoints skipped by matter.js.
+    if (this.features.lighting && this.endpoint.ownerOfType(AggregatorEndpoint) && !isSoftwareUpdateBoot(this.env)) {
       const startUpOnOff = this.state.startUpOnOff ?? null;
       if (startUpOnOff !== null) {
         const currentOnOff = this.state.onOff;
@@ -131,15 +126,19 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
    * The On command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
    *
    * @remarks
-   * Since matter.js 0.18.2 this also runs when a LevelControl WithOnOff command turns the device on (Matter 1.6.1 Application
-   * Cluster § 1.6.4.1.2 and § 1.6.4.1.4): after the LevelControl handler and before the new level is applied, so CurrentLevel
-   * still holds the old level (`attributes` is the On/Off cluster state and has no level). The context is the LevelControl command's own: the same transaction, and the fabric and subject of
-   * the controller that sent it. See the MatterbridgeLevelControlServer class documentation.
+   * For a WithOnOff target above MinLevel, matter.js 0.18.2 turns an off device on before changing the level
+   * (Matter 1.6.1 Application Cluster § 1.6.7.6, § 1.6.4.1.4). The base server sets GlobalSceneControl and
+   * clears OffWaitTime when OnTime is zero. Matterbridge suppresses the nested OnOff.on handler and observable.
    */
   override async on(): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
       // Matter 1.6.1 Application Cluster § 1.5.7.2.1: "on receipt of the On command, a server SHALL set the OnOff attribute to TRUE." "Additionally, when the OnTime and OffWaitTime attributes are both supported, if the value of the OnTime attribute is equal to 0, the server SHALL set the OffWaitTime attribute to 0."
+      await super.on();
+      return;
+    }
+    if (this.#calledByLevelCommand()) {
+      // Matter 1.6.1 Application Cluster § 1.5.7.2.1, § 1.5.6.3: Apply On and its timer and scene effects without forwarding a second plugin command.
       await super.on();
       return;
     }
@@ -165,15 +164,19 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
    * The Off command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
    *
    * @remarks
-   * Since matter.js 0.18.2 this also runs when a LevelControl WithOnOff command takes the level to MinLevel (Matter 1.6.1
-   * Application Cluster § 1.6.4.1.2 and § 1.6.4.1.4): when the command's transaction commits, after the LevelControl handler and its command
-   * observable. The context is the LevelControl command's own: the same transaction, and the fabric and subject of the controller
-   * that sent it. The pending CurrentLevel is already MinLevel, while `endpoint.getAttribute()` still reads the old committed level. See the MatterbridgeLevelControlServer class documentation.
+   * When a WithOnOff command reaches MinLevel, matter.js 0.18.2 turns an on device off at commit
+   * (Matter 1.6.1 Application Cluster § 1.6.7.6). The base server clears OnTime and can start the OffWaitTime
+   * countdown. Matterbridge suppresses the nested OnOff.off handler and observable.
    */
   override async off(): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
       // Matter 1.6.1 Application Cluster § 1.5.7.1.1: "On receipt of the Off command, a server SHALL set the OnOff attribute to FALSE." "Additionally, when the OnTime attribute is supported, the server SHALL set the OnTime attribute to 0."
+      await super.off();
+      return;
+    }
+    if (this.#calledByLevelCommand()) {
+      // Matter 1.6.1 Application Cluster § 1.5.7.1.1: Apply Off and clear OnTime without forwarding a second plugin command.
       await super.off();
       return;
     }
@@ -224,7 +227,9 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   /**
    * Forwards OffWithEffect requests to the Matterbridge command handler.
    *
-   * The OffWithEffect command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
+   * The offWithEffect observable follows the nested off observable. Even when GlobalSceneControl is false,
+   * matter.js 0.18.2 calls off() and clears OnTime, although only OnOff should change in that case
+   * (Matter 1.6.1 Application Cluster § 1.5.7.4.3).
    *
    * @param {OnOff.OffWithEffectRequest} request - Off-with-effect request payload.
    */
@@ -256,7 +261,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   /**
    * Forwards OnWithRecallGlobalScene requests to the Matterbridge command handler.
    *
-   * The OnWithRecallGlobalScene command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
+   * The onWithRecallGlobalScene observable follows the nested commands and is omitted for a discarded request.
    */
   override async onWithRecallGlobalScene(): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
@@ -287,14 +292,15 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
   /**
    * Forwards OnWithTimedOff requests to the Matterbridge command handler.
    *
-   * The OnWithTimedOff command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
+   * The onWithTimedOff observable follows the nested on command. Discarded requests and requests that
+   * only update OffWaitTime do not emit it.
    *
    * @param {OnOff.OnWithTimedOffRequest} request - On-with-timed-off request payload.
    */
   override async onWithTimedOff(request: OnOff.OnWithTimedOffRequest): Promise<void> {
     // v8 ignore next - forwarder gated off under MATTERBRIDGE_CHIP_TEST
     if (process.env.MATTERBRIDGE_CHIP_TEST) {
-      // Matter 1.6.1 Application Cluster § 1.5.7.6.4: "if the AcceptOnlyWhenOn sub-field of the OnOffControl field is set to 1, and the value of the OnOff attribute is equal to FALSE, the command SHALL be discarded." Otherwise OnTime and OffWaitTime are adjusted as specified and OnOff is set to TRUE.
+      // Matter 1.6.1 Application Cluster § 1.5.7.6.4: Discard AcceptOnlyWhenOn while off. If still eligible and off with positive OffWaitTime, take the smaller wait and stay off. Otherwise update both timers and turn on.
       await super.onWithTimedOff(request);
       return;
     }
@@ -317,9 +323,22 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
     const discarded = request.onOffControl.acceptOnlyWhenOn && !this.state.onOff;
     const delayedOff = this.state.offWaitTime > 0 && !this.state.onOff;
     const executes = !discarded && !delayedOff;
-    // Matter 1.6.1 Application Cluster § 1.5.7.6.4: "if the AcceptOnlyWhenOn sub-field of the OnOffControl field is set to 1, and the value of the OnOff attribute is equal to FALSE, the command SHALL be discarded." Otherwise OnTime and OffWaitTime are adjusted as specified and OnOff is set to TRUE.
+    // Matter 1.6.1 Application Cluster § 1.5.7.6.4: Discard AcceptOnlyWhenOn while off. If still eligible and off with positive OffWaitTime, take the smaller wait and stay off. Otherwise update both timers and turn on.
     await super.onWithTimedOff(request);
     // Emit only when the command was executed.
     if (executes) this.endpoint.emitCommand(OnOff, 'onWithTimedOff', request, this.context);
+  }
+
+  /**
+   * Checks for a LevelControl WithOnOff marker on this endpoint's current transaction.
+   *
+   * matter.js 0.18.2 adds the marker before calling on() or off(). It identifies the transaction, so a
+   * separate OnOff call sharing the marker would also bypass plugin forwarding.
+   *
+   * @returns {boolean} True while LevelControl marks this transaction as changing OnOff.
+   */
+  #calledByLevelCommand(): boolean {
+    if (!this.endpoint.behaviors.has(LevelControlServer)) return false;
+    return this.endpoint.behaviors.internalsOf(LevelControlServer).onOffChangesOfLevelCommands.has(this.context.transaction);
   }
 }

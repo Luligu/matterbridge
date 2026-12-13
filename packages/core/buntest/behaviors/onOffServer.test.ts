@@ -9,15 +9,17 @@ const MATTER_PORT = 13000;
 
 import { describe, expect, spyOn, test } from 'bun:test';
 
+import { CommonNumberTag } from '@matter/node';
 import { OnOffBaseServer } from '@matter/node/behaviors/on-off';
 import { OnOff } from '@matter/types/clusters/on-off';
-import { addBridgedDevice, aggregator } from '@matterbridge/test-utils/buntest/matter';
+import { addBridgedDevice, addDevice, aggregator, server } from '@matterbridge/test-utils/buntest/matter';
 import { setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { getOffWithEffectRequest, getOnWithTimedOffRequest } from '@matterbridge/test-utils/matter';
 
 import { MatterbridgeOnOffServer } from '../../src/behaviors/onOffServer.js';
-import { bridge, bridgedNode, extendedColorLight, lightSensor, occupancySensor, powerSource } from '../../src/matterbridgeDeviceTypes.js';
+import { bridge, bridgedNode, extendedColorLight, lightSensor, occupancySensor, onOffLight, powerSource } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
+import { getSemtag } from '../../src/matterbridgeEndpointHelpers.js';
 import { expectCommand, recordCommand, useServerNode } from '../bunUtils.js';
 
 await setupTest(NAME, false);
@@ -194,6 +196,19 @@ describe('MatterbridgeOnOffServer', () => {
       onWithRecallGlobalScene.mockRestore();
     }
     for (const recorded of calls) expect(recorded).toHaveLength(0);
+  });
+
+  // Matter 1.6.1 Application Cluster § 1.5.6.6: Toggle must invert the previous state exactly once, including outside an aggregator.
+  test.each([
+    ['off', false],
+    ['on', true],
+  ] as const)('applies StartUpOnOff Toggle once on a direct ServerNode endpoint starting %s', async (label, initial) => {
+    const tagList = [getSemtag(initial ? CommonNumberTag.Two : CommonNumberTag.One)];
+    const device = new MatterbridgeEndpoint([onOffLight], { id: `suDirectToggle${label}`, mode: 'matter', tagList });
+    device.createDefaultOnOffClusterServer(initial, false, 0, 0, OnOff.StartUpOnOff.Toggle);
+    device.addRequiredClusterServers();
+    expect(await addDevice(server, device)).toBeTruthy();
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(!initial);
   });
 
   test('StartUpOnOff does not apply without the Lighting feature', async () => {

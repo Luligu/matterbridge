@@ -8,7 +8,6 @@ const NAME = 'LevelControlServer';
 const MATTER_PORT = 13100;
 const MATTER_CREATE_ONLY = true;
 
-import { LevelControlServer } from '@matter/node/behaviors/level-control';
 import { LevelControl } from '@matter/types/clusters/level-control';
 import { OnOff } from '@matter/types/clusters/on-off';
 import { getMoveRequest, getMoveToLevelRequest, getStepRequest, getStopRequest } from '@matterbridge/test-utils/matter';
@@ -26,7 +25,6 @@ import { setupTest } from '@matterbridge/test-utils/vitest/setup';
 
 import { bridge, bridgedNode, extendedColorLight, lightSensor, occupancySensor, onOffPlugInUnit, powerSource } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
-import type { CommandHandlerPayload } from '../../src/matterbridgeEndpointCommandHandler.js';
 import { expectCommand } from '../vitestUtils.js';
 
 // Setup the test environment
@@ -247,70 +245,92 @@ describe('MatterbridgeLevelControlServer', () => {
     expect(noOnOffCluster.getAttribute(LevelControl, 'currentLevel')).toBe(100);
   });
 
-  test('should run the OnOff handlers of a WithOnOff command in the context of the level command', async () => {
-    const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'withOnOffContext' });
-    device.createDefaultBridgedDeviceBasicInformationClusterServer('withOnOffContext', 'SN-withOnOffContext');
+  test('should forward a WithOnOff command that changes OnOff only as itself, without the OnOff handlers and observables', async () => {
+    const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'withOnOffOnly' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('withOnOffOnly', 'SN-withOnOffOnly');
     device.addRequiredClusterServers();
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
 
-    // Each handler records its context, the OnOff attribute it receives, and the committed and pending CurrentLevel.
-    const calls: { command: string; context: CommandHandlerPayload['context']; attributes: Record<string, unknown>; committedLevel: unknown; pendingLevel: unknown }[] = [];
-    const record =
-      (command: string) =>
-      (data: CommandHandlerPayload): void => {
-        const context = data.context;
-        if (!context) throw new Error(`${command}: no context`);
-        calls.push({
-          command,
-          context,
-          attributes: { ...(data.attributes as Record<string, unknown>) },
-          committedLevel: device.getAttribute(LevelControl, 'currentLevel'),
-          pendingLevel: device.agentFor(context).get(LevelControlServer).state.currentLevel,
-        });
-      };
-    device.addCommandHandler('LevelControl.moveToLevelWithOnOff', record('moveToLevelWithOnOff'));
-    device.addCommandHandler('OnOff.on', record('on'));
-    device.addCommandHandler('OnOff.off', record('off'));
-
-    // Turn on: the OnOff.on handler runs after the level handler, in the same context, before the new level is applied.
+    // Every handler and observable records its name, so the test sees both what runs and in which order.
+    const handlers: string[] = [];
+    const observables: string[] = [];
+    for (const command of ['moveToLevelWithOnOff', 'moveWithOnOff', 'stepWithOnOff', 'stopWithOnOff'] as const) {
+      device.addCommandHandler(`LevelControl.${command}`, () => {
+        handlers.push(command);
+      });
+      device.subscribeCommand('LevelControl', command, () => {
+        observables.push(command);
+      });
+    }
+    for (const command of ['on', 'off', 'toggle'] as const) {
+      device.addCommandHandler(`OnOff.${command}`, () => {
+        handlers.push(command);
+      });
+      device.subscribeCommand('OnOff', command, () => {
+        observables.push(command);
+      });
+    }
+    const expectForwarded = (expected: string[]): void => {
+      expect(handlers).toEqual(expected);
+      expect(observables).toEqual(expected);
+      handlers.length = 0;
+      observables.length = 0;
+    };
+    const expectState = (onOff: boolean, currentLevel: number): void => {
+      expect(device.getAttribute(OnOff, 'onOff')).toBe(onOff);
+      expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(currentLevel);
+    };
     await device.setAttribute(OnOff, 'onOff', false);
     await device.setAttribute(LevelControl, 'currentLevel', 50);
+    expectForwarded([]);
+
+    // MoveToLevelWithOnOff: turn on above MinLevel, then turn off at MinLevel.
     await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(150, 0, false));
-    expect(calls.map((call) => call.command)).toEqual(['moveToLevelWithOnOff', 'on']);
-    const [levelOn, on] = calls;
-    expect(on.context).toBe(levelOn.context);
-    expect(on.context?.transaction).toBe(levelOn.context?.transaction);
-    expect(on.context?.fabric).toBeDefined();
-    expect(on.context?.fabric).toBe(levelOn.context?.fabric);
-    expect(on.context?.subject).toEqual(levelOn.context?.subject);
-    // The attributes are the On/Off cluster state, without the level; both the committed and the pending CurrentLevel are the old level.
-    expect(on.attributes.onOff).toBe(false);
-    expect(on.attributes.currentLevel).toBeUndefined();
-    expect(on.committedLevel).toBe(50);
-    expect(on.pendingLevel).toBe(50);
-    expect(device.getAttribute(OnOff, 'onOff')).toBe(true);
-    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(150);
-
-    // Turn off: the OnOff.off handler runs at commit, in the same context; the pending CurrentLevel is MinLevel, the committed one is still the old level.
-    calls.length = 0;
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(true, 150);
     await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(1, 0, false));
-    expect(calls.map((call) => call.command)).toEqual(['moveToLevelWithOnOff', 'off']);
-    const [levelOff, off] = calls;
-    expect(off.context).toBe(levelOff.context);
-    expect(off.context?.transaction).toBe(levelOff.context?.transaction);
-    expect(off.context?.fabric).toBeDefined();
-    expect(off.context?.fabric).toBe(levelOff.context?.fabric);
-    expect(off.attributes.onOff).toBe(true);
-    expect(off.committedLevel).toBe(150);
-    expect(off.pendingLevel).toBe(1);
-    expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
-    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(1);
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(false, 1);
 
-    // A plain On command gets its own context, so only the handler order tells it from a WithOnOff command.
-    calls.length = 0;
+    // MoveWithOnOff: Up turns on, Down reaches MinLevel and turns off.
+    await device.invokeBehaviorCommand(LevelControl, 'moveWithOnOff', getMoveRequest(LevelControl.MoveMode.Up, 5, false));
+    expectForwarded(['moveWithOnOff']);
+    expectState(true, 254);
+    await device.invokeBehaviorCommand(LevelControl, 'moveWithOnOff', getMoveRequest(LevelControl.MoveMode.Down, 5, false));
+    expectForwarded(['moveWithOnOff']);
+    expectState(false, 1);
+
+    // StepWithOnOff: Up turns on, Down to MinLevel turns off.
+    await device.invokeBehaviorCommand(LevelControl, 'stepWithOnOff', getStepRequest(LevelControl.StepMode.Up, 20, 0, false));
+    expectForwarded(['stepWithOnOff']);
+    expectState(true, 21);
+    await device.invokeBehaviorCommand(LevelControl, 'stepWithOnOff', getStepRequest(LevelControl.StepMode.Down, 20, 0, false));
+    expectForwarded(['stepWithOnOff']);
+    expectState(false, 1);
+
+    // Commands that do not change OnOff: already off at MinLevel, already on above it, and StopWithOnOff.
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(1, 0, false));
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(false, 1);
     await device.invokeBehaviorCommand(OnOff, 'on');
-    expect(calls.map((call) => call.command)).toEqual(['on']);
-    expect(calls[0].context).not.toBe(levelOff.context);
+    expectForwarded(['on']);
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(100, 0, false));
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(true, 100);
+    await device.invokeBehaviorCommand(LevelControl, 'stopWithOnOff', getStopRequest(false));
+    expectForwarded(['stopWithOnOff']);
+    expectState(true, 100);
+
+    // The On/Off commands still reach the OnOff handlers and observables (observables inner command first for Toggle).
+    await device.invokeBehaviorCommand(OnOff, 'off');
+    expectForwarded(['off']);
+    expectState(false, 100);
+    await device.invokeBehaviorCommand(OnOff, 'toggle');
+    expect(handlers).toEqual(['toggle', 'on']);
+    expect(observables).toEqual(['on', 'toggle']);
+    handlers.length = 0;
+    observables.length = 0;
+    expectState(true, 100);
   });
 
   describe('StartUpCurrentLevel', () => {
@@ -347,6 +367,22 @@ describe('MatterbridgeLevelControlServer', () => {
 
     it('leaves CurrentLevel untouched when the startup value already matches', async () => {
       expect(await addLight('suLevelSame', 100, 100)).toBe(100);
+    });
+
+    // Exercise a plugin-supplied range narrower than the standard Lighting range of 1..254.
+    // Matter 1.6.1 Application Cluster § 1.6.6: CurrentLevel must remain within MinLevel..MaxLevel after startup.
+    it.each([
+      [5, 10],
+      [150, 150],
+      [230, 200],
+    ] as const)('keeps CurrentLevel within 10..200 for StartUpCurrentLevel %i', async (startup, expected) => {
+      const id = `suLevelRange${startup}`;
+      const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id });
+      device.createDefaultBridgedDeviceBasicInformationClusterServer(id, `SN-${id}`);
+      device.createDefaultLevelControlClusterServer(100, 10, 200, null, startup);
+      device.addRequiredClusterServers();
+      expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+      expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(expected);
     });
 
     it('does not apply without the Lighting feature', async () => {
