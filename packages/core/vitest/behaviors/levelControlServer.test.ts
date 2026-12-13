@@ -8,6 +8,7 @@ const NAME = 'LevelControlServer';
 const MATTER_PORT = 13100;
 const MATTER_CREATE_ONLY = true;
 
+import { LevelControlServer } from '@matter/node/behaviors/level-control';
 import { LevelControl } from '@matter/types/clusters/level-control';
 import { OnOff } from '@matter/types/clusters/on-off';
 import { getMoveRequest, getMoveToLevelRequest, getStepRequest, getStopRequest } from '@matterbridge/test-utils/matter';
@@ -25,6 +26,7 @@ import { setupTest } from '@matterbridge/test-utils/vitest/setup';
 
 import { bridge, bridgedNode, extendedColorLight, lightSensor, occupancySensor, onOffPlugInUnit, powerSource } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
+import type { CommandHandlerPayload } from '../../src/matterbridgeEndpointCommandHandler.js';
 import { expectCommand } from '../vitestUtils.js';
 
 // Setup the test environment
@@ -215,7 +217,7 @@ describe('MatterbridgeLevelControlServer', () => {
     expect(await invokeAll(([, request]): object => Object.assign(request(false), masked))).toEqual(names);
     expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(254);
 
-    // Without the OnOff feature, matter.js still executes while OnOff is false: pin both state and emission.
+    // Without the OnOff feature, ExecuteIfOff still applies while OnOff is false (Matter 1.6.1 § 1.6.4.1.3, § 1.6.6.9; matter.js 0.18.2): skipped, no emission.
     const noOnOffFeature = new MatterbridgeEndpoint([bridgedNode, bridge], { id: 'executeIfOffLevelNoOnOffFeature' });
     noOnOffFeature.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffLevelNoOnOffFeature', 'SN-executeIfOffLevelNoOnOffFeature');
     noOnOffFeature.createOnOffClusterServer(false);
@@ -227,8 +229,8 @@ describe('MatterbridgeLevelControlServer', () => {
       noFeatureEmitted.push('moveToLevel');
     });
     await noOnOffFeature.invokeBehaviorCommand(LevelControl, 'moveToLevel', getMoveToLevelRequest(100, 0, false));
-    expect(noFeatureEmitted).toEqual(['moveToLevel']);
-    expect(noOnOffFeature.getAttribute(LevelControl, 'currentLevel')).toBe(100);
+    expect(noFeatureEmitted).toEqual([]);
+    expect(noOnOffFeature.getAttribute(LevelControl, 'currentLevel')).toBe(50);
 
     // Without an OnOff cluster on the endpoint, commands always execute and emit.
     const noOnOffCluster = new MatterbridgeEndpoint([bridgedNode, bridge], { id: 'executeIfOffLevelNoOnOff' });
@@ -243,6 +245,72 @@ describe('MatterbridgeLevelControlServer', () => {
     await noOnOffCluster.invokeBehaviorCommand(LevelControl, 'moveToLevel', getMoveToLevelRequest(100, 0, false));
     expect(noClusterEmitted).toEqual(['moveToLevel']);
     expect(noOnOffCluster.getAttribute(LevelControl, 'currentLevel')).toBe(100);
+  });
+
+  test('should run the OnOff handlers of a WithOnOff command in the context of the level command', async () => {
+    const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'withOnOffContext' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('withOnOffContext', 'SN-withOnOffContext');
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+
+    // Each handler records its context, the OnOff attribute it receives, and the committed and pending CurrentLevel.
+    const calls: { command: string; context: CommandHandlerPayload['context']; attributes: Record<string, unknown>; committedLevel: unknown; pendingLevel: unknown }[] = [];
+    const record =
+      (command: string) =>
+      (data: CommandHandlerPayload): void => {
+        const context = data.context;
+        if (!context) throw new Error(`${command}: no context`);
+        calls.push({
+          command,
+          context,
+          attributes: { ...(data.attributes as Record<string, unknown>) },
+          committedLevel: device.getAttribute(LevelControl, 'currentLevel'),
+          pendingLevel: device.agentFor(context).get(LevelControlServer).state.currentLevel,
+        });
+      };
+    device.addCommandHandler('LevelControl.moveToLevelWithOnOff', record('moveToLevelWithOnOff'));
+    device.addCommandHandler('OnOff.on', record('on'));
+    device.addCommandHandler('OnOff.off', record('off'));
+
+    // Turn on: the OnOff.on handler runs after the level handler, in the same context, before the new level is applied.
+    await device.setAttribute(OnOff, 'onOff', false);
+    await device.setAttribute(LevelControl, 'currentLevel', 50);
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(150, 0, false));
+    expect(calls.map((call) => call.command)).toEqual(['moveToLevelWithOnOff', 'on']);
+    const [levelOn, on] = calls;
+    expect(on.context).toBe(levelOn.context);
+    expect(on.context?.transaction).toBe(levelOn.context?.transaction);
+    expect(on.context?.fabric).toBeDefined();
+    expect(on.context?.fabric).toBe(levelOn.context?.fabric);
+    expect(on.context?.subject).toEqual(levelOn.context?.subject);
+    // The attributes are the On/Off cluster state, without the level; both the committed and the pending CurrentLevel are the old level.
+    expect(on.attributes.onOff).toBe(false);
+    expect(on.attributes.currentLevel).toBeUndefined();
+    expect(on.committedLevel).toBe(50);
+    expect(on.pendingLevel).toBe(50);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(true);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(150);
+
+    // Turn off: the OnOff.off handler runs at commit, in the same context; the pending CurrentLevel is MinLevel, the committed one is still the old level.
+    calls.length = 0;
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(1, 0, false));
+    expect(calls.map((call) => call.command)).toEqual(['moveToLevelWithOnOff', 'off']);
+    const [levelOff, off] = calls;
+    expect(off.context).toBe(levelOff.context);
+    expect(off.context?.transaction).toBe(levelOff.context?.transaction);
+    expect(off.context?.fabric).toBeDefined();
+    expect(off.context?.fabric).toBe(levelOff.context?.fabric);
+    expect(off.attributes.onOff).toBe(true);
+    expect(off.committedLevel).toBe(150);
+    expect(off.pendingLevel).toBe(1);
+    expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
+    expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(1);
+
+    // A plain On command gets its own context, so only the handler order tells it from a WithOnOff command.
+    calls.length = 0;
+    await device.invokeBehaviorCommand(OnOff, 'on');
+    expect(calls.map((call) => call.command)).toEqual(['on']);
+    expect(calls[0].context).not.toBe(levelOff.context);
   });
 
   describe('StartUpCurrentLevel', () => {

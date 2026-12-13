@@ -355,7 +355,7 @@ describe('VideoDoorbell', () => {
     expect(doorbellChild).toBeDefined();
 
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
-    expect(doorbellChild?.getAttribute(Identify, 'identifyTime')).toBe(5);
+    expect(doorbellChild?.getAttribute(Identify, 'identifyTime')).toBe(0);
     expect(doorbellChild?.getAttribute(Identify, 'identifyType')).toBe(Identify.IdentifyType.VisibleIndicator);
   });
 
@@ -367,7 +367,7 @@ describe('VideoDoorbell', () => {
     expect(cameraChild?.hasClusterServer(Identify.id)).toBeTruthy();
 
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
-    expect(cameraChild?.getAttribute(Identify, 'identifyTime')).toBe(5);
+    expect(cameraChild?.getAttribute(Identify, 'identifyTime')).toBe(0);
     expect(cameraChild?.getAttribute(Identify, 'identifyType')).toBe(Identify.IdentifyType.VisibleIndicator);
   });
 

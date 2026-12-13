@@ -31,12 +31,28 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [3.11.8] - Dev branch
 
+### Development News
+
+- [matter.js]: See [Matter.js 0.18.2](Matter.js-0.18.2.md) for the changes that affect Matterbridge and the status of the conformance issues opened in 0.18.1.
+
+### Development Breaking changes
+
+- [core]: A `LevelControl` `*WithOnOff` command that turns the device on or off now also runs the `OnOff.on` / `OnOff.off` handlers and emits the `on` / `off` command observables (matter.js 0.18.2). A plugin should not also turn the device on or off in its `*WithOnOff` handler.
+- [core]: `MoveToHue`, `MoveHue`, `StepHue` and `MoveToHueAndSaturation` set `EnhancedColorMode` to 0 (`CurrentHueAndCurrentSaturation`), so read `currentHue` when `enhancedColorMode` is 0 and `enhancedCurrentHue` when it is 3.
+- [core]: `IdentifyTime` is reset to 0 at startup: the `identifyTime` argument of `createDefaultIdentifyClusterServer()` and the device `identifyTime` options no longer survive startup.
+
 ### Changed
 
+- [matterbridge]: Bump `@matter/main` to v.0.18.2.
+- [core]: Bump `werift` to v.0.29.4.
+- [core]: Remove the `MatterbridgeColorControlServer` `moveSaturationLogic()` and `moveColorLogic()` overrides: matter.js 0.18.2 sets the `MoveSaturation` and `MoveColor` limits itself.
+- [core]: Document the matter.js 0.18.2 `LevelControl` and `ColorControl` behavior in the `MatterbridgeLevelControlServer`, `MatterbridgeOnOffServer` and `MatterbridgeColorControlServer` JSDoc.
+- [core]: Move the command reference of `MatterbridgeOnOffServer`, `MatterbridgeLevelControlServer` and `MatterbridgeColorControlServer` into their class JSDoc, so it ships in the `.d.ts` files for plugin developers.
+- [chip]: Enable `TC_ACL_2_8.py`, now passing with matter.js 0.18.2; `TC_ACL_2_6.py` stays skipped for an extra Acl `Changed` event on legacy list writes.
 - [core]: Log the startup time, run count and total runtime immediately after the `Matterbridge is starting...` message.
 - [matterbridge]: Bump `@types/node` to v.26.6.12.
 - [matterbridge]: Bump `marked` to v.18.4.1.
-- [matterbridge]: Bump `jsdom` to v.31.2.0.
+- [matterbridge]: Bump `jsdom` to v.31.3.0.
 - [matterbridge]: Bump `oxlint` to v.1.97.0.
 - [matterbridge]: Bump `oxfmt` to v.0.82.0.
 - [core]: Bump `express-rate-limit` to v.8.7.6.

@@ -23,84 +23,6 @@
 
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 
-/*
- * Level Control Cluster (0x0008) commands (Matter 1.6.1):
- * (effectiveExecuteIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : state.options.executeIfOff)
- *
- * Transitions: managedTransitionTimeHandling is false, so matter.js does not run
- * transitions and sets the end value at once:
- * - MoveToLevel and Step (and their WithOnOff variants): currentLevel is set to the final target (clipped to MinLevel..MaxLevel).
- * - Move Up/Down (and MoveWithOnOff): the target is ±Infinity, so currentLevel jumps to MaxLevel/MinLevel at once.
- * - Stop (and StopWithOnOff): no transition is running, so no attribute changes.
- * A plugin that forwards Move/Stop to a device must use subscribeCommand: the attributes only show the jump to MaxLevel/MinLevel.
- * The command observables are emitted only for executed commands: never when skipped by ExecuteIfOff while off.
- *
- * - MoveToLevel (0x00) [M]:
- *     request: LevelControl.MoveToLevelRequest {
- *       level: number (uint8, 0..254),
- *       transitionTime: number | null (uint16, 1/10 s),
- *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *     }
- *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
- *
- * - Move (0x01) [M]:
- *     request: LevelControl.MoveRequest {
- *       moveMode: LevelControl.MoveMode (0 = Up, 1 = Down),
- *       rate: number | null (uint8, units/s),
- *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *     }
- *     skipped if:
- *       - request.rate === 0 (INVALID_COMMAND)
- *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
- *
- * - Step (0x02) [M]:
- *     request: LevelControl.StepRequest {
- *       stepMode: LevelControl.StepMode (0 = Up, 1 = Down),
- *       stepSize: number (uint8),
- *       transitionTime: number | null (uint16, 1/10 s),
- *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *     }
- *     skipped if:
- *       - request.stepSize === 0 (INVALID_COMMAND)
- *       - onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
- *
- * - Stop (0x03) [M]:
- *     request: LevelControl.StopRequest {
- *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
- *     }
- *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
- *
- * - MoveToLevelWithOnOff (0x04) [M]:
- *     request: LevelControl.MoveToLevelRequest (same fields as MoveToLevel; also updates OnOff)
- *     skipped if: never (ExecuteIfOff does not apply)
- *     result (when the OnOff cluster is present): reaching MinLevel turns the device off.
- *       A target above MinLevel turns the device on if it was off.
- *
- * - MoveWithOnOff (0x05) [M]:
- *     request: LevelControl.MoveRequest (same fields as Move; also updates OnOff)
- *     skipped if: request.rate === 0 (INVALID_COMMAND; ExecuteIfOff does not apply)
- *
- * - StepWithOnOff (0x06) [M]:
- *     request: LevelControl.StepRequest (same fields as Step; also updates OnOff)
- *     skipped if: request.stepSize === 0 (INVALID_COMMAND; ExecuteIfOff does not apply)
- *     result (when the OnOff cluster is present): reaching MinLevel turns the device off.
- *       A target above MinLevel turns the device on if it was off.
- *
- * - StopWithOnOff (0x07) [M]:
- *     request: LevelControl.StopRequest (same fields as Stop)
- *     skipped if: never (ExecuteIfOff does not apply)
- *
- * - MoveToClosestFrequency (0x08) [FQ]:
- *     request: LevelControl.MoveToClosestFrequencyRequest {
- *       frequency: number (uint16, Hz),
- *     }
- *     skipped if: requested frequency cannot be approximated (CONSTRAINT_ERROR per spec Matter 1.6.1 Application Cluster § 1.6.7.5.1)
- */
-
 import type { MaybePromise } from '@matter/general';
 import { LevelControlServer } from '@matter/node/behaviors/level-control';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
@@ -112,6 +34,123 @@ import { isSoftwareUpdateBoot, MatterbridgeServer } from './matterbridgeServer.j
 
 /**
  * LevelControl server that forwards level commands to the Matterbridge command handler.
+ *
+ * Level Control Cluster (0x0008) commands (Matter 1.6.1):
+ * (effectiveExecuteIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : state.options.executeIfOff)
+ *
+ * Transitions: managedTransitionTimeHandling is false, so matter.js does not run
+ * transitions and sets the end value at once:
+ * - MoveToLevel and Step (and their WithOnOff variants): currentLevel is set to the final target (clipped to MinLevel..MaxLevel).
+ * - Move Up/Down (and MoveWithOnOff): the target is ±Infinity, so currentLevel jumps to MaxLevel/MinLevel at once.
+ * - Stop (and StopWithOnOff): no transition is running, so no attribute changes.
+ * A plugin that forwards Move/Stop to a device must use subscribeCommand: the attributes only show the jump to MaxLevel/MinLevel.
+ * The command observables are emitted only for executed commands: never when skipped by ExecuteIfOff while off.
+ *
+ * Rejected and skipped commands: the overrides call the plugin LevelControl handler before super, so the handler also runs
+ * for a command that matter.js then rejects (it throws the status shown, the attributes do not change and no command observable
+ * is emitted) or skips because of ExecuteIfOff (silent success, no change and no observable).
+ *
+ * Null CurrentLevel (matter.js 0.18.2 and later; the spec defines no behavior for it):
+ * - Move, Step and their WithOnOff variants are rejected with FAILURE before Options processing: there is no level to move from.
+ * - MoveToLevel and MoveToLevelWithOnOff set the target level at once and ignore the transition time.
+ *
+ * Startup (matter.js 0.18.2 and later): after StartUpCurrentLevel is applied (Matter 1.6.1 Application Cluster § 1.6.6.15),
+ * matter.js clamps CurrentLevel to MinLevel..MaxLevel, its constraint in the § 1.6.6 attribute table, on every
+ * startup, also for a retained value and after an OTA reboot. A null CurrentLevel stays null.
+ *
+ * WithOnOff variants and the OnOff handlers (matter.js 0.18.2 and later, Matter 1.6.1 Application Cluster § 1.6.4.1.2;
+ * § 1.6.4.1.4 requires GlobalSceneControl to follow, which OnOffServer.on() / off() handle):
+ * matter.js turns the device on and off through OnOffServer.on() / off(), which resolve to MatterbridgeOnOffServer, so a
+ * WithOnOff command that changes OnOff also runs the plugin OnOff.on / OnOff.off handler and emits the on / off observable.
+ * - Turn on (the device is off and the target is above MinLevel): the LevelControl handler runs first, then the OnOff.on
+ *   handler, before the new level is applied (CurrentLevel still holds the old level); the on observable is emitted
+ *   before the WithOnOff observable.
+ * - Turn off (the level reaches MinLevel): the OnOff.off handler runs when the command's transaction commits, after the
+ *   LevelControl handler and the WithOnOff observable; the off observable follows.
+ * Context: matter.js calls on() / off() through the agent of the WithOnOff invoke, so the OnOff handler receives the
+ * LevelControl command's own context: the same transaction, and the fabric and subject of the controller that sent the command
+ * (not the local context, without a fabric, of the onTime countdown expiry). The context does not tell an OnOff command from a
+ * WithOnOff one: only the LevelControl handler that ran just before does. Its attributes are the On/Off cluster's pending
+ * state, without the level: endpoint.getAttribute() reads the committed CurrentLevel, still the old level on both turn on and
+ * turn off, while the pending CurrentLevel of the transaction is the old level on turn on and MinLevel on turn off. With managed transitions (MATTERBRIDGE_CHIP_TEST only) a
+ * transition that ends at MinLevel can turn the device off from a later step's transaction instead.
+ * A plugin should therefore not also send on/off to the device from its WithOnOff handler, and an OnOff.on handler should not
+ * resend the current level it reads (the old one), or the device gets the old level after the new one. An error thrown by the OnOff handler
+ * fails the whole WithOnOff command.
+ *
+ * - MoveToLevel (0x00) [M]:
+ *     request: LevelControl.MoveToLevelRequest {
+ *       level: number (uint8, 0..254),
+ *       transitionTime: number | null (uint16, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *     currentLevel null: the level is set at once, the transition time is ignored.
+ *
+ * - Move (0x01) [M]:
+ *     request: LevelControl.MoveRequest {
+ *       moveMode: LevelControl.MoveMode (0 = Up, 1 = Down),
+ *       rate: number | null (uint8, units/s),
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     rejected if:
+ *       - request.rate === 0 (INVALID_COMMAND, Matter 1.6.1 Application Cluster § 1.6.7.2.3)
+ *       - currentLevel is null (FAILURE)
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - Step (0x02) [M]:
+ *     request: LevelControl.StepRequest {
+ *       stepMode: LevelControl.StepMode (0 = Up, 1 = Down),
+ *       stepSize: number (uint8),
+ *       transitionTime: number | null (uint16, 1/10 s),
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     rejected if:
+ *       - request.stepSize === 0 (INVALID_COMMAND, Matter 1.6.1 Application Cluster § 1.6.7.3.4; enforced by matter.js 0.18.2 and later)
+ *       - currentLevel is null (FAILURE)
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - Stop (0x03) [M]:
+ *     request: LevelControl.StopRequest {
+ *       optionsMask: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *       optionsOverride: { executeIfOff?: boolean, coupleColorTempToLevel?: boolean },
+ *     }
+ *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *
+ * - MoveToLevelWithOnOff (0x04) [M]:
+ *     request: LevelControl.MoveToLevelRequest (same fields as MoveToLevel; also updates OnOff)
+ *     skipped if: never (ExecuteIfOff does not apply)
+ *     currentLevel null: the level is set at once, the transition time is ignored.
+ *     result (when the OnOff cluster is present): reaching MinLevel turns the device off.
+ *       A target above MinLevel turns the device on if it was off.
+ *
+ * - MoveWithOnOff (0x05) [M]:
+ *     request: LevelControl.MoveRequest (same fields as Move; also updates OnOff)
+ *     rejected if: request.rate === 0 (INVALID_COMMAND) or currentLevel is null (FAILURE)
+ *     skipped if: never (ExecuteIfOff does not apply)
+ *     result (when the OnOff cluster is present): Down jumps to MinLevel and turns the device off.
+ *       Up turns the device on if it was off.
+ *
+ * - StepWithOnOff (0x06) [M]:
+ *     request: LevelControl.StepRequest (same fields as Step; also updates OnOff)
+ *     rejected if: request.stepSize === 0 (INVALID_COMMAND) or currentLevel is null (FAILURE)
+ *     skipped if: never (ExecuteIfOff does not apply)
+ *     result (when the OnOff cluster is present): reaching MinLevel turns the device off.
+ *       A target above MinLevel turns the device on if it was off.
+ *
+ * - StopWithOnOff (0x07) [M]:
+ *     request: LevelControl.StopRequest (same fields as Stop)
+ *     skipped if: never (ExecuteIfOff does not apply)
+ *
+ * - MoveToClosestFrequency (0x08) [FQ]:
+ *     request: LevelControl.MoveToClosestFrequencyRequest {
+ *       frequency: number (uint16, Hz),
+ *     }
+ *     not implemented: neither matter.js nor MatterbridgeLevelControlServer implements it (the spec answers CONSTRAINT_ERROR when
+ *       the frequency cannot be approximated, Matter 1.6.1 Application Cluster § 1.6.7.5.1).
  */
 export class MatterbridgeLevelControlServer extends LevelControlServer {
   /** The endpoint that owns this behavior. Narrowed to MatterbridgeEndpoint: this server is only ever added to a Matterbridge endpoint. */
@@ -121,8 +160,10 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
    * Returns true when matter.js executes a 'without On/Off' command (MoveToLevel, Move, Step, Stop) and false on the ExecuteIfOff skip.
    *
    * matter.js returns silently on the skip, so the override cannot tell it from a success: this mirrors line by line its private
-   * #calculateEffectiveOptions() and #optionsAllowExecution() (matter.js 0.18), including the OO feature condition that the
-   * spec does not have (Matter 1.6.1 Application Cluster § 1.6.6.9). Call it right before super, where matter.js runs the same check.
+   * #calculateEffectiveOptions() and #optionsAllowExecution() (matter.js 0.18.2). As in Matter 1.6.1 Application Cluster
+   * § 1.6.4.1.3 and § 1.6.6.9, ExecuteIfOff applies whenever the endpoint has an On/Off cluster, also without the OO feature
+   * (matter.js 0.18.1 and earlier executed the command when the OO feature was missing). Call it right before super, where
+   * matter.js runs the same check.
    * The tests pin this behavior, so a matter.js upgrade that changes it fails them.
    *
    * @param {Pick<LevelControl.StopRequest, 'optionsMask' | 'optionsOverride'>} request - The request with the OptionsMask and OptionsOverride fields.
@@ -130,7 +171,7 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
    */
   #executesIfOff(request: Pick<LevelControl.StopRequest, 'optionsMask' | 'optionsOverride'>): boolean {
     const executeIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : this.state.options?.executeIfOff;
-    return !!executeIfOff || !this.features.onOff || !this.agent.has(OnOffServer) || this.agent.get(OnOffServer).state.onOff;
+    return !!executeIfOff || !this.agent.has(OnOffServer) || this.agent.get(OnOffServer).state.onOff;
   }
 
   /**
@@ -146,8 +187,9 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
    * restart" as a restart. The attribute is still advertised as supported (LVL.S.A4000), so without this
    * override a controller can write it, read it back, and never see it take effect. StartUpCurrentLevel
    * defaults to null in createDefaultLevelControlClusterServer(), and null means "keep the previous value",
-   * so this is a no-op unless a controller has explicitly written a non-null value. Remove once matter.js
-   * applies StartUpCurrentLevel on aggregator-owned endpoints itself.
+   * so this is a no-op unless a controller has explicitly written a non-null value. matter.js 0.18.2 documents
+   * the guard as intended (a bridged device applies its own startup state), so this override is permanent: in Matterbridge
+   * the bridge is that device.
    *
    * @returns {MaybePromise} The result of the base class initialization.
    */
@@ -206,7 +248,10 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   /**
    * Forwards MoveToLevelWithOnOff requests to the Matterbridge command handler.
    *
-   * The moveToLevelWithOnOff command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
+   * The moveToLevelWithOnOff command observable added by `subscribeCommand()` is emitted after the command handler and the level update.
+   * When the command turns the device on, the OnOff.on handler and the on observable come before it; when it turns the device
+   * off, the OnOff.off handler, the OnOff state change and the off observable follow it, when the transaction commits (see the
+   * class documentation).
    *
    * @param {LevelControl.MoveToLevelRequest} request - Move-to-level request payload.
    */
@@ -272,7 +317,10 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   /**
    * Forwards MoveWithOnOff requests to the Matterbridge command handler.
    *
-   * The moveWithOnOff command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
+   * The moveWithOnOff command observable added by `subscribeCommand()` is emitted after the command handler and the level update.
+   * When the command turns the device on, the OnOff.on handler and the on observable come before it; when it turns the device
+   * off, the OnOff.off handler, the OnOff state change and the off observable follow it, when the transaction commits (see the
+   * class documentation).
    *
    * @param {LevelControl.MoveRequest} request - Move request payload.
    */
@@ -338,7 +386,10 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
   /**
    * Forwards StepWithOnOff requests to the Matterbridge command handler.
    *
-   * The stepWithOnOff command observable added by `subscribeCommand()` is emitted last, after the command handler and the state update.
+   * The stepWithOnOff command observable added by `subscribeCommand()` is emitted after the command handler and the level update.
+   * When the command turns the device on, the OnOff.on handler and the on observable come before it; when it turns the device
+   * off, the OnOff.off handler, the OnOff state change and the off observable follow it, when the transaction commits (see the
+   * class documentation).
    *
    * @param {LevelControl.StepRequest} request - Step request payload.
    */

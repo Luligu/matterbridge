@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Matterbridge</title>
+  <link rel="icon" type="image/svg+xml" href="https://matterbridge.io/assets/matterbridge.svg">
+  <style>
+    body {
+      font-family: Roboto, Arial, 'Helvetica Neue', sans-serif;
+      line-height: 1.6;
+      margin: 0 auto;
+      padding: 40px 20px;
+      max-width: 1100px;
+      word-wrap: break-word;
+    }
+    h1, h2, h3 {
+      font-family: 'Roboto Slab', Roboto, Arial, 'Helvetica Neue', sans-serif;
+      color: #263238;
+      scroll-margin-top: 90px;
+      margin-top: 2.5rem;
+      margin-bottom: 1rem;
+    }
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      position: relative;
+      padding-bottom: 1.1rem;
+    }
+    h2 {
+      font-size: 1.8rem;
+      font-weight: 600;
+      border-bottom: 2px solid #e0e0e0;
+      padding-bottom: 0.35rem;
+      color: #41535b;
+    }
+    h3 {
+      font-size: 1.10rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #455a64;
+    }
+    pre {
+      background: #e4e7ec;
+      color: #000000;
+      padding: 10px 56px 10px 10px;
+      border-radius: 0.5rem;
+      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+      font-size: 0.875rem;
+      margin: 10px 20px 10px 0px;
+      position: relative;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    img {
+      max-width: 100%;
+      height: auto;
+    }
+    p code,
+    li code,
+    td code,
+    th code,
+    blockquote code {
+      font-family: Roboto, Arial, 'Helvetica Neue', sans-serif;
+      font-size: 1.0em !important;
+      color: #1e88e5;
+      font-weight: 600;
+    }
+    .copy-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      cursor: pointer;
+      border: none;
+      border-radius: 4px;
+      background: #eee;
+      color: #333;
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      transition: color 0.2s ease;
+    }
+    .copy-btn svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+    }
+    .copy-btn.copied {
+      color: #1b5e20;
+    }
+
+    table {
+      border-collapse: collapse;
+      margin: 1rem 0;
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+    th,
+    td {
+      border: 1px solid #e0e0e0;
+      padding: 0.4rem 0.6rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    @media (max-width: 768px) {
+      body {
+        padding: 16px;
+      }
+      h1 {
+        font-size: 1.8rem;
+      }
+      h2 {
+        font-size: 1.45rem;
+      }
+      h3 {
+        font-size: 1rem;
+      }
+      pre {
+        margin-right: 0;
+        font-size: 0.8125rem;
+      }
+    }
+  </style>
+</head>
+<body>
+<h1 id="matterjs-0182">Matter.js 0.18.2</h1>
+<p>This file tracks the matter.js 0.18.2 changes compared with 0.18.1 that matter for Matterbridge, and the status of the conformance issues opened in <a href="./Matter.js-0.18.1.html">Matter.js-0.18.1.html</a>.</p>
+<p>Audited on December 13, 2026, against the published <code>@matter/*</code> 0.18.2 sources in <code>node_modules</code> and the <code>v0.18.2</code> tag of the matter.js fork (81 commits since <code>v0.18.1</code>).</p>
+<h2 id="changes-that-affect-matterbridge">Changes that affect Matterbridge</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Change in 0.18.2</th>
+<th>Matterbridge impact</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Identify</td>
+<td><code>IdentifyServer</code> sets <code>IdentifyTime</code> to 0 at startup (Matter 1.6.1 Application Cluster § 1.2.5.1: a countdown, no N quality).</td>
+<td>No impact on defaults: for this reason Matterbridge has always defaulted <code>identifyTime</code> to 0, in <code>createDefaultIdentifyClusterServer()</code> and in every device <code>identifyTime</code> option. Only a non-zero value passed explicitly is now reset to 0 at startup; the parameter stays for API compatibility and its JSDoc says so.</td>
+</tr>
+<tr>
+<td>Identify</td>
+<td>TriggerEffect ends a running countdown as the CHIP SDK does; <code>stopIdentifying</code> is emitted when the endpoint closes while identifying.</td>
+<td>Plugins may see an extra <code>stopIdentifying</code> at shutdown.</td>
+</tr>
+<tr>
+<td>LevelControl ExecuteIfOff</td>
+<td>ExecuteIfOff applies whenever the endpoint has an On/Off cluster, also without the OO feature (§ 1.6.4.1.3, § 1.6.6.9).</td>
+<td>Aligned: <code>MatterbridgeLevelControlServer.#executesIfOff()</code> no longer treats <code>!this.features.onOff</code> as &quot;execute&quot;, so a skipped command no longer emits the command observable. <code>MatterbridgeColorControlServer.#executesIfOff()</code> already matched.</td>
+</tr>
+<tr>
+<td>LevelControl with On/Off</td>
+<td>The <code>*WithOnOff</code> commands turn the light on and off through <code>OnOffServer.on()</code> / <code>off()</code> instead of writing <code>onOff.state.onOff</code> (§ 1.6.4.1.2; § 1.6.4.1.4 requires GlobalSceneControl to follow).</td>
+<td>Kept as is (spec-correct) and documented in the <code>MatterbridgeLevelControlServer</code> class JSDoc and the <code>MatterbridgeOnOffServer.on()</code> / <code>off()</code> JSDoc. Order: on turn on, the <code>OnOff.on</code> handler runs after the level handler but before the new level is applied (CurrentLevel still holds the old level), and the <code>on</code> observable comes before the <code>*WithOnOff</code> one; on turn off at MinLevel, the <code>OnOff.off</code> handler runs at transaction commit, after the level handler and the <code>*WithOnOff</code> observable. Plugin impact: a <code>*WithOnOff</code> handler that also turns the device on or off sends it twice; an <code>OnOff.on</code> handler that resends the current level it reads (the old one) (or a device whose plain on restores its last brightness) can override the new level; an error thrown by the OnOff handler fails the whole level command. The OnOff handler receives the level command&#39;s own context: same transaction, same controller fabric and subject.</td>
+</tr>
+<tr>
+<td>LevelControl</td>
+<td><code>Step</code> with <code>StepSize</code> 0 is INVALID_COMMAND; <code>Move</code> and <code>Step</code> (and their WithOnOff variants) fail with FAILURE while <code>CurrentLevel</code> is null; <code>MoveToLevel</code> sets the level at once while it is null; level clamped to Min/Max at every startup.</td>
+<td>No behavior change in Matterbridge. The <code>MatterbridgeLevelControlServer</code> class JSDoc now documents all four: StepSize 0 and a null <code>CurrentLevel</code> are listed as &quot;rejected if&quot; (INVALID_COMMAND / FAILURE), the null-level MoveToLevel rule and the startup clamp have their own paragraphs, and it states that the plugin handler still runs for rejected and ExecuteIfOff-skipped commands (it is called before <code>super</code>), while the attributes and the command observable do not change.</td>
+</tr>
+<tr>
+<td>LevelControl API</td>
+<td><code>*Logic</code> methods take <code>transitionTime</code> as a <code>Duration</code> (milliseconds); <code>couple()</code> no longer turns On/Off on; <code>handleOnOffChange()</code> skipped for its own changes.</td>
+<td>Matterbridge overrides no <code>*Logic</code> method of <code>LevelControlServer</code>: no impact.</td>
+</tr>
+<tr>
+<td>ColorControl</td>
+<td>Many fixes: Stop handling, EnhancedColorMode, color loop, xy ↔ hue/saturation conversion, scene recall, bounds without managed transitions.</td>
+<td><code>MoveToHue</code> / <code>MoveHue</code> / <code>StepHue</code> / <code>MoveToHueAndSaturation</code> now set EnhancedColorMode to CurrentHueAndCurrentSaturation (0), as § 3.2.7.13 requires (&quot;its new value SHALL be copied to the EnhancedColorMode attribute&quot;). Done: the <code>MatterbridgeColorControlServer</code> class JSDoc has a new color mode paragraph (CurrentHue is the hue to read when EnhancedColorMode is 0), and the four <code>enhancedMoveToHue</code> / <code>enhancedMoveToHueAndSaturation</code> spec comments that said EnhancedColorMode 0 now say ColorMode 0 and EnhancedColorMode 3 (§ 3.2.8.15.5, § 3.2.8.18.5).</td>
+</tr>
+<tr>
+<td>ColorControl</td>
+<td><code>moveSaturationLogic()</code> and <code>moveColorLogic()</code> set the bound themselves without managed transitions.</td>
+<td>Done: the two redundant <code>MatterbridgeColorControlServer</code> overrides are removed, and the header now credits matter.js for the MoveSaturation / MoveColor end points.</td>
+</tr>
+<tr>
+<td>Thermostat</td>
+<td>The default time source of the suggestions is the host clock (<code>hasSynchronizedTime()</code>); no reaction to TimeSynchronization <code>utcTime$Changed</code> any more.</td>
+<td>Resolves the 0.18.1 open issue. A node with TimeSynchronization whose UTCTime is null no longer rejects AddThermostatSuggestion with INVALID_IN_STATE once the host clock reads 2025 or later.</td>
+</tr>
+<tr>
+<td>Thermostat API</td>
+<td><code>AtomicRequest</code> / <code>AtomicResponse</code> use the global <code>AtomicRequestType</code> / <code>AtomicAttributeStatus</code> (<code>Thermostat.RequestType</code> / <code>Thermostat.Entry</code> removed).</td>
+<td>Not effect in Matterbridge.</td>
+</tr>
+<tr>
+<td>ModeSelect / ModeBase</td>
+<td>Out-of-range <code>startUpMode</code> / <code>onMode</code> writes return CONSTRAINT_ERROR; a stored mode outside <code>supportedModes</code> is replaced at startup with a warning.</td>
+<td>Avoids startup failures after a plugin changes its supported modes.</td>
+</tr>
+<tr>
+<td>OTA</td>
+<td>Requestor <code>maxDownloadSize</code> (default 102,400,000 bytes); provider restricted to the offered image; BDX hardening.</td>
+<td>No Matterbridge OTA code.</td>
+</tr>
+<tr>
+<td>Logging</td>
+<td><code>MATTER_LOG_FORMAT=json</code>; plain/ANSI dictionary formatting fixes.</td>
+<td>Log output only.</td>
+</tr>
+</tbody></table>
+<h2 id="status-of-the-conformance-issues-opened-in-0181">Status of the conformance issues opened in 0.18.1</h2>
+<table>
+<thead>
+<tr>
+<th>Issue (Matter.js-0.18.1.html)</th>
+<th>Status in 0.18.2</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Thermostat: suggestion re-evaluation on every UTCTime change</td>
+<td>Fixed</td>
+<td><code>ThermostatServer.ts</code> no longer reacts to <code>utcTime$Changed</code>; <code>hasSynchronizedTime()</code> uses the host clock and documents <code>reactTo</code> with <code>offline: true</code> and <code>lock: true</code> for overrides.</td>
+</tr>
+<tr>
+<td>Energy EVSE <code>SetTargets</code> RESOURCE_EXHAUSTED</td>
+<td>Open</td>
+<td><code>energy-evse-cluster.element.ts</code> still has <code>ChargingTargets</code> <code>max 10</code> and <code>ChargingTargetSchedules</code> <code>max 7</code>; no change to the EVSE model, server or supervision since 0.18.1. Keep the workaround.</td>
+</tr>
+<tr>
+<td>Closure Dimension <code>SetTarget.Speed</code> without the Speed feature</td>
+<td>Open</td>
+<td>No change to the Closure Dimension model, server or supervision since 0.18.1. Keep the workaround.</td>
+</tr>
+<tr>
+<td>Access Control <code>Removed</code> event leaks another fabric&#39;s entry</td>
+<td>Fixed</td>
+<td><code>AccessControlServer.ts</code> emits <code>latestValue: oldFabricAcls[j]</code> (<a href="https://github.com/matter-js/matter.js/pull/5113">matter-js/matter.js#5113</a>). <code>TC_ACL_2_8.py</code> is enabled and passes; <code>TC_ACL_2_6.py</code> stays skipped for the issue below.</td>
+</tr>
+<tr>
+<td>OnOff 1: <code>onWithRecallGlobalScene()</code> always calls <code>on()</code></td>
+<td>Open</td>
+<td><code>OnOffServer.ts</code> still ends with <code>await this.on()</code> after <code>recallGlobalScene()</code>.</td>
+</tr>
+<tr>
+<td>LevelControl 1: <code>StepSize</code> 0 accepted</td>
+<td>Fixed</td>
+<td><code>step()</code> throws INVALID_COMMAND for <code>stepSize === 0</code>.</td>
+</tr>
+<tr>
+<td>LevelControl 2: <code>*WithOnOff</code> bypasses <code>OnOffServer.on()</code> / <code>off()</code></td>
+<td>Fixed</td>
+<td><code>#turnOnForLevel()</code> calls <code>onOff.on()</code>, <code>#coupleOnCommit()</code> calls <code>onOff.off()</code>. See the plugin handler side effect above.</td>
+</tr>
+<tr>
+<td>LevelControl 3: <code>OnLevel</code> applied on <code>*WithOnOff</code></td>
+<td>Fixed</td>
+<td><code>#expectOnOffChange()</code> keeps <code>handleOnOffChange()</code> from running for the level command&#39;s own OnOff change.</td>
+</tr>
+<tr>
+<td>LevelControl 4: ExecuteIfOff gated on the OO feature</td>
+<td>Fixed</td>
+<td><code>#optionsAllowExecution()</code> checks only <code>executeIfOff</code> and the On/Off cluster. Matterbridge follows (see above).</td>
+</tr>
+<tr>
+<td>LevelControl 5: <code>MoveToLevel</code> fails while <code>CurrentLevel</code> is null</td>
+<td>Fixed</td>
+<td><code>transition()</code> does not call the rate function while <code>CurrentLevel</code> is null; the change is instant.</td>
+</tr>
+<tr>
+<td>CT 1: <code>MoveColorTemperature(Stop)</code> stops hue and saturation</td>
+<td>Fixed</td>
+<td>Stop calls <code>stopColorTemperatureMovement()</code> and ends the <code>colorTemperatureMireds</code> transition.</td>
+</tr>
+<tr>
+<td>CT 2: <code>MoveColorTemperature(Stop)</code> switches the color mode</td>
+<td>Fixed</td>
+<td>Stop returns before <code>setColorMode()</code>.</td>
+</tr>
+<tr>
+<td>CT 3: move/step from outside the command&#39;s min/max goes backward</td>
+<td>Open</td>
+<td><code>moveColorTemperatureLogic()</code> still targets the command bound and <code>stepColorTemperatureLogic()</code> still crops to it. Spec ambiguity, low impact.</td>
+</tr>
+<tr>
+<td>CT 4: <code>MoveToColorTemperature</code> rate from the uncropped target</td>
+<td>Fixed</td>
+<td><code>#transitionTo()</code> crops the target before the transition.</td>
+</tr>
+<tr>
+<td>CT 5: <code>initializeColorTemperature()</code> skips bridged endpoints / equal value</td>
+<td>Open (by design)</td>
+<td>The aggregator guard is now commented as intentional; the <code>ColorMode</code> write is still skipped when the value is unchanged. Matterbridge workaround in <code>initialize()</code> stays. Since the guard is intended (also in <code>OnOffServer</code> and <code>LevelControlServer</code>), the &quot;Remove once matter.js applies StartUp… on aggregator-owned endpoints&quot; notes of the three <code>initialize()</code> overrides now say they are permanent.</td>
+</tr>
+<tr>
+<td>CT 6: <code>MIN_TEMPERATURE_VALUE</code> is 0</td>
+<td>Open</td>
+<td>Still <code>0</code>; unreachable with a valid <code>ColorTempPhysicalMinMireds</code>.</td>
+</tr>
+<tr>
+<td>HS 1: XY → HS uses <code>hsvToXy()</code></td>
+<td>Fixed</td>
+<td><code>switchColorMode()</code> imports and uses <code>xyToHsv(this.x, this.y)</code>.</td>
+</tr>
+<tr>
+<td>HS 2: <code>MoveHue</code> / <code>MoveSaturation(Stop)</code> switch the mode, keep RemainingTime</td>
+<td>Fixed</td>
+<td>Stop goes through <code>#stopHueAndSaturation()</code> before any mode switch and ends the transitions of the mode.</td>
+</tr>
+<tr>
+<td>HS 3: hue distance wrap-around and ties</td>
+<td>Partly fixed</td>
+<td>The EnhancedCurrentHue ring (65536) and the Shortest tie are now right. CurrentHue still uses a 255-position ring (<code>max - MIN_HUE_VALUE + 1</code>), while § 3.2.7.2 maps 0–254 to 0–360° (254 ≡ 0), and the Longest tie still picks Down (§ 3.2.8.4.5: Up). Managed transitions only.</td>
+</tr>
+<tr>
+<td>HS 4: <code>move*Logic()</code> no-ops without managed transitions</td>
+<td>Fixed (hue by design)</td>
+<td><code>moveSaturationLogic()</code> and <code>moveColorLogic()</code> set the bound; <code>moveHueLogic()</code> has no end value to set.</td>
+</tr>
+<tr>
+<td>HS 5: step rate from unclamped deltas</td>
+<td>Fixed</td>
+<td><code>#transitionTo()</code> crops the target and takes the whole transition time.</td>
+</tr>
+<tr>
+<td>HS 6: scene recall EnhancedColorMode gate and milliseconds</td>
+<td>Fixed</td>
+<td><code>#applySceneValues()</code> reads <code>enhancedColorMode</code> whatever the features and passes a <code>Duration</code> to every branch.</td>
+</tr>
+<tr>
+<td>HS 7: Stop commands stop an active color loop</td>
+<td>Fixed</td>
+<td><code>#stopHueAndSaturation()</code> uses <code>stopMoveStepLogic()</code> while the loop moves the enhanced hue.</td>
+</tr>
+<tr>
+<td>HS 8: <code>#invalidateScenes()</code> missing on Scene-quality changes</td>
+<td>Open</td>
+<td>Still called only by the same five commands; <code>endpointSceneAttributeObservers</code> is still never populated.</td>
+</tr>
+<tr>
+<td>New: legacy list write of Acl emits an extra <code>Changed</code> event</td>
+<td>Open</td>
+<td>Found running <code>TC_ACL_2_6.py</code> on 0.18.2. <code>#handleAccessControlListChange()</code> diffs the old and new list by index on every <code>acl$Changed</code>, and a legacy list write (clear, then one append per entry) fires it per AttributeDataIB. The last append (<code>[admin]</code> → <code>[admin, group]</code>) emits <code>Changed</code> for the unchanged admin entry, so the run gets Removed, Added, Changed, Added (4 events) where the CHIP SDK emits Removed, Added, Added (3).</td>
+</tr>
+</tbody></table>
+<h2 id="follow-ups">Follow-ups</h2>
+<ul>
+<li>Tell plugin developers (release notes) that <code>*WithOnOff</code> level commands now also call the <code>OnOff.on</code> / <code>OnOff.off</code> handlers, with the order and the impact above.</li>
+<li>Re-run the thermostat CHIP tests (<code>TC_TSTAT_4_3.py</code>) for the new host-clock time source.</li>
+<li>Upstream candidates still open: OnOff 1, CT 3, CT 6, HS 3 (CurrentHue ring and Longest tie), HS 8, EVSE <code>SetTargets</code>, Closure Dimension <code>SetTarget.Speed</code>, the extra Acl <code>Changed</code> event on legacy list writes (blocks <code>TC_ACL_2_6.py</code>).</li>
+</ul>
+  <script>
+    const copyIcon = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M11 1H3c-.6 0-1 .4-1 1v10h2V3h7V1zm2 3H6c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1h7c.6 0 1-.4 1-1V5c0-.6-.4-1-1-1zm-1 10H7V6h5v8z"></path></svg>';
+    const successIcon = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 10.7L4.3 8.5 3 9.8l3.5 3.5 6.5-6.5-1.3-1.3z"></path></svg>';
+
+    document.querySelectorAll('pre').forEach(block => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'copy-btn';
+      button.setAttribute('aria-label', 'Copy code snippet');
+      button.innerHTML = copyIcon;
+
+      let resetTimer;
+      button.addEventListener('click', async () => {
+        const code = block.querySelector('code')?.innerText ?? '';
+        try {
+          await navigator.clipboard.writeText(code);
+        } catch {
+          const textarea = document.createElement('textarea');
+          textarea.value = code;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.focus();
+          textarea.select();
+          document.execCommand('copy');
+          textarea.remove();
+        }
+
+        clearTimeout(resetTimer);
+        button.innerHTML = successIcon;
+        button.classList.add('copied');
+        resetTimer = setTimeout(() => {
+          button.innerHTML = copyIcon;
+          button.classList.remove('copied');
+        }, 2000);
+      });
+
+      block.appendChild(button);
+    });
+  </script>
+</body>
+</html>

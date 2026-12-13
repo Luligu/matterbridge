@@ -252,7 +252,7 @@ describe('Intercom', () => {
     expect(device.hasClusterServer(Identify.id)).toBeTruthy();
 
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
-    expect(device.getAttribute(Identify, 'identifyTime')).toBe(5);
+    expect(device.getAttribute(Identify, 'identifyTime')).toBe(0);
     expect(device.getAttribute(Identify, 'identifyType')).toBe(Identify.IdentifyType.VisibleIndicator);
   });
 
@@ -305,7 +305,7 @@ describe('Intercom', () => {
     expect(switchChild?.number).toBe(EndpointNumber(16_04_2));
 
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
-    expect(switchChild?.getAttribute(Identify, 'identifyTime')).toBe(5);
+    expect(switchChild?.getAttribute(Identify, 'identifyTime')).toBe(0);
     expect(switchChild?.getAttribute(Identify, 'identifyType')).toBe(Identify.IdentifyType.VisibleIndicator);
   });
 

@@ -239,12 +239,14 @@ describe('MatterbridgeColorControlServer', () => {
       endpoint.createEnhancedColorControlClusterServer();
     });
     const enhancedHS = { colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation };
+    // A non-enhanced hue command copies ColorMode 0 to EnhancedColorMode (Matter 1.6.1 Application Cluster § 3.2.7.13).
+    const plainHS = { colorMode: HS, enhancedColorMode: EnhancedColorMode.CurrentHueAndCurrentSaturation };
     const state = { currentHue: 0, enhancedCurrentHue: 0, currentSaturation: 0, currentX: 0, currentY: 0, colorTemperatureMireds: 500 };
     const steps: [Command, object, Record<string, unknown>][] = [
-      ['moveToHue', getMoveToHueRequest(180, 0, false), { ...enhancedHS, currentHue: 180 }],
+      ['moveToHue', getMoveToHueRequest(180, 0, false), { ...plainHS, currentHue: 180 }],
       ['enhancedMoveToHue', getEnhancedMoveToHueRequest(32000, 0, false), { ...enhancedHS, enhancedCurrentHue: 32000 }],
       ['moveToSaturation', getMoveToSaturationRequest(100, 0, false), { ...enhancedHS, currentSaturation: 100 }],
-      ['moveToHueAndSaturation', getMoveToHueAndSaturationRequest(180, 100, 0, false), enhancedHS],
+      ['moveToHueAndSaturation', getMoveToHueAndSaturationRequest(180, 100, 0, false), plainHS],
       ['enhancedMoveToHueAndSaturation', getEnhancedMoveToHueAndSaturationRequest(32000, 100, 0, false), enhancedHS],
       ['moveToColor', getMoveToColorRequest(30000, 30000, 0, false), { colorMode: XY, enhancedColorMode: EnhancedColorMode.CurrentXAndCurrentY, currentX: 30000, currentY: 30000 }],
       [

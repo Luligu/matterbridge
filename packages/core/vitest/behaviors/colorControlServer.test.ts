@@ -355,12 +355,13 @@ describe('MatterbridgeColorControlServer', () => {
     };
 
     const moveToHueRequest = getMoveToHueRequest(180, 0, false);
+    // A non-enhanced hue command copies ColorMode 0 to EnhancedColorMode (Matter 1.6.1 Application Cluster § 3.2.7.13).
     await expectCommand(enhancedLight, ColorControl, 'moveToHue', moveToHueRequest, (data) => {
       expect(data.cluster).toBe('colorControl');
     });
     expectEnhancedColorAttributes({
       colorMode: ColorControl.ColorMode.CurrentHueAndCurrentSaturation,
-      enhancedColorMode: ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation,
+      enhancedColorMode: ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation,
       currentHue: 180,
       enhancedCurrentHue: 0,
       currentSaturation: 0,
@@ -401,12 +402,13 @@ describe('MatterbridgeColorControlServer', () => {
     });
 
     const moveToHueAndSaturationRequest = getMoveToHueAndSaturationRequest(180, 100, 0, false);
+    // Back to EnhancedColorMode 0 after the non-enhanced hue command (§ 3.2.7.13).
     await expectCommand(enhancedLight, ColorControl, 'moveToHueAndSaturation', moveToHueAndSaturationRequest, (data) => {
       expect(data.cluster).toBe('colorControl');
     });
     expectEnhancedColorAttributes({
       colorMode: ColorControl.ColorMode.CurrentHueAndCurrentSaturation,
-      enhancedColorMode: ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation,
+      enhancedColorMode: ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation,
       currentHue: 180,
       enhancedCurrentHue: 32000,
       currentSaturation: 100,

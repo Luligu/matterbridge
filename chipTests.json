@@ -145,8 +145,11 @@
       "name": "AccessControl commissioning event on RootNode",
       "test": "TC_ACL_2_6.py",
       "endpoint": 0,
+      "unpairBefore": true,
+      "pairBefore": true,
+      "resetBefore": true,
       "skip": true,
-      "comment": "Expects to read back the AccessControlEntryChanged event generated when TH1's admin entry was added during PASE commissioning. This harness reuses chip-tool's baked-in pairing instead of live-commissioning the DUT per test, so that event was never generated in this session and the test fails with IndexError on an empty event list."
+      "comment": "unpairBefore/pairBefore commission the DUT in this session so the commissioning AccessControlEntryChanged event exists, and resetBefore clears the persisted Acl/Extension storage. With matter.js 0.18.2 the first run (normal list write) passes, but the legacy list run (clear, then two appends) gets 4 events instead of 3: matter.js diffs the list by index on every acl$Changed, so the last append also emits Changed for the unchanged admin entry, where the CHIP SDK emits only Added. Upstream matter.js issue."
     },
     {
       "name": "AccessControl multi-fabric Extension attribute on RootNode",
@@ -157,8 +160,7 @@
       "name": "AccessControl multi-fabric Acl attribute and events on RootNode",
       "test": "TC_ACL_2_8.py",
       "endpoint": 0,
-      "skip": true,
-      "comment": "Test commissions its own fresh TH1 (nodeId=1)/TH2 (nodeId=2) fabrics and validates AccessControlEntryChanged events against them; observed event data (nested fabricIndex inconsistent with the outer event's fabricIndex) doesn't match what the test expects, failing an assert_equal on valid-event count. Reproducible from a fresh --start, independent of test order — needs deeper investigation before enabling."
+      "comment": "Commissions its own TH1 (nodeId=1)/TH2 (nodeId=2) fabrics and validates their AccessControlEntryChanged events. Needs matter.js 0.18.2 (matter-js/matter.js#5113): before it, the Removed event carried another fabric's entry, so the nested fabricIndex did not match the event's."
     },
     {
       "name": "AccessControl multi-fabric ACL/Extension write with node-as-subject on RootNode",

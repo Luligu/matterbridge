@@ -2881,7 +2881,13 @@ export class MatterbridgeEndpoint extends Endpoint {
   /**
    * Creates a default identify cluster server with the specified identify time and type.
    *
-   * @param {number} [identifyTime] - The time to identify the server. Defaults to 0.
+   * @remarks
+   * The identifyTime value does not survive startup. Matter 1.6.1 Application Cluster § 1.2.5.1 defines IdentifyTime as the
+   * remaining identification time in seconds, a countdown, with no N (non-volatile) quality, so matter.js (since 0.18.2) sets
+   * it to 0 when the endpoint starts, whatever value is passed here. The parameter is kept for API compatibility. To start
+   * identifying, a controller sends the Identify command or writes IdentifyTime.
+   *
+   * @param {number} [identifyTime] - The time to identify the server. Defaults to 0. Reset to 0 at startup (see remarks).
    * @param {Identify.IdentifyType} [identifyType] - The type of identification. Defaults to Identify.IdentifyType.None.
    * @returns {this} The current MatterbridgeEndpoint instance for chaining.
    */

@@ -153,12 +153,28 @@
 <p>If you like this project and find it useful, please consider giving it a star on <a href="https://github.com/Luligu/matterbridge">GitHub</a> and sponsoring it.</p>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a></p>
 <h2 id="3118-dev-branch">[3.11.8] - Dev branch</h2>
+<h3 id="development-news">Development News</h3>
+<ul>
+<li>[matter.js]: See <a href="Matter.js-0.18.2.html">Matter.js 0.18.2</a> for the changes that affect Matterbridge and the status of the conformance issues opened in 0.18.1.</li>
+</ul>
+<h3 id="development-breaking-changes">Development Breaking changes</h3>
+<ul>
+<li>[core]: A <code>LevelControl</code> <code>*WithOnOff</code> command that turns the device on or off now also runs the <code>OnOff.on</code> / <code>OnOff.off</code> handlers and emits the <code>on</code> / <code>off</code> command observables (matter.js 0.18.2). A plugin should not also turn the device on or off in its <code>*WithOnOff</code> handler.</li>
+<li>[core]: <code>MoveToHue</code>, <code>MoveHue</code>, <code>StepHue</code> and <code>MoveToHueAndSaturation</code> set <code>EnhancedColorMode</code> to 0 (<code>CurrentHueAndCurrentSaturation</code>), so read <code>currentHue</code> when <code>enhancedColorMode</code> is 0 and <code>enhancedCurrentHue</code> when it is 3.</li>
+<li>[core]: <code>IdentifyTime</code> is reset to 0 at startup: the <code>identifyTime</code> argument of <code>createDefaultIdentifyClusterServer()</code> and the device <code>identifyTime</code> options no longer survive startup.</li>
+</ul>
 <h3 id="changed">Changed</h3>
 <ul>
+<li>[matterbridge]: Bump <code>@matter/main</code> to v.0.18.2.</li>
+<li>[core]: Bump <code>werift</code> to v.0.29.4.</li>
+<li>[core]: Remove the <code>MatterbridgeColorControlServer</code> <code>moveSaturationLogic()</code> and <code>moveColorLogic()</code> overrides: matter.js 0.18.2 sets the <code>MoveSaturation</code> and <code>MoveColor</code> limits itself.</li>
+<li>[core]: Document the matter.js 0.18.2 <code>LevelControl</code> and <code>ColorControl</code> behavior in the <code>MatterbridgeLevelControlServer</code>, <code>MatterbridgeOnOffServer</code> and <code>MatterbridgeColorControlServer</code> JSDoc.</li>
+<li>[core]: Move the command reference of <code>MatterbridgeOnOffServer</code>, <code>MatterbridgeLevelControlServer</code> and <code>MatterbridgeColorControlServer</code> into their class JSDoc, so it ships in the <code>.d.ts</code> files for plugin developers.</li>
+<li>[chip]: Enable <code>TC_ACL_2_8.py</code>, now passing with matter.js 0.18.2; <code>TC_ACL_2_6.py</code> stays skipped for an extra Acl <code>Changed</code> event on legacy list writes.</li>
 <li>[core]: Log the startup time, run count and total runtime immediately after the <code>Matterbridge is starting...</code> message.</li>
 <li>[matterbridge]: Bump <code>@types/node</code> to v.26.6.12.</li>
 <li>[matterbridge]: Bump <code>marked</code> to v.18.4.1.</li>
-<li>[matterbridge]: Bump <code>jsdom</code> to v.31.2.0.</li>
+<li>[matterbridge]: Bump <code>jsdom</code> to v.31.3.0.</li>
 <li>[matterbridge]: Bump <code>oxlint</code> to v.1.97.0.</li>
 <li>[matterbridge]: Bump <code>oxfmt</code> to v.0.82.0.</li>
 <li>[core]: Bump <code>express-rate-limit</code> to v.8.7.6.</li>
@@ -214,7 +230,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3116-2026-12-04">[3.11.6] - 2026-12-04</h2>
-<h3 id="development-breaking-changes">Development Breaking changes</h3>
+<h3 id="development-breaking-changes-1">Development Breaking changes</h3>
 <ul>
 <li>[test-utils]: Remove <code>getFreePort</code>: use <code>getFreePort</code> from <code>@matterbridge/utils/port</code>.</li>
 <li>[core]: <code>subscribeCommand</code> listeners no longer fire for the <code>LevelControl</code> and <code>ColorControl</code> commands that matter.js skips because the device is off and the effective <code>ExecuteIfOff</code> is 0. The &#39;with On/Off&#39; commands and <code>addCommandHandler</code> handlers are unchanged.</li>
@@ -261,7 +277,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3115-2026-11-27">[3.11.5] - 2026-11-27</h2>
-<h3 id="development-news">Development News</h3>
+<h3 id="development-news-1">Development News</h3>
 <ul>
 <li>Add two GitHub Copilot agents, <strong>Matterbridge No Delegate</strong> and <strong>Matterbridge Orchestrator</strong>. The orchestrator runs three subagents per request and can consume tokens very quickly.</li>
 <li>[chip]: ThermostatAuto endpoint 901 CHIP conformance is green ✅ for all applicable automated harness tests covering the <code>Thermostat</code> cluster with matter.js 0.18.1.</li>
@@ -319,7 +335,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3114-2026-11-20">[3.11.4] - 2026-11-20</h2>
-<h3 id="development-news-1">Development News</h3>
+<h3 id="development-news-2">Development News</h3>
 <ul>
 <li>[matter.js]: See the <a href="Matter.js-0.18.1.html">0.18.1 dev audit</a> for thermostat changes, initialization failures and the multi-ServerNode mDNS responder fix.</li>
 </ul>
@@ -365,7 +381,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3113-2026-11-13">[3.11.3] - 2026-11-13</h2>
-<h3 id="development-news-2">Development News</h3>
+<h3 id="development-news-3">Development News</h3>
 <ul>
 <li>[chip]: RootNode endpoint 0 CHIP conformance is green ✅ for all automated harness tests covering the <code>TimeSynchronization</code> cluster (<code>TC_TIMESYNC_2_1.py</code> to <code>TC_TIMESYNC_3_1.py</code>, 14 tests), with its own <code>root-camera.pics</code>.</li>
 <li>[chip]: RootNode endpoint 0 CHIP conformance is green ✅ for all automated harness tests covering the <code>TlsCertificateManagement</code> cluster (<code>TC_TLSCERT_2_1.py</code> to <code>TC_TLSCERT_2_13.py</code>, 13 tests).</li>
@@ -429,7 +445,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3112-2026-11-06">[3.11.2] - 2026-11-06</h2>
-<h3 id="development-news-3">Development News</h3>
+<h3 id="development-news-4">Development News</h3>
 <ul>
 <li>[chip]: ElectricalSensorPeriodic endpoint 2064 CHIP conformance is green ✅ for all automated harness tests covering the <code>ElectricalEnergyMeasurement</code> cluster, including the optional <code>PeriodicEnergy</code> feature (<code>TC_EEM_2_4.py</code> and <code>TC_EEM_2_5.py</code>), with its own <code>electrical-energy-measurement.periodic.pics</code>.</li>
 <li>[chip]: ElectricalSensorPeriodicImported endpoint 2065 CHIP conformance is green ✅ for all applicable automated harness tests covering the <code>ElectricalEnergyMeasurement</code> cluster <code>ImportedEnergy</code>, <code>CumulativeEnergy</code> and <code>PeriodicEnergy</code> features, with its own <code>electrical-energy-measurement.periodic-imported.pics</code>.</li>
@@ -557,7 +573,7 @@
 <li>[matter]: matter.js 0.18 validates every endpoint against its declared device types (Matter 1.6.1 Core § 9.2). Matterbridge uses the <code>warn</code> mode in production: a non-conformant plugin device is logged, not refused.</li>
 <li>[matter]: Update the device types to Matter 1.6.1: Simple device types with mandatory application clients (e.g. On/Off Light Switch) now require the Binding cluster server, mapped to <code>MatterbridgeBindingServer</code>.</li>
 </ul>
-<h3 id="development-breaking-changes-1">Development Breaking changes</h3>
+<h3 id="development-breaking-changes-2">Development Breaking changes</h3>
 <ul>
 <li>[matter.js]: The CommodityMetering and CommodityTariff fields use <code>Ids</code> instead of <code>IDs</code>: <code>dayEntryIds</code>, <code>dayPatternIds</code> and <code>tariffComponentIds</code>.</li>
 <li>[matter.js]: Open enums (OperationalState, RvcOperationalState, Mode Base <code>ModeTagStruct.value</code>, ...) are typed as <code>Enum | number</code>: comparisons with enum members are flagged by <code>typescript/no-unsafe-enum-comparison</code>; widen the member with <code>as number</code>.</li>
@@ -660,13 +676,13 @@
 <ul>
 <li>[matterbridge]: Require Node.js 22.13.0 or newer (supported majors: 22, 24 and 26); Node.js 20 is no longer supported.</li>
 </ul>
-<h3 id="development-breaking-changes-2">Development Breaking changes</h3>
+<h3 id="development-breaking-changes-3">Development Breaking changes</h3>
 <ul>
 <li>[types]: <code>/api/clusters</code> uses <code>pluginName</code> and <code>number</code>; both WebSocket and platform cluster requests require <code>serialNumber</code> and <code>uniqueId</code>.</li>
 <li>[test-utils]: <code>addDevice()</code> and <code>deleteDevice()</code> (vitest, jest and bun) take <code>ticks</code> and <code>microTurns</code> (default 1) after <code>rounds</code>, so <code>pause</code> moves from the 4th to the 6th parameter; <code>rounds</code> now defaults to 1 (was 3).</li>
 <li>[test-utils]: <code>flushServerNode()</code> (vitest, jest and bun) takes a first <code>rounds</code> parameter (default 3) and passes <code>rounds</code>, <code>ticks</code>, <code>microTurns</code> and <code>pause</code> to the endpoint number persistence flush, so it can run without timer pauses.</li>
 </ul>
-<h3 id="development-news-4">Development news</h3>
+<h3 id="development-news-5">Development news</h3>
 <ul>
 <li>[errata]: Clarification of the v.3.10.12 RVC release note: <code>SkipArea</code> conformance <code>[CurrentArea | Progress]</code> makes the command optional when either attribute is implemented (Matter 1.6.1 Core § 7.3.4; Application Cluster § 1.17.7). Advertising <code>SkipArea</code> by default is a choice in Matterbridge’s <code>RoboticVacuumCleaner</code> implementation, not a specification requirement; <code>SkipAreaResponse</code> is required when <code>SkipArea</code> is implemented.</li>
 </ul>
@@ -914,7 +930,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="31011-2026-09-25">[3.10.11] - 2026-09-25</h2>
-<h3 id="development-breaking-changes-3">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-4">Development Breaking Changes</h3>
 <ul>
 <li>[matter]: Generate the Matter 1.6.1 data model with the data model script. See <a href="Matter-1.6.1.html">Matter 1.6.1 changes from 1.6.0</a> for delta from 1.6.0.</li>
 </ul>
@@ -945,7 +961,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="31010-2026-09-18">[3.10.10] - 2026-09-18</h2>
-<h3 id="development-news-5">Development News</h3>
+<h3 id="development-news-6">Development News</h3>
 <ul>
 <li>[chip]: Chime endpoint 1607 CHIP conformance is green ✅ for all automated harness tests covering the <code>Chime</code> cluster, including the optional <code>ChimeID</code> field of the <code>PlayChimeSound</code> command (<code>TC_CHIME_2_5.py</code>) and the <code>ChimeStartedPlaying</code> event (<code>TC_CHIME_2_6.py</code>).</li>
 <li>[chip]: Momentary Switch endpoint 606 CHIP conformance is green ✅ for all applicable automated harness tests covering the <code>Switch</code> cluster, including the <code>MomentarySwitch</code>, <code>MomentarySwitchRelease</code>, <code>MomentarySwitchLongPress</code> and <code>MomentarySwitchMultiPress</code> features, with its own <code>generic-switch-momentary.pics</code>.</li>
@@ -1000,7 +1016,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3109-2026-09-11">[3.10.9] - 2026-09-11</h2>
-<h3 id="development-news-6">Development News</h3>
+<h3 id="development-news-7">Development News</h3>
 <ul>
 <li>[chip]: EVSE Complete endpoint 14011 CHIP conformance is green ✅ for all automated harness tests covering the <code>EnergyEvse</code> and <code>EnergyEvseMode</code> clusters, including the optional <code>SoCReporting</code>, <code>PlugAndCharge</code>, <code>Rfid</code>, and <code>V2X</code> features.</li>
 </ul>
@@ -1054,7 +1070,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3108-2026-09-04">[3.10.8] - 2026-09-04</h2>
-<h3 id="development-news-7">Development News</h3>
+<h3 id="development-news-8">Development News</h3>
 <ul>
 <li><p>[chip]: ThermostatAuto endpoint 901 CHIP conformance is green ✅ for all applicable automated harness tests covering the <code>Thermostat</code> cluster.</p>
 </li>
@@ -1149,7 +1165,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3107-2026-08-28">[3.10.7] - 2026-08-28</h2>
-<h3 id="development-breaking-changes-4">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-5">Development Breaking Changes</h3>
 <ul>
 <li>[RoboticVacuumCleaner]: The constructor now accepts a <code>RoboticVacuumCleanerOptions</code> object as its third parameter, consolidating <code>mode</code>, RVC mode, operational-state, service-area, <code>id</code>, <code>number</code>, and <code>tagList</code> configuration. The legacy positional parameter shape remains supported but is deprecated; update calls to <code>new RoboticVacuumCleaner(name, serial, { ...options })</code>.</li>
 <li>[Appliances]: All Chapter 13 appliance constructors now accept an options object for endpoint and initial cluster configuration, including <code>mode</code>, <code>id</code>, <code>number</code>, and <code>tagList</code>. Existing defaults and two-argument <code>name, serial</code> construction are preserved. The following legacy positional configuration signatures remain supported but are deprecated:<ul>
@@ -1173,7 +1189,7 @@
 </ul>
 </li>
 </ul>
-<h3 id="development-news-8">Development News</h3>
+<h3 id="development-news-9">Development News</h3>
 <ul>
 <li>[chip]: EnergyEvse endpoint 1401 CHIP conformance is green ✅ for all applicable automated harness tests covering the <code>EnergyEvse</code> cluster.</li>
 <li>[chip]: EnergyEvseMode endpoint 1401 CHIP conformance is green ✅ for the automated harness tests covering the <code>EnergyEvseMode</code> cluster.</li>
@@ -1256,11 +1272,11 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3106-2026-08-21">[3.10.6] - 2026-08-21</h2>
-<h3 id="development-breaking-changes-5">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-6">Development Breaking Changes</h3>
 <ul>
 <li>[devices]: The <code>Speaker</code> constructor now takes a <code>SpeakerOptions</code> object as its third parameter instead of separate <code>muted</code>/<code>volume</code> positional parameters. Update <code>new Speaker(name, serial, muted, volume)</code> calls to <code>new Speaker(name, serial, { muted, volume })</code>. The options object also adds <code>powerSourceType</code> (defaults to <code>&#39;Wired&#39;</code>, added a <code>PowerSource</code> cluster server that previous versions did not create; pass <code>&#39;None&#39;</code> to omit it), <code>id</code> and <code>number</code>.</li>
 </ul>
-<h3 id="development-news-9">Development News</h3>
+<h3 id="development-news-10">Development News</h3>
 <ul>
 <li>[chip]: Root endpoint 0 CHIP conformance is green ✅ for the automated harness tests covering the <code>RootNode</code> device type and <code>BasicInformation</code>, <code>PowerSource</code>, <code>AccessControl</code>, <code>GeneralDiagnostics</code>, <code>GroupKeyManagement</code>, <code>OperationalCredentials</code> and <code>GeneralCommissioning</code> clusters.</li>
 <li>[chip]: Aggregator endpoint 1 CHIP conformance is green ✅ for the automated harness tests covering the <code>Aggregator</code> device type.</li>
@@ -1331,7 +1347,7 @@
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3105-2026-08-14">[3.10.5] - 2026-08-14</h2>
-<h3 id="development-news-10">Development news</h3>
+<h3 id="development-news-11">Development news</h3>
 <ul>
 <li>[closure]: Closure device is released for production and fully Matter 1.6.0 compliant (all chip tests pass). So far fully supported by SmartThings and partially by Matter Server dashboard.</li>
 </ul>
@@ -1367,7 +1383,7 @@
 <ul>
 <li>[instructions]: Add CHIP test and plugin frontend agents (Copilot, Claude and Codex) instruction files and update <a href="./README-DEV.html">Development Guide</a>.</li>
 </ul>
-<h3 id="development-breaking-changes-6">Development breaking changes</h3>
+<h3 id="development-breaking-changes-7">Development breaking changes</h3>
 <ul>
 <li>[onOff]: <code>MatterbridgeOnOffServer</code> now bakes in the Lighting feature, so always use <code>MatterbridgeOnOffServer.with()</code> instead of the bare class for endpoints created without the Lighting feature.</li>
 </ul>
@@ -1480,7 +1496,7 @@
 <ul>
 <li>[matter]: Bump <code>matter.js</code> to 0.17.5 and Matter to 1.6.0. See <a href="Matter-1.6.0.html">Matter 1.6.0 changes from 1.5.1</a> for delta from 1.5.1.</li>
 </ul>
-<h3 id="development-breaking-changes-7">Development Breaking changes</h3>
+<h3 id="development-breaking-changes-8">Development Breaking changes</h3>
 <ul>
 <li>[endpoint]: Add <code>productLabel</code>, <code>productUrl</code> and <code>configurationVersion</code> parameters to the Basic Information creation methods. The default product labels are now <code>Matter Endpoint</code> and <code>Matter Bridged Endpoint</code>, and the default product URL is now <code>https://matterbridge.io</code>.</li>
 <li>[matter]: RainSensor, WaterFreezeDetector and WaterLeakDetector device types now require BooleanState ChangeEvent feature as mandatory.</li>
@@ -1710,7 +1726,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 <ul>
 <li>[plugins]: A new plugin is now available <a href="https://github.com/Luligu/matterbridge-mqtt">matterbridge-mqtt</a>.</li>
 </ul>
-<h3 id="development-breaking-changes-8">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-9">Development Breaking Changes</h3>
 <ul>
 <li>[subscribeAttribute]: The <code>subscribeAttribute()</code> method is now synchronous and returns <code>MatterbridgeEndpoint</code> for chaining instead of <code>Promise&lt;boolean&gt;</code>.</li>
 <li>[conformance]: Remove from <code>onOffSwitch</code>, <code>dimmableSwitch</code> and <code>colorTemperatureSwitch</code> the extraneous cluster servers. The OnOff cluster server is still needed if you want Apple Home to show a switch and should be added manually with .createDefaultOnOffClusterServer().</li>
@@ -1791,7 +1807,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 <li>[matter]: Update to matter.js 0.17.1. See <a href="https://matterbridge.io/Matter.js-0.17.html">Matter.js 0.17 changes from 0.16</a>.</li>
 <li>[matter]: Enable <code>tcp</code> transport with <code>udp</code> preference. If you override the default Matter port 5540, consider eventual port number collision for both udp and tcp protocols.</li>
 </ul>
-<h3 id="development-breaking-changes-9">Development Breaking changes</h3>
+<h3 id="development-breaking-changes-10">Development Breaking changes</h3>
 <ul>
 <li>[matterbridge]: Since this release upgrades matter to 1.5.1, it would be better to require matterbridge 3.8.0 in all plugins next release cause some changes in the plugin code will not be backward compatible.</li>
 <li>[endpoint]: Since the cluster clients have been added to each device type, instead of <code>addRequiredClusterServers()</code> call <code>addRequiredClusters()</code> (3.8.0 only) to add both required server clusters and required client clusters.</li>
@@ -1906,7 +1922,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="378-2026-05-09">[3.7.8] - 2026-05-09</h2>
-<h3 id="development-breaking-changes-10">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-11">Development Breaking Changes</h3>
 <ul>
 <li>[bin]: Remove mb-run bin. It will be replaced by mb-run package.</li>
 <li>[matter]: Add the matter.js renamed Semantic Tag Namespaces in <a href="Matter.js%200.17.html">Matter.js 0.17 changes from 0.16</a>.</li>
@@ -2673,7 +2689,7 @@ From the View menu of the frontend is possible to request the desktop site or th
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="340-2025-11-26">[3.4.0] - 2025-11-26</h2>
-<h3 id="development-breaking-changes-11">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-12">Development Breaking Changes</h3>
 <p>Removed the following long deprecated elements:</p>
 <ul>
 <li>[platform]: Matterbridge instead of PlatformMatterbridge in the platform constructor (deprecated since 3.3.0).</li>
@@ -2704,7 +2720,7 @@ From the View menu of the frontend is possible to request the desktop site or th
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="338-2025-11-15">[3.3.8] - 2025-11-15</h2>
-<h3 id="development-breaking-changes-12">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-13">Development Breaking Changes</h3>
 <p>This will be the last release with the following long deprecated elements:</p>
 <ul>
 <li>[platform]: Matterbridge instead of PlatformMatterbridge in the platform constructor (deprecated since 3.0.0).</li>
@@ -3296,7 +3312,7 @@ Node.js 23, like all odd-numbered versions, is not supported.</p>
 <a href="https://www.buymeacoffee.com/luligugithub">
   <img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80">
 </a><h2 id="312-2025-07-06">[3.1.2] - 2025-07-06</h2>
-<h3 id="development-breaking-changes-13">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-14">Development Breaking Changes</h3>
 <ul>
 <li>[exports]: The single devices (i.e. Rvc, Evse etc...) are only exported from <code>matterbridge/devices</code>. Please update your imports to use the new export path. Refer to the <a href="README-DEV.html">documentation</a> for details on imports.</li>
 <li>[MatterbridgeEndpoint]: Added the mode property: <code>server</code> will make the device indipendent from its plugin. It has its own server node: QRCode, Fabrics and Sessions are visible in the Devices section of the Home page. This is a workaround for the Rvc Apple issue. With mode=server the Rvc (like any other device) can be paired directly to the controller like a native not bridged Matter device. Refer to the <a href="README-DEV.html">documentation</a> for details on using mode.</li>
@@ -3313,7 +3329,7 @@ Node.js 23, like all odd-numbered versions, is not supported.</p>
 <a href="https://www.buymeacoffee.com/luligugithub">
   <img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80">
 </a><h2 id="311-2025-07-04">[3.1.1] - 2025-07-04</h2>
-<h3 id="development-breaking-changes-14">Development Breaking Changes</h3>
+<h3 id="development-breaking-changes-15">Development Breaking Changes</h3>
 <ul>
 <li>[exports]: The single devices (i.e. Rvc, Evse etc...) are only exported from <code>matterbridge/devices</code>. Please update your imports to use the new export path. Refer to the <a href="README-DEV.html">documentation</a> for details on imports.</li>
 <li>[MatterbridgeEndpoint]: Added the mode property: <code>server</code> will make the device indipendent from its plugin. It has its own server node: QRCode, Fabrics and Sessions are visible in the Devices section of the Home page. This is a workaround for the Rvc Apple issue. With mode=server the Rvc (like any other device) can be paired directly to the controller like a native not bridged Matter device.</li>

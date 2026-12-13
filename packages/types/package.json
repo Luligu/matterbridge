@@ -67,7 +67,7 @@
     "skipTsconfig": true
   },
   "dependencies": {
-    "@matter/main": "0.18.1",
+    "@matter/main": "0.18.2",
     "node-ansi-logger": "3.3.3"
   },
   "devDependencies": {
