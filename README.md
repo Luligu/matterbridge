@@ -448,6 +448,14 @@ A Matterbridge plugin that exposes the outputs, shutters, thermostat zones and s
 
 A Matterbridge plugin by the manufacturer that exposes Ambientika ventilation units with heat recovery (fan, operating mode, temperature, humidity, air quality) to Matter via the Ambientika cloud account.
 
+### [Fujitsu Airstage](https://github.com/valkras26/matterbridge-fujitsu-airstage)
+
+A Matterbridge plugin for Fujitsu General air conditioners with an Airstage Wi-Fi adapter, controlled over the adapter's local HTTP API, with the Airstage cloud optional.
+
+### [Fujitsu FGLair](https://github.com/valkras26/matterbridge-fujitsu-fglair)
+
+A Matterbridge plugin for Fujitsu General air conditioners that use the FGLair app, controlled over the unit's local (LAN) mode, with the FGLair cloud for the LAN key and as a fallback.
+
 ## How to install and add a plugin with the frontend (best option)
 
 Just open the frontend on the link provided in the log, select a plugin and click install.
