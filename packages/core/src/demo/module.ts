@@ -258,7 +258,7 @@ export class DemoPlatform extends MatterbridgeDynamicPlatform {
 }
 
 /**
- * Creates and registers all the demo devices.
+ * Lists all demo devices in the frontend and registers only those allowed by the configured filters.
  *
  * @param {DemoPlatform} platform - The demo devices platform.
  * @returns {Promise<void>} A promise that resolves when all the devices are registered.
@@ -267,6 +267,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   let ep: MatterbridgeEndpoint | undefined;
 
   const registerDevice = async (device: MatterbridgeEndpoint, deviceName: string, serialNumber: string): Promise<void> => {
+    platform.setSelectDevice(serialNumber, deviceName);
     if (!platform.validateDevice(deviceName)) return;
     device.createDefaultBridgedDeviceBasicInformationClusterServer(deviceName, serialNumber);
     device.addRequiredClusters();

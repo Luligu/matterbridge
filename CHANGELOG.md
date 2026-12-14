@@ -62,6 +62,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Fixed
 
+- [core]: Clear per-peer matter.js resumption records and subscriptions with `--reset-sessions`.
+- [demo]: Show all demo devices in the frontend whitelist and blacklist selectors, including filtered devices.
 - [core]: Apply `StartUpOnOff.Toggle` exactly once on direct ServerNode endpoints.
 - [core]: Clamp `StartUpCurrentLevel` to the configured level limits at startup to prevent endpoint initialization failures.
 - [core]: A `LevelControl` `*WithOnOff` command that turns the device on or off reaches the plugin only as itself: the `OnOff.on` / `OnOff.off` handlers and observables no longer run for it (matter.js 0.18.2 calls `OnOffServer.on()` / `off()`).

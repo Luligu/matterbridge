@@ -15,7 +15,7 @@ const MATTER_PORT = 6000;
 const FRONTEND_PORT = 8803;
 
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test, vi } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -27,7 +27,7 @@ import { PowerSource } from '@matter/types/clusters/power-source';
 import { flushAsync } from '@matterbridge/test-utils';
 import { HOMEDIR, loggerLogSpy, loggerWarnSpy, originalProcessArgv, setDebug, setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { BroadcastServer } from '@matterbridge/thread/server';
-import { type ApiMatter, plg, type WorkerMessage } from '@matterbridge/types';
+import { type ApiMatter, MATTER_STORAGE_DIR, plg, type WorkerMessage } from '@matterbridge/types';
 import { getParameter, hasParameter } from '@matterbridge/utils/cli';
 import { getInterfaceName } from '@matterbridge/utils/network';
 import { LogLevel, nf } from 'node-ansi-logger';
@@ -344,9 +344,31 @@ describe('Matterbridge', () => {
     expect((matterbridge as any).frontend.expressApp).toBeUndefined();
     expect((matterbridge as any).frontend.webSocketServer).toBeUndefined();
 
-    // Destroy the Matterbridge instance
+    // Write both formats through matter.js and verify the files after storage closes.
+    const storage = matterbridge.matterStorageManager;
+    if (!storage) throw new Error('Matter storage unavailable');
+    const sessions = storage.createContext('sessions');
+    await sessions.set('resumptionRecords', []);
+    await storage.createContext('root').createContext('subscriptions').set('subscriptions', []);
+    await sessions.createContext('resumption').createContext('4').set('5823c72c', {});
+    await sessions.createContext('resumption').createContext('12').set('d2568547', {});
+    await storage.createContext('subscriptions').createContext('12').set('d2568547', []);
+    const directory = path.join(matterbridge.matterbridgeDirectory, MATTER_STORAGE_DIR, 'Matterbridge');
+    const records = [
+      'sessions.resumptionRecords',
+      'root.subscriptions.subscriptions',
+      'sessions.resumption.4.5823c72c',
+      'sessions.resumption.12.d2568547',
+      'subscriptions.12.d2568547',
+    ];
+    for (const record of records) expect(existsSync(path.join(directory, record))).toBe(true);
+    const counter = path.join(directory, 'sessions.groupDataCounter');
+    const before = readFileSync(counter, 'utf8');
+
     process.argv.push('--reset-sessions');
     await destroyInstance(matterbridge, 0, 0);
+    for (const record of records) expect(existsSync(path.join(directory, record))).toBe(false);
+    expect(readFileSync(counter, 'utf8')).toBe(before);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.NOTICE, expect.stringContaining('Cleanup completed. Shutting down...'));
 
     expect((matterbridge as any).initialized).toBeFalsy();

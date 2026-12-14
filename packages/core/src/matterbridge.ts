@@ -28,7 +28,7 @@ import '@matter/nodejs'; // Set up Node.js environment for matter.js
 
 // Node.js modules
 import EventEmitter from 'node:events';
-import fs, { unlinkSync } from 'node:fs';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ProcessEventMap } from 'node:process';
@@ -2114,6 +2114,11 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
         this.log.info('Matter storage reset done!');
       }
 
+      // Keep the actual store IDs even if a plugin unregistered its server devices during shutdown.
+      const sessionStores = hasParameter('reset-sessions')
+        ? new Set(['Matterbridge', ...this.serverNodeStorageManagers.keys(), ...this.plugins.array().map((plugin) => plugin.name)])
+        : undefined;
+
       // Stop the matter storage
       if (!hasParameter('experimental-node')) {
         await this.stopMatterStorage();
@@ -2122,40 +2127,28 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
       // Clear the advertising nodes
       clearAdvertisingNodes();
 
-      /**
-       * Unlink a file safely, ignoring errors.
-       *
-       * @param {string} path - The path to the file to unlink.
-       * @param {AnsiLogger} log - The logger to use for logging.
-       */
-      function unlinkSafe(path: string, log: AnsiLogger): void {
-        try {
-          log.debug(`Removing ${path}...`);
-          unlinkSync(path);
-          /* v8 ignore next */
-          log.debug(`Removed ${path}`);
-        } catch {
-          // Ignore errors if the file does not exist
-        }
-      }
-
-      // Remove the resumption records and subscriptions. It forces the clients to do a full re-commissioning and re-subscribe to the bridge after the restart. It solves some issues with stale sessions and subscriptions that can cause problems after a restart.
-      if (hasParameter('reset-sessions')) {
-        this.log.debug(`Cleaning matter storage context for ${GREEN}Matterbridge${db}...`);
-        unlinkSafe(path.join(this.matterbridgeDirectory, MATTER_STORAGE_DIR, 'Matterbridge', 'sessions.resumptionRecords'), this.log);
-        unlinkSafe(path.join(this.matterbridgeDirectory, MATTER_STORAGE_DIR, 'Matterbridge', 'root.subscriptions.subscriptions'), this.log);
-        for (const plugin of this.plugins.array()) {
-          // Remove the resumption records for the plugins (childbridge mode)
-          this.log.debug(`Cleaning matter storage context for plugin ${plg}${plugin.name}${db}...`);
-          unlinkSafe(path.join(this.matterbridgeDirectory, MATTER_STORAGE_DIR, plugin.name, 'sessions.resumptionRecords'), this.log);
-          unlinkSafe(path.join(this.matterbridgeDirectory, MATTER_STORAGE_DIR, plugin.name, 'root.subscriptions.subscriptions'), this.log);
-        }
-        for (const device of this.devices.array().filter((d) => d.mode === 'server')) {
-          if (!device.deviceName) continue;
-          // Remove the resumption records for the server mode devices
-          this.log.debug(`Cleaning matter storage context for server node device ${dev}${device.deviceName}${db}...`);
-          unlinkSafe(path.join(this.matterbridgeDirectory, MATTER_STORAGE_DIR, device.deviceName.replace(/[ .]/g, ''), 'sessions.resumptionRecords'), this.log);
-          unlinkSafe(path.join(this.matterbridgeDirectory, MATTER_STORAGE_DIR, device.deviceName.replace(/[ .]/g, ''), 'root.subscriptions.subscriptions'), this.log);
+      // After storage closes, force fresh CASE sessions and subscriptions without removing fabrics or the group data counter.
+      if (sessionStores) {
+        // matter.js PeerAddressStore uses a decimal fabric index and a hexadecimal node ID.
+        const peerRecord = /^(?:sessions\.resumption|subscriptions)\.\d+\.[0-9a-f]+$/;
+        for (const store of sessionStores) {
+          const directory = path.join(this.matterbridgeDirectory, MATTER_STORAGE_DIR, store);
+          try {
+            for (const entry of await fs.promises.readdir(directory, { withFileTypes: true })) {
+              if (!entry.isFile()) continue;
+              if (entry.name !== 'sessions.resumptionRecords' && entry.name !== 'root.subscriptions.subscriptions' && !peerRecord.test(entry.name)) continue;
+              const file = path.join(directory, entry.name);
+              try {
+                await fs.promises.rm(file, { force: true });
+                this.log.debug(`Removed ${file}`);
+              } catch (error) {
+                this.log.warn(`Failed to remove ${file}: ${getErrorMessage(error)}`);
+              }
+            }
+          } catch (error) {
+            if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+            this.log.warn(`Failed to read ${directory}: ${getErrorMessage(error)}`);
+          }
         }
       }
 

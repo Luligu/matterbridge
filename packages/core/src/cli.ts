@@ -349,7 +349,7 @@ function help(): void {
       --delay [seconds]:       set a delay in seconds before starting Matterbridge in the first 5 minutes from a reboot (default 120)
       --fixed_delay [seconds]: set a fixed delay in seconds before starting Matterbridge (default 120)
       --no-ansi:               disable ANSI color output in the logs
-      --reset-sessions:        reset sessions and resumption records on shutdown (use only if your controller has issue reconnecting on restart)
+      --reset-sessions:        clear CASE resumption records and subscriptions on shutdown if a controller has trouble reconnecting after restart
       --configuration-version: increment by one the configuration version of all the server nodes when they go online (add a value to set it instead, i.e. --configuration-version 5)
   `);
   process.exit(0);

@@ -184,6 +184,8 @@
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li>[core]: Clear per-peer matter.js resumption records and subscriptions with <code>--reset-sessions</code>.</li>
+<li>[demo]: Show all demo devices in the frontend whitelist and blacklist selectors, including filtered devices.</li>
 <li>[core]: Apply <code>StartUpOnOff.Toggle</code> exactly once on direct ServerNode endpoints.</li>
 <li>[core]: Clamp <code>StartUpCurrentLevel</code> to the configured level limits at startup to prevent endpoint initialization failures.</li>
 <li>[core]: A <code>LevelControl</code> <code>*WithOnOff</code> command that turns the device on or off reaches the plugin only as itself: the <code>OnOff.on</code> / <code>OnOff.off</code> handlers and observables no longer run for it (matter.js 0.18.2 calls <code>OnOffServer.on()</code> / <code>off()</code>).</li>

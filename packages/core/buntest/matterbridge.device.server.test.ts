@@ -14,11 +14,12 @@ const MATTER_PORT = 6200;
 const NAME = 'MatterbridgeDeviceServer';
 
 import { afterAll, beforeEach, describe, expect, spyOn, test, vi } from 'bun:test';
+import fs, { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { Environment } from '@matter/general';
-import { HOMEDIR, loggerLogSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
-import { dev, plg } from '@matterbridge/types';
+import { Environment, StorageManager } from '@matter/general';
+import { HOMEDIR, loggerLogSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
+import { dev, MATTER_STORAGE_DIR, plg } from '@matterbridge/types';
 import { getInterfaceName } from '@matterbridge/utils/network';
 import { db, LogLevel } from 'node-ansi-logger';
 
@@ -168,12 +169,31 @@ describe('Matterbridge Device serverMode=server', () => {
     expect(matterbridge.plugins.get('serverdevicetest')?.type).toBe('AccessoryPlatform');
   });
 
-  test('Matterbridge.destroyInstance()', async () => {
+  test('--reset-sessions warns about removal and directory errors without interrupting shutdown', async () => {
     const stopServerNodeSpy = spyOn(matterbridge as any, 'stopServerNode');
 
-    // Destroy the Matterbridge instance
+    const root = path.join(matterbridge.matterbridgeDirectory, MATTER_STORAGE_DIR);
+    const record = path.join(root, 'Matterbridge', 'sessions.resumption.4.abc');
+    const pluginStore = path.join(root, 'serverdevicetest');
+    // A regular file in place of the plugin directory makes readdir fail even when running as root.
+    writeFileSync(pluginStore, '', { flag: 'wx' });
+    writeFileSync(record, '{}', { flag: 'wx' });
+    const remove = fs.promises.rm;
+    const removeSpy = spyOn(fs.promises, 'rm').mockImplementation(async (file, options) => {
+      if (file === record) throw new Error('Record locked');
+      await remove(file, options);
+    });
     process.argv.push('--reset-sessions');
-    await destroyInstance(matterbridge, 0, 0);
+    try {
+      await destroyInstance(matterbridge, 0, 0);
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining(`Failed to remove ${record}: Record locked`));
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining(`Failed to read ${pluginStore}:`));
+    } finally {
+      process.argv.pop();
+      removeSpy.mockRestore();
+      unlinkSync(record);
+      unlinkSync(pluginStore);
+    }
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.NOTICE, `Cleanup completed. Shutting down...`);
     expect(stopServerNodeSpy).toHaveBeenCalledTimes(1);
   });
@@ -312,11 +332,26 @@ describe('Matterbridge Device serverMode=server', () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, expect.stringContaining(`Error creating server node for device`));
   });
 
-  test('Finally Matterbridge.destroyInstance() with -bridge', async () => {
+  test('--reset-sessions clears the server device store on shutdown', async () => {
     const stopServerNodeSpy = spyOn(matterbridge as any, 'stopServerNode');
 
-    // Destroy the Matterbridge instance
+    const storage = serverDevice.serverNode?.env.get(StorageManager);
+    if (!storage) throw new Error('Server device storage unavailable');
+    await storage.createContext('sessions').createContext('resumption').createContext('4').set('5823c72c', {});
+    await storage.createContext('subscriptions').createContext('4').set('5823c72c', []);
+    const directory = path.join(matterbridge.matterbridgeDirectory, MATTER_STORAGE_DIR, 'Servernodedevice');
+    const resumption = path.join(directory, 'sessions.resumption.4.5823c72c');
+    const subscriptions = path.join(directory, 'subscriptions.4.5823c72c');
+    const counter = path.join(directory, 'sessions.groupDataCounter');
+    expect(existsSync(resumption)).toBe(true);
+    expect(existsSync(subscriptions)).toBe(true);
+    const before = readFileSync(counter, 'utf8');
+
+    process.argv.push('--reset-sessions');
     await destroyInstance(matterbridge, 0, 0);
+    expect(existsSync(resumption)).toBe(false);
+    expect(existsSync(subscriptions)).toBe(false);
+    expect(readFileSync(counter, 'utf8')).toBe(before);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.NOTICE, `Cleanup completed. Shutting down...`);
     expect(stopServerNodeSpy).toHaveBeenCalledTimes(2);
   });
