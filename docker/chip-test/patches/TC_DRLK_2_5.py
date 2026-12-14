@@ -188,6 +188,8 @@ class TC_DRLK_2_5(MatterBaseTest):
     async def test_TC_DRLK_2_5(self):
 
         self.common_cluster_endpoint = 0
+        # MATTERBRIDGE PATCH: Upstream hardcodes endpoint 1. Use the --endpoint of the test, so the week day schedule test can
+        # target the Door Lock on endpoint 8012.
         self.app_cluster_endpoint = self.get_endpoint()
         user_name = "xxx"
         user_index = 1

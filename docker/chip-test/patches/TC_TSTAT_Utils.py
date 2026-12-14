@@ -15,6 +15,10 @@
 #    limitations under the License.
 #
 
+# MATTERBRIDGE PATCH: New file, absent from v1.6.1-branch: the connectedhomeip master TC_TSTAT_Utils.py at commit 324f0aa3
+# (PR #42326), copied unchanged. It provides ThermostatState and ThermostatSimulator, the reference model
+# the patched TC_TSTAT_2_2.py imports.
+
 import matter.clusters as Clusters
 from matter.interaction_model import Status
 

@@ -854,7 +854,7 @@ the test can verify the Matter 1.6-required `UNSUPPORTED_COMMAND` responses on a
 
 Corrects the no-PIN `LockDoor` and `UnlockDoor` PICS guards. Upstream requires both PIN and Credential OTA
 Access to send a PIN, but its fallback path runs only when both features are absent; the patch runs that path
-whenever the combined requirement is false, including endpoint 8011 where PIN is supported without COTA.
+whenever the combined requirement is false, including endpoints 8012 and 8013 where PIN is supported without COTA.
 
 It also adds Step 24e, which writes `OperatingMode` back to the `Current_OperatingMode` saved in Step 24a.
 Upstream (unchanged from 1.6 to 1.6.1) leaves the lock in `NoRemoteLockUnlock` after Step 24c, and the value is
@@ -866,8 +866,12 @@ and `Test_TC_DRLK_2_4` on endpoints 801 and 8012. matter.js 0.17 ignored the ope
 
 Replaces the upstream sample-app path's hardcoded 60-second `AutoRelockTime` and 70000 ms wait with typed
 `PIXIT.DRLK.AutoRelockTime` and `PIXIT.DRLK.AutoRelockWaitTimeMs` config values. Their defaults preserve
-upstream behavior; `chipTests.json` overrides them to 1 second and 6000 ms for endpoints 801 and 8011,
+upstream behavior; `chipTests.json` overrides them to 1 second and 6000 ms for endpoints 801 and 8012,
 retaining the expiry check while avoiding a 70-second suite delay.
+
+It also removes the comment linking upstream issue #27421, which explained the fixed 70000 ms wait, and the
+trailing `CI:` block (`app: lock`). Only the SDK's own CI reads that block, to launch the lock sample app;
+`scripts/run-chip-test.mjs` never does, so the removal has no effect on the run.
 
 ### `TC_DRLK_2_5.py`
 
@@ -882,12 +886,10 @@ command reaches the DUT, so it cannot verify the expected `INVALID_COMMAND` resp
 
 ### `Test_TC_DRLK_2_8.yaml`
 
-Removes the step that asks chip-tool to encode undefined `UserStatusEnum` value `5`. Encoding fails locally
-before a command reaches the DUT, so the step cannot test the expected `INVALID_COMMAND` response. Master
-independently added a similar `SetUser` step with an out-of-range `UserType` value (`10`) elsewhere in the
-file — tried and reverted (2026-08-31): it hits the same local-encoding-rejection class of issue
-(`CONSTRAINT_ERROR` before the request reaches the DUT, so the DUT-side `INVALID_COMMAND` never gets
-exercised), failing the `DoorLockUserPINSchedules` run. Do not re-add it without a chip-tool/YAML-runner
+Removes upstream Step 4, a `SetUser` command with the undefined `UserTypeEnum` value `10` that expects
+`INVALID_COMMAND`. chip-tool rejects the value locally with `CONSTRAINT_ERROR` while encoding, before the
+request reaches the DUT, so the step cannot test the DUT's response and fails the `DoorLockUserPINSchedules`
+run (restoring it was tried and reverted on 2026-08-31). Do not re-add it without a chip-tool/YAML-runner
 change that stops rejecting out-of-range enum literals locally.
 
 ### `TC_DRLK_2_9.py`

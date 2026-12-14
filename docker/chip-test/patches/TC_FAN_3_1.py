@@ -52,6 +52,7 @@
 
 import logging
 import operator
+# MATTERBRIDGE PATCH: Used by wait_for_latest_report_value() below.
 import time
 from enum import Enum
 from typing import Any
@@ -202,6 +203,10 @@ class TC_FAN_3_1(MatterBaseTest):
         for sub in self.subscriptions:
             await sub.start(self.default_controller, self.dut_node_id, self.endpoint)
 
+    # MATTERBRIDGE PATCH: Upstream fires the whole value_range of writes back to back, so matter.js legitimately coalesces
+    # reports and the report count and progression checks race the report delivery. These two helpers wait for
+    # the reports of each write: the synchronization master applied to TC_FAN_3_2.py (PR #73629), extended to
+    # the two update scenarios of this test. There is no upstream fix for this test.
     def wait_for_latest_report_value(self, sub: AttributeSubscriptionHandler, expected_value: Any, timeout_sec: float = 10.0) -> None:
         """Blocks until the subscription's most recent queued report carries expected_value.
 
@@ -243,6 +248,7 @@ class TC_FAN_3_1(MatterBaseTest):
     def log_results(self) -> None:
         for sub in self.subscriptions:
             log.info("[FC] - %s Sub -", sub._expected_attribute.__name__)
+            # MATTERBRIDGE PATCH: Iterate a snapshot: a report arriving mid-iteration raised "deque mutated during iteration".
             for q in list(sub.attribute_queue.queue):
                 log.info("[FC] %s: %s", q.attribute.__name__, q.value)
             log.info("[FC]")
@@ -254,6 +260,7 @@ class TC_FAN_3_1(MatterBaseTest):
         shared_str = f"not all attribute values progressed in {order.name.lower()} order (current value {comp_str} than previous value)."
 
         for sub in self.subscriptions:
+            # MATTERBRIDGE PATCH: Iterate a snapshot, for the same reason as in log_results().
             values = [q.value for q in list(sub.attribute_queue.queue)]
             correct_progression = all(comp(a, b) for a, b in zip(values, values[1:]))
             asserts.assert_true(correct_progression, f"[FC] {sub._expected_attribute.__name__}: {shared_str}")
@@ -294,6 +301,7 @@ class TC_FAN_3_1(MatterBaseTest):
         # Logging the scenario being tested
         self.log_scenario(attr_to_update, value_range, order)
 
+        # MATTERBRIDGE PATCH: Baseline values for wait_for_triggered_reports().
         # Baseline for detecting which subscribed attributes a write actually cascades into
         self.last_values = {sub._expected_attribute: await self.read_setting(sub._expected_attribute) for sub in self.subscriptions}
 
@@ -301,6 +309,7 @@ class TC_FAN_3_1(MatterBaseTest):
         allowed_update = (_FAN_MODE_ALLOWED_WRITE_STATUSES if attr_to_update == attr.FanMode
                           else _PERCENT_OR_SPEED_ALLOWED_WRITE_STATUSES)
         for value_to_write in value_range:
+            # MATTERBRIDGE PATCH: Wait for the reports of each successful write before the next write.
             write_status = await self.write_and_verify_attribute(attr_to_update, value_to_write, allowed_update)
             if write_status == Status.Success:
                 await self.wait_for_triggered_reports(attr_to_update, value_to_write)

@@ -51,8 +51,15 @@
 #     quiet: true
 # === END CI TEST ARGUMENTS ===
 
+# MATTERBRIDGE PATCH: This whole file is the connectedhomeip master TC_FAN_3_2.py of PR #73629 (merge commit f5dbb6dd),
+# copied unchanged, so its copyright year and reflowed step 6 and 9 descriptions differ from v1.6.1-branch
+# too. The v1.6.1-branch file asserts exact report counts, which fail when matter.js legitimately coalesces
+# rapid FanMode changes into one report. Master waits for the reports of each write instead. Remove this
+# patch once the chip-test image is built from a branch with that fix.
+
 import logging
 import operator
+# MATTERBRIDGE PATCH: (master PR #73629) Used by wait_for_latest_report_value() below.
 import time
 from enum import Enum
 from typing import Any
@@ -95,6 +102,7 @@ class TC_FAN_3_2(MatterBaseTest):
                          "[FC] * Read back and verify the written value. * The DUT shall return either SUCCESS or INVALID_IN_STATE."),
                 TestStep(5, "[FC] Individually subscribe to the PercentSetting, PercentCurrent, FanMode, SpeedSetting, and SpeedCurrent attributes.",
                          "[FC] This will receive updates for the attributes when the SpeedSetting attribute is updated."),
+                # MATTERBRIDGE PATCH: (master PR #73629) The expected outcome text of steps 6 and 9 is only reflowed.
                 TestStep(6, "[FC] Update the value of the `SpeedSetting` attribute iteratively, in ascending order, from 1 to SpeedMax.",
                          """[FC] For each SpeedSetting update, the DUT shall return either SUCCESS or INVALID_IN_STATE.
                          After all updates have been performed, verify:
@@ -194,6 +202,8 @@ class TC_FAN_3_2(MatterBaseTest):
         for sub in self.subscriptions:
             await sub.start(self.default_controller, self.dut_node_id, self.endpoint)
 
+    # MATTERBRIDGE PATCH: (master PR #73629) Wait for the reports of each SpeedSetting write, so matter.js cannot coalesce them
+    # before the report count checks.
     def wait_for_latest_report_value(self, sub: AttributeSubscriptionHandler, expected_value: Any, timeout_sec: float = 10.0) -> None:
         """Blocks until the subscription's most recent queued report carries expected_value.
 
@@ -296,6 +306,7 @@ class TC_FAN_3_2(MatterBaseTest):
         # Get the range of values to write
         value_range = range(1, self.speed_max + 1) if order == OrderEnum.Ascending else range(self.speed_max - 1, -1, -1)
 
+        # MATTERBRIDGE PATCH: (master PR #73629) Baseline values for wait_for_triggered_reports().
         # Baseline for detecting when a SpeedSetting write
         # triggers a FanMode or PercentSetting update
         self.last_fan_mode = await self.read_setting(attr.FanMode)
@@ -310,6 +321,7 @@ class TC_FAN_3_2(MatterBaseTest):
         for value_to_write in value_range:
             write_status = await self.write_and_verify_attribute(attr.SpeedSetting, value_to_write,
                                                                  _SPEED_ALLOWED_WRITE_STATUSES)
+            # MATTERBRIDGE PATCH: (master PR #73629) Wait for the reports of each successful write before the next write.
             if write_status == Status.Success:
                 await self.wait_for_triggered_reports(value_to_write)
             if not invalid_in_state_occurred:

@@ -141,6 +141,9 @@ tests:
 
     - label:
           "Step 1h: TH sends a Lock Door command to the DUT without pin_code."
+      # MATTERBRIDGE PATCH: Upstream sends a PIN only when both PIN (F00) and COTA (F07) are supported, but ran this no-PIN path
+      # only when both are absent. Run it whenever that combined requirement is false, as on endpoints 8012 and 8013
+      # (PIN without COTA).
       PICS: DRLK.S.C00.Rsp && !(DRLK.S.F00 && DRLK.S.F07) && DRLK.S.A0000
       command: "LockDoor"
       timedInteractionTimeoutMs: 1000
@@ -173,6 +176,7 @@ tests:
 
     - label:
           "Step 1i: TH sends a Unlock Door command to the DUT without pincode."
+      # MATTERBRIDGE PATCH: Same PICS correction as step 1h.
       PICS: DRLK.S.C01.Rsp && !(DRLK.S.F00 && DRLK.S.F07) && DRLK.S.A0000
       command: "UnlockDoor"
       timedInteractionTimeoutMs: 1000
@@ -1026,6 +1030,9 @@ tests:
       response:
           value: Current_OperatingMode
 
+    # MATTERBRIDGE PATCH: New step. Upstream leaves the lock in NoRemoteLockUnlock after step 24c, and the value persists. A DUT
+    # that correctly rejects remote lock operations in that mode (Matter 1.6.1 Application Cluster § 5.2.6.15.4)
+    # then fails the following TC_DRLK_2_2, TC_DRLK_2_3 and Test_TC_DRLK_2_4. Restore the mode saved in step 24a.
     - label:
           "Step 24e: TH writes OperatingMode attribute back to
           Current_OperatingMode"

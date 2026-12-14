@@ -272,8 +272,8 @@ class TC_SMOKECO_2_5(SmokeCoBaseTest):
         # End of InterconnectedCOAlarmHandler
 
         # Contamination State depends on SMOKE
-        # Matterbridge patch: ContaminationState and SmokeSensitivityLevel are optional under SMOKE ([SMOKE], Matter
-        # 1.6.1 Application Cluster 2.11.6), so guard them on the attribute, not on the feature.
+        # MATTERBRIDGE PATCH: ContaminationState and SmokeSensitivityLevel are optional under SMOKE ([SMOKE], Matter
+        # 1.6.1 Application Cluster § 2.11.6), so steps 23 and 32 are guarded on the attribute, not on the SmokeAlarm feature.
         self.step(23)
         if await self.attribute_guard(endpoint=self.get_endpoint(), attribute=self.smokeco_cluster.Attributes.ContaminationState):
             contamination_state_handler = AttributeSubscriptionHandler(
@@ -318,6 +318,7 @@ class TC_SMOKECO_2_5(SmokeCoBaseTest):
 
         # SmokeSensitivity depends on SMOKE
         self.step(32)
+        # MATTERBRIDGE PATCH: Guarded on the optional SmokeSensitivityLevel attribute, not on the SmokeAlarm feature (see step 23).
         if await self.attribute_guard(endpoint=self.get_endpoint(), attribute=self.smokeco_cluster.Attributes.SmokeSensitivityLevel):
             smokesensitivity_handler = AttributeSubscriptionHandler(
                 expected_cluster=self.smokeco_cluster, expected_attribute=self.smokeco_cluster.Attributes.SmokeSensitivityLevel)

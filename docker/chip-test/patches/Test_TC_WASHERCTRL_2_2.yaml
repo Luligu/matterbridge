@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Local correction: the upstream final step writes undefined NumberOfRinsesEnum value 4. CHIP rejects that value
+# MATTERBRIDGE PATCH: The upstream final step writes undefined NumberOfRinsesEnum value 4. CHIP rejects that value
 # locally during enum encoding before a request reaches the DUT, so the step cannot test INVALID_IN_STATE. The invalid
 # step is omitted; all attribute, supported-list, valid-write, and readback coverage is retained below.
 
@@ -30,6 +30,7 @@ config:
         type: enum8
         defaultValue: 1
 
+# MATTERBRIDGE PATCH: The unsupportedNumberOfRinsesValue config value of the removed step 6 is removed too.
 tests:
     - label: "Step 1: Commission DUT to TH"
       cluster: "DelayCommands"
@@ -83,3 +84,5 @@ tests:
       attribute: "NumberOfRinses"
       response:
           value: NumberOfRinsesValue
+    # MATTERBRIDGE PATCH: Upstream step 6 (write of undefined NumberOfRinsesEnum value 4, expecting INVALID_IN_STATE) is removed:
+    # see the header.

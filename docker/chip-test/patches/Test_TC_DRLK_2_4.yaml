@@ -23,6 +23,9 @@ config:
     nodeId: 0x12344321
     cluster: "Door Lock"
     endpoint: 1
+    # MATTERBRIDGE PATCH: Upstream hardcodes a 60 s AutoRelockTime and a 70000 ms wait. These PIXIT values keep those defaults;
+    # chipTests.json sets 1 s and 6000 ms on endpoints 801 and 8012, which keeps the relock check without the
+    # 70 s delay.
     PIXIT.DRLK.AutoRelockTime:
         type: int16u
         defaultValue: 60
@@ -48,6 +51,7 @@ tests:
       arguments:
           value: 10
 
+    # MATTERBRIDGE PATCH: Label and value: 60 s replaced by PIXIT.DRLK.AutoRelockTime (see the config).
     - label:
           "Step 1b: TH writes AutoRelockTime attribute value from
           PIXIT.DRLK.AutoRelockTime on the DUT"
@@ -68,6 +72,7 @@ tests:
       response:
           error: UNSUPPORTED_WRITE
 
+    # MATTERBRIDGE PATCH: Label and value: 60 s replaced by PIXIT.DRLK.AutoRelockTime (see the config).
     - label:
           "Step 1d: TH writes AutoRelockTime attribute value from
           PIXIT.DRLK.AutoRelockTime on the DUT"
@@ -166,6 +171,7 @@ tests:
               - name: "PINCode"
                 value: "123456"
 
+    # MATTERBRIDGE PATCH: Label and Timeout: 60 s replaced by PIXIT.DRLK.AutoRelockTime (see the config).
     - label:
           "Step 2f: TH sends Unlock with Timeout using
           PIXIT.DRLK.AutoRelockTime"
@@ -180,6 +186,7 @@ tests:
               - name: "PINCode"
                 value: "123456"
 
+    # MATTERBRIDGE PATCH: Label and Timeout: 60 s replaced by PIXIT.DRLK.AutoRelockTime (see the config).
     - label:
           "Step 2g: TH sends Unlock with Timeout using
           PIXIT.DRLK.AutoRelockTime"
@@ -202,6 +209,7 @@ tests:
               - name: "ms"
                 value: 11000
 
+    # MATTERBRIDGE PATCH: The upstream link to issue #27421, which explained the fixed 70000 ms wait, is removed.
     - label: "Wait for AutoRelockTime Expires"
       PICS: DRLK.S.C03.Rsp && PICS_SKIP_SAMPLE_APP
       cluster: "DelayCommands"
@@ -209,6 +217,7 @@ tests:
       arguments:
           values:
               - name: "ms"
+                # MATTERBRIDGE PATCH: Was 70000: see PIXIT.DRLK.AutoRelockWaitTimeMs in the config.
                 value: PIXIT.DRLK.AutoRelockWaitTimeMs
 
     - label: "Step 2h: TH reads LockState attribute"
@@ -238,3 +247,5 @@ tests:
           values:
               - name: "UserIndex"
                 value: 1
+# MATTERBRIDGE PATCH: The upstream CI block (app: lock) is removed. Only the SDK's own CI reads it, to launch the lock
+# sample app; run-chip-test.mjs never does, so the removal has no effect.

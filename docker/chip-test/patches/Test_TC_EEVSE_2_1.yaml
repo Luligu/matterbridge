@@ -65,6 +65,8 @@ tests:
       attribute: "ChargingEnabledUntil"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type epoch-s, which the YAML runner does not register (it knows epoch_s),
+              # so the valid value was rejected before the range check.
               type: epoch_s
               minValue: 0
               maxValue: 4294967295
@@ -76,6 +78,8 @@ tests:
       attribute: "DischargingEnabledUntil"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type epoch-s, which the YAML runner does not register (it knows epoch_s),
+              # so the valid value was rejected before the range check.
               type: epoch_s
               minValue: 0
               maxValue: 4294967295
@@ -163,6 +167,8 @@ tests:
       attribute: "NextChargeStartTime"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type epoch-s, which the YAML runner does not register (it knows epoch_s),
+              # so the valid value was rejected before the range check.
               type: epoch_s
               minValue: 0
               maxValue: 4294967295
@@ -173,6 +179,8 @@ tests:
       attribute: "NextChargeTargetTime"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type epoch-s, which the YAML runner does not register (it knows epoch_s),
+              # so the valid value was rejected before the range check.
               type: epoch_s
               minValue: 0
               maxValue: 4294967295
@@ -184,6 +192,8 @@ tests:
       attribute: "NextChargeRequiredEnergy"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type energy-mWh, which the YAML runner does not register (it knows energy_mwh),
+              # so the valid value was rejected before the range check.
               type: energy_mwh
               minValue: 0
 
@@ -232,6 +242,8 @@ tests:
       attribute: "BatteryCapacity"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type energy-mWh, which the YAML runner does not register (it knows energy_mwh),
+              # so the valid value was rejected before the range check.
               type: energy_mwh
               minValue: 0
 
@@ -270,6 +282,8 @@ tests:
       attribute: "SessionEnergyCharged"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type energy-mWh, which the YAML runner does not register (it knows energy_mwh),
+              # so the valid value was rejected before the range check.
               type: energy_mwh
               minValue: 0
 
@@ -280,6 +294,8 @@ tests:
       attribute: "SessionEnergyDischarged"
       response:
           constraints:
+              # MATTERBRIDGE PATCH: Upstream spells this type energy-mWh, which the YAML runner does not register (it knows energy_mwh),
+              # so the valid value was rejected before the range check.
               type: energy_mwh
               minValue: 0
 

@@ -246,6 +246,7 @@ from matter.testing.global_attribute_ids import (AttributeIdType, ClusterIdType,
                                                  attribute_id_type, cluster_id_type, command_id_type)
 from matter.testing.problem_notices import AttributePathLocation, ClusterPathLocation, CommandPathLocation, UnknownProblemLocation
 from matter.testing.runner import TestStep, default_matter_test_main
+# MATTERBRIDGE PATCH: Builds the namespace map of the TagList check in test_TC_DESC_2_1.
 from matter.testing.spec_parsing import build_xml_namespaces
 from matter.testing.taglist_and_topology_test import (create_device_type_list_for_root, create_device_type_lists,
                                                       find_tag_list_problems, find_tree_roots, flat_list_ok,
@@ -1109,11 +1110,12 @@ class TC_DeviceBasicComposition(BasicCompositionTests):
         ROOT_NODE_DEVICE_TYPE = 0x0016
         SECONDARY_NETWORK_INTERFACE_DEVICE_TYPE = 0x0019
 
-        # Namespace IDs accepted for non-manufacturer-specific TagList entries come from the bundled data
-        # model's namespaces/*.xml, not a hand-coded whitelist, so namespaces added by a later spec revision
-        # are picked up automatically. This mirrors the upstream master fix (PR #73481); it is kept as a patch
-        # only because master reads self.xml_namespaces, which BasicCompositionTests does not populate in the
-        # v1.6.1-branch SDK this image is built from. The getattr below uses it as soon as it does exist.
+        # MATTERBRIDGE PATCH: The upstream hand-coded namespace whitelist stops at 0x43 and rejects the Matter 1.6
+        # namespaces, so a spec-valid Closure tag (namespace 0x44) failed. Take the accepted namespace IDs from the
+        # bundled data model namespaces/*.xml instead, as master does since PR #73481. Master reads
+        # self.xml_namespaces, which BasicCompositionTests does not populate on v1.6.1-branch, so build the map here
+        # and use the attribute as soon as a newer SDK provides it. The removed *_NAMESPACE_ID constants were
+        # used only by that whitelist.
         xml_namespaces = getattr(self, 'xml_namespaces', None)
         if xml_namespaces is None:
             xml_namespaces, _ = build_xml_namespaces(self._get_dm())
@@ -1274,6 +1276,7 @@ class TC_DeviceBasicComposition(BasicCompositionTests):
                     endpoint_id=endpoint_id))
 
                 if isinstance(tag_struct.mfgCode, Nullable):
+                    # MATTERBRIDGE PATCH: Checked against the data model namespaces instead of the hand-coded whitelist (see above).
                     if tag_struct.namespaceID not in xml_namespaces:
                         self.fail_current_test("Non manufacturer specific tag is not a tag from namespace defined in spec")
                 else:

@@ -99,6 +99,8 @@ class TC_SMOKECO_2_1(SmokeCoBaseTest):
         self.step(2)
         await self.read_attribute_check_range(self.smokeco_cluster.Attributes.ExpressedState, enum=self.smokeco_enums.ExpressedStateEnum)
 
+        # MATTERBRIDGE PATCH: Upstream calls skip_step(n) after step(n) when the feature is missing, which fails with "Unexpected test step"
+        # on the Smoke-only and CO-only endpoints. The else branches of steps 3 and 4 that did so are removed.
         self.step(3)
         if await self.feature_guard(endpoint=self.get_endpoint(), cluster=Clusters.SmokeCoAlarm, feature_int=Clusters.SmokeCoAlarm.Bitmaps.Feature.kSmokeAlarm):
             await self.read_attribute_check_range(self.smokeco_cluster.Attributes.SmokeState, enum=self.smokeco_enums.AlarmStateEnum)
@@ -131,14 +133,16 @@ class TC_SMOKECO_2_1(SmokeCoBaseTest):
         if await self.attribute_guard(endpoint=self.get_endpoint(), attribute=self.smokeco_cluster.Attributes.InterconnectCOAlarm):
             await self.read_attribute_check_range(self.smokeco_cluster.Attributes.InterconnectCOAlarm, enum=self.smokeco_enums.AlarmStateEnum)
 
-        # Matterbridge patch: ContaminationState and SmokeSensitivityLevel are optional under SMOKE ([SMOKE], Matter
-        # 1.6.1 Application Cluster 2.11.6), so guard them on the attribute like steps 6, 10 and 11, not on the feature.
+        # MATTERBRIDGE PATCH: ContaminationState and SmokeSensitivityLevel are optional under SMOKE ([SMOKE], Matter
+        # 1.6.1 Application Cluster § 2.11.6), so steps 12 and 13 are guarded on the attribute like steps 6, 10 and 11,
+        # not on the SmokeAlarm feature. Steps 12 and 13 call step(n) before their guard, so their else/skip_step() branches are removed too.
         self.step(12)
         if await self.attribute_guard(endpoint=self.get_endpoint(), attribute=self.smokeco_cluster.Attributes.ContaminationState):
             await self.read_attribute_check_range(self.smokeco_cluster.Attributes.ContaminationState, enum=self.smokeco_enums.ContaminationStateEnum)
 
         self.step(13)
         if await self.attribute_guard(endpoint=self.get_endpoint(), attribute=self.smokeco_cluster.Attributes.SmokeSensitivityLevel):
+            # MATTERBRIDGE PATCH: SmokeSensitivityLevel is a SensitivityEnum (§ 2.11.6), not an AlarmStateEnum: the same fix as on master.
             await self.read_attribute_check_range(self.smokeco_cluster.Attributes.SmokeSensitivityLevel, enum=self.smokeco_enums.SensitivityEnum)
 
         self.step(14)
