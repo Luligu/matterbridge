@@ -1,6 +1,6 @@
 ---
 name: verify-server-endpoint-context
-description: Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates. v.1.1.5
+description: Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates. v.1.1.6
 ---
 
 # Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates
@@ -61,6 +61,7 @@ Plugin forwarding contract:
 
 - For every overridden Matter command handler in scope, verify that forwarding to the plugin through `device.commandHandler.executeHandler(...)` occurs immediately after the command-entry log.
 - Before the forwarding call, allow only the minimal local lookup required to access the logger and command handler, such as `const device = this.endpoint.stateOf(MatterbridgeServer)`, followed by the command-entry log.
+- Exception: before the command-entry log, also allow side-effect-free local values that only build the log message, such as destructuring the request (`const { power, duration, cause } = request;`) or formatting a field (`const presetHandle = \`0x${Buffer.from(request.presetHandle).toString('hex')}\`;`). They must not read state, call anything with side effects, validate, or branch. Later code may reuse them. Do not report them, and do not inline them into the log or move them after forwarding.
 - Verify only the command-entry log immediately before forwarding uses the `info` level, for example `device.log.info(...)`. A command-entry log at `debug`, `notice`, `warn`, `error`, `fatal`, or any other level is not compliant.
 - Do not require any other log to use `info`. Logs outside the command-entry position may use any appropriate log level, but their messages must still satisfy the server-name prefix and endpoint suffix rules.
 - The forwarding call must be awaited before execution continues.

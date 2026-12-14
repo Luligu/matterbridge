@@ -741,8 +741,9 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
 
     const requestorEndpoint = await this.#resolvePeerRequestorEndpoint(peerNodeId, fabricIndex, request.originatingEndpointId);
     if (this.#evictIfOverCapacity(webRtcSessionId, requestorEndpoint)) {
+      const response = { webRtcSessionId, deferredOffer: false, ...this.#echoDeprecatedStreamIds(request, videoStreams, audioStreams) };
       this.endpoint.emitCommand(WebRtcTransportProvider, 'solicitOffer', request, this.context);
-      return { webRtcSessionId, deferredOffer: false, ...this.#echoDeprecatedStreamIds(request, videoStreams, audioStreams) };
+      return response;
     }
 
     // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Increment ReferenceCount on each used video and audio stream.
@@ -772,8 +773,9 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       );
     }
 
+    const response = { webRtcSessionId, deferredOffer: false, ...this.#echoDeprecatedStreamIds(request, videoStreams, audioStreams) };
     this.endpoint.emitCommand(WebRtcTransportProvider, 'solicitOffer', request, this.context);
-    return { webRtcSessionId, deferredOffer: false, ...this.#echoDeprecatedStreamIds(request, videoStreams, audioStreams) };
+    return response;
   }
 
   /**
@@ -908,8 +910,12 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
 
     // Spread into plain arrays first: state's list attributes throw on out-of-bounds index access (e.g. `[0]` on an
     // empty list) instead of returning undefined like a normal JS array.
+    const response = {
+      webRtcSessionId,
+      ...this.#echoDeprecatedStreamIds(request, session.videoStreams && [...session.videoStreams], session.audioStreams && [...session.audioStreams]),
+    };
     this.endpoint.emitCommand(WebRtcTransportProvider, 'provideOffer', request, this.context);
-    return { webRtcSessionId, ...this.#echoDeprecatedStreamIds(request, session.videoStreams && [...session.videoStreams], session.audioStreams && [...session.audioStreams]) };
+    return response;
   }
 
   /**

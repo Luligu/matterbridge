@@ -280,6 +280,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       SmokeCoAlarm.ExpressedState.InterconnectSmoke,
       SmokeCoAlarm.ExpressedState.InterconnectCo,
     ];
+    // Matter 1.6.1 Application Cluster § 2.11.7.1: Only one SelfTestRequest is processed at a time, and when ExpressedState is SmokeAlarm, COAlarm, Testing, InterconnectSmoke or InterconnectCO the self-test SHALL NOT run and the status SHALL be BUSY.
     if (this.state.testInProgress || busyStates.includes(this.state.expressedState)) {
       throw new StatusResponseError(`MatterbridgeSmokeCoAlarmServer: self-test is busy (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`, Status.Busy);
     }
@@ -318,8 +319,8 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
    */
   #completeSelfTest(): void {
     this.internal.selfTestTimer = undefined;
-    // Matter 1.6.1 Application Cluster § 2.11.7.1: "Upon completion of the self test procedure, the SelfTestComplete event SHALL be generated, the TestInProgress attribute SHALL be set to False and ExpressedState attribute SHALL be updated to reflect the current state of the server."
     // The TestInProgress reactors generate SelfTestComplete and update ExpressedState.
+    // Matter 1.6.1 Application Cluster § 2.11.7.1: "Upon completion of the self test procedure, the SelfTestComplete event SHALL be generated, the TestInProgress attribute SHALL be set to False and ExpressedState attribute SHALL be updated to reflect the current state of the server."
     this.state.testInProgress = false;
   }
 
