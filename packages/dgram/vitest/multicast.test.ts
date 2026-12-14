@@ -643,6 +643,53 @@ describe('Multicast', () => {
     expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Set the interface name'));
   });
 
+  test('should forget missing interfaces even when dropping a membership fails', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV6_ADDRESS, 0, 'udp6');
+    const active = process.platform === 'win32' ? 'fe80::1%7' : 'fe80::1%en0';
+    const removed = process.platform === 'win32' ? 'fe80::1%8' : 'fe80::1%en1';
+    mcast.joinedInterfacesAddress = [removed, 'fe80::2%9', active];
+    const networkInterfaces = vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      en0: [{ address: 'fe80::1', family: 'IPv6', scopeid: 7, netmask: 'ffff:ffff:ffff:ffff::', mac: '00:00:00:00:00:01', internal: false, cidr: 'fe80::1/64' }],
+    });
+    const dropMembership = vi.spyOn(mcast.socket, 'dropMembership').mockImplementation(() => {
+      throw new Error('Interface unavailable');
+    });
+    try {
+      mcast['refreshOsInterfaces']();
+      mcast['refreshOsInterfaces']();
+      expect(dropMembership).toHaveBeenCalledTimes(2);
+      expect(dropMembership).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, removed);
+      expect(dropMembership).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, 'fe80::2%9');
+      expect(mcast.joinedInterfacesAddress).toEqual([active]);
+    } finally {
+      networkInterfaces.mockRestore();
+      mcast.stop();
+      dropMembership.mockRestore();
+    }
+  });
+
+  test('should refresh OS interfaces every 30 seconds until stopped', async () => {
+    class TestMulticast extends Multicast {
+      override refreshOsInterfaces = vi.fn();
+    }
+    const multicast = new TestMulticast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, undefined, '127.0.0.1', '127.0.0.1');
+    const bound = new Promise<void>((resolve) => multicast.once('bound', () => resolve()));
+    vi.useFakeTimers();
+    try {
+      multicast.start();
+      await bound;
+      vi.advanceTimersByTime(29999);
+      expect(multicast.refreshOsInterfaces).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(30001);
+      expect(multicast.refreshOsInterfaces).toHaveBeenCalledTimes(2);
+      multicast.stop();
+      vi.advanceTimersByTime(30000);
+      expect(multicast.refreshOsInterfaces).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('should not throw when stopped from a ready listener', async () => {
     mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, undefined, '127.0.0.1', '127.0.0.1');
     const networkInterfacesMock = vi.spyOn(os, 'networkInterfaces').mockReturnValue({});

@@ -43,10 +43,15 @@ export const COAP_MULTICAST_IPV4_ADDRESS = '224.0.1.187';
 export const COAP_MULTICAST_IPV6_ADDRESS = 'ff02::fd';
 export const COAP_MULTICAST_PORT = 5683;
 
+const OS_INTERFACES_REFRESH_INTERVAL = 30000; // 30 seconds
+
 /**
  * This class implements a multicast dgram socket.
  */
 export class Multicast extends Dgram {
+  /** Timer that calls {@link refreshOsInterfaces} periodically while the socket is bound. */
+  private osInterfacesRefreshTimer: NodeJS.Timeout | undefined;
+
   /** The multicast address to join. Example: '224.0.0.251' and 'ff02::fb' for mDNS. */
   multicastAddress: string;
   /** The multicast port to bind to. Example: 5353 for mDNS. */
@@ -109,6 +114,8 @@ export class Multicast extends Dgram {
         return;
       }
       this.log.debug(`Dgram multicast socket bound to ${BLUE}${address.family}${db} ${BLUE}${address.address}${db}:${BLUE}${address.port}${db}`);
+      this.osInterfacesRefreshTimer = setInterval(() => this.refreshOsInterfaces(), OS_INTERFACES_REFRESH_INTERVAL).unref();
+      this.socket.once('close', () => this.clearOsInterfacesRefreshTimer());
       this.emit('bound', address);
     });
   }
@@ -219,6 +226,7 @@ export class Multicast extends Dgram {
             : ''),
       );
     }
+    // Determine the outgoing multicast interface to use for sending multicast packets.
     this.selectedOutgoingMulticastInterface = this.outgoingInterfaceAddress ?? this.interfaceAddress;
     // If the interfaceAddress is 0.0.0.0, we need to set the default outgoing multicast interface to the first found IPv4 address.
     if (!this.outgoingInterfaceAddress && this.socketType === 'udp4' && this.interfaceAddress === '0.0.0.0') {
@@ -279,20 +287,53 @@ export class Multicast extends Dgram {
     }
   }
 
+  /** Drops memberships whose addresses are no longer present on the OS network interfaces. */
+  protected refreshOsInterfaces(): void {
+    const osInterfaces = os.networkInterfaces();
+    const addresses = new Set<string>();
+    for (const [name, interfaces] of Object.entries(osInterfaces)) {
+      for (const iface of interfaces ?? []) {
+        addresses.add(iface.address + (iface.family === 'IPv6' && iface.scopeid !== undefined ? interfaceZone(name, iface.scopeid) : ''));
+      }
+    }
+
+    this.joinedInterfacesAddress = this.joinedInterfacesAddress.filter((membershipInterface) => {
+      if (addresses.has(membershipInterface)) return true;
+      this.dropInterfaceMembership(membershipInterface);
+      return false;
+    });
+  }
+
+  /**
+   * Attempts to drop the multicast membership even if the interface has disappeared.
+   *
+   * @param {string} membershipInterface - The joined interface address.
+   */
+  private dropInterfaceMembership(membershipInterface: string): void {
+    try {
+      this.socket.dropMembership(this.multicastAddress, membershipInterface);
+      this.log.debug(`Dgram multicast socket dropped multicast group ${BLUE}${this.multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
+    } catch (error) {
+      this.log.debug(
+        `Dgram multicast socket failed to drop multicast group ${BLUE}${this.multicastAddress}${db} on interface ${RED}${membershipInterface}${db}: ${getErrorMessage(error)}`,
+      );
+    }
+  }
+
+  /** Stops periodic interface refreshes. */
+  private clearOsInterfacesRefreshTimer(): void {
+    clearInterval(this.osInterfacesRefreshTimer);
+    this.osInterfacesRefreshTimer = undefined;
+  }
+
   /**
    * Stops the dgram multicast socket.
    */
   stop(): void {
+    this.clearOsInterfacesRefreshTimer();
     this.log.debug('Stopping dgram multicast socket...');
     for (const membershipInterface of this.joinedInterfacesAddress) {
-      try {
-        this.socket.dropMembership(this.multicastAddress, membershipInterface);
-        this.log.debug(`Dgram multicast socket dropped multicast group ${BLUE}${this.multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
-      } catch (error) {
-        this.log.debug(
-          `Dgram multicast socket failed to drop multicast group ${BLUE}${this.multicastAddress}${db} on interface ${RED}${membershipInterface}${db}: ${getErrorMessage(error)}`,
-        );
-      }
+      this.dropInterfaceMembership(membershipInterface);
     }
     this.joinedInterfacesAddress = [];
     this.socket.close();
