@@ -297,14 +297,34 @@ export class Multicast extends Dgram {
     }
   }
 
-  /** Drops stale memberships and joins newly available interfaces using the same OS snapshot. */
+  /** Refreshes multicast memberships and the outgoing interface from one OS snapshot. */
   protected refreshOsInterfaces(): void {
     // Collect current addresses using the same IPv6 zone suffixes used when joining.
-    const osInterfaces = os.networkInterfaces();
+    let osInterfaces: ReturnType<typeof os.networkInterfaces>;
+    try {
+      osInterfaces = os.networkInterfaces();
+    } catch (error) {
+      // Keep the current memberships and outgoing interface until the next refresh.
+      this.log.warn(`Dgram multicast socket failed to read OS network interfaces: ${getErrorMessage(error)}`);
+      return;
+    }
+
     const addresses = new Set<string>();
+    let replacement: string | undefined;
     for (const [name, interfaces] of Object.entries(osInterfaces)) {
       for (const iface of interfaces ?? []) {
-        addresses.add(iface.address + (iface.family === 'IPv6' && iface.scopeid !== undefined ? interfaceZone(name, iface.scopeid) : ''));
+        const zone = iface.family === 'IPv6' && iface.scopeid !== undefined ? interfaceZone(name, iface.scopeid) : '';
+        addresses.add(iface.address + zone);
+        // Outgoing IPv6 interfaces can be specified by address or by zone alone.
+        if (zone) {
+          addresses.add(iface.address);
+          addresses.add('::' + zone);
+        }
+
+        // Remember the first eligible external interface in case the current one disappears.
+        if (replacement || iface.internal || (this.interfaceName ? name !== this.interfaceName : this.excludedInterfaceNamePattern.test(name))) continue;
+        if (this.socketType === 'udp4' && iface.family === 'IPv4') replacement = iface.address;
+        if (this.socketType === 'udp6' && iface.family === 'IPv6' && iface.scopeid) replacement = '::' + zone;
       }
     }
 
@@ -317,6 +337,18 @@ export class Multicast extends Dgram {
 
     // Apply the startup selection rules to join any eligible addresses still missing.
     this.joinOsInterfaces(osInterfaces);
+
+    // Keep a working selection. Retry on the next refresh if no replacement can be applied.
+    if (this.selectedOutgoingMulticastInterface && addresses.has(this.selectedOutgoingMulticastInterface)) return;
+    this.selectedOutgoingMulticastInterface = undefined;
+    if (!replacement) return;
+    try {
+      this.socket.setMulticastInterface(replacement);
+      this.selectedOutgoingMulticastInterface = replacement;
+      this.log.debug(`Dgram multicast socket multicastInterface set to ${BLUE}${replacement}${db}`);
+    } catch (error) {
+      this.log.debug(`Dgram multicast socket failed to set multicastInterface to ${RED}${replacement}${db}: ${getErrorMessage(error)}`);
+    }
   }
 
   /**

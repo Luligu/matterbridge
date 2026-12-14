@@ -647,10 +647,39 @@ describe('Multicast', () => {
     expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Set the interface name'));
   });
 
+  test('should preserve multicast state when reading OS interfaces fails and retry on the next refresh', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4');
+    const address = '192.0.2.1';
+    mcast.joinedInterfacesAddress = [address];
+    mcast.selectedOutgoingMulticastInterface = address;
+    const networkInterfaces = spyOn(os, 'networkInterfaces').mockReturnValue({});
+    networkInterfaces.mockImplementationOnce(() => {
+      throw new Error('Interface lookup failed');
+    });
+    const drop = spyOn(mcast.socket, 'dropMembership').mockImplementation(() => {});
+    try {
+      mcast['refreshOsInterfaces']();
+      expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, expect.stringContaining('Interface lookup failed'));
+      expect(drop).not.toHaveBeenCalled();
+      expect(mcast.joinedInterfacesAddress).toEqual([address]);
+      expect(mcast.selectedOutgoingMulticastInterface).toBe(address);
+
+      mcast['refreshOsInterfaces']();
+      expect(drop).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, address);
+      expect(mcast.joinedInterfacesAddress).toEqual([]);
+      expect(mcast.selectedOutgoingMulticastInterface).toBeUndefined();
+    } finally {
+      networkInterfaces.mockRestore();
+      drop.mockRestore();
+      mcast.socket.close();
+    }
+  });
+
   test('should forget missing interfaces even when dropping a membership fails', () => {
     mcast = new Multicast('Multicast', COAP_MULTICAST_IPV6_ADDRESS, 0, 'udp6');
     const active = process.platform === 'win32' ? 'fe80::1%7' : 'fe80::1%en0';
     const removed = process.platform === 'win32' ? 'fe80::1%8' : 'fe80::1%en1';
+    mcast.selectedOutgoingMulticastInterface = active;
     mcast.joinedInterfacesAddress = [removed, 'fe80::2%9', active];
     const networkInterfaces = spyOn(os, 'networkInterfaces').mockReturnValue({
       en0: [{ address: 'fe80::1', family: 'IPv6', scopeid: 7, netmask: 'ffff:ffff:ffff:ffff::', mac: '00:00:00:00:00:01', internal: false, cidr: 'fe80::1/64' }],
@@ -674,6 +703,7 @@ describe('Multicast', () => {
 
   test('should retry a new interface after a failed join and skip existing memberships', () => {
     mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, 'en0');
+    mcast.selectedOutgoingMulticastInterface = '192.0.2.1';
     const iface: os.NetworkInterfaceInfo = { address: '192.0.2.1', family: 'IPv4', netmask: '255.255.255.0', mac: '00:00:00:00:00:01', internal: false, cidr: '192.0.2.1/24' };
     const networkInterfaces = spyOn(os, 'networkInterfaces').mockReturnValue({ empty: undefined, en0: [iface], en1: [{ ...iface, address: '192.0.2.2' }] });
     const addMembership = spyOn(mcast.socket, 'addMembership').mockImplementation(() => {});
@@ -691,6 +721,70 @@ describe('Multicast', () => {
     } finally {
       networkInterfaces.mockRestore();
       addMembership.mockRestore();
+      mcast.socket.close();
+    }
+  });
+
+  test('should retry the outgoing IPv4 selection after an outage and a socket error', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, 'en1');
+    mcast.selectedOutgoingMulticastInterface = '192.0.2.1';
+    const iface: os.NetworkInterfaceInfo = { address: '192.0.2.2', family: 'IPv4', netmask: '255.255.255.0', mac: '00:00:00:00:00:01', internal: false, cidr: '192.0.2.2/24' };
+    const networkInterfaces = spyOn(os, 'networkInterfaces').mockReturnValue({ en0: [iface] });
+    const add = spyOn(mcast.socket, 'addMembership').mockImplementation(() => {});
+    const select = spyOn(mcast.socket, 'setMulticastInterface').mockImplementation(() => {});
+    select.mockImplementationOnce(() => {
+      throw new Error('Interface unavailable');
+    });
+    try {
+      mcast['refreshOsInterfaces']();
+      expect(select).not.toHaveBeenCalled();
+      expect(mcast.selectedOutgoingMulticastInterface).toBeUndefined();
+      networkInterfaces.mockReturnValue({ en1: [iface] });
+      mcast['refreshOsInterfaces']();
+      expect(mcast.selectedOutgoingMulticastInterface).toBeUndefined();
+      mcast['refreshOsInterfaces']();
+      mcast['refreshOsInterfaces']();
+      expect(select).toHaveBeenCalledTimes(2);
+      expect(select).toHaveBeenCalledWith(iface.address);
+      expect(mcast.selectedOutgoingMulticastInterface).toBe(iface.address);
+    } finally {
+      networkInterfaces.mockRestore();
+      add.mockRestore();
+      select.mockRestore();
+      mcast.socket.close();
+    }
+  });
+
+  test('should replace a missing outgoing IPv6 zone only once and skip excluded and internal interfaces', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV6_ADDRESS, 0, 'udp6');
+    mcast.selectedOutgoingMulticastInterface = '::%99';
+    const iface: os.NetworkInterfaceInfo = {
+      address: 'fe80::1',
+      family: 'IPv6',
+      scopeid: 7,
+      netmask: 'ffff:ffff:ffff:ffff::',
+      mac: '00:00:00:00:00:01',
+      internal: false,
+      cidr: 'fe80::1/64',
+    };
+    const networkInterfaces = spyOn(os, 'networkInterfaces').mockReturnValue({
+      lo: [{ ...iface, internal: true, scopeid: 1 }],
+      docker0: [{ ...iface, scopeid: 2 }],
+      en0: [{ ...iface, address: 'fd00::1', scopeid: 0 }, iface],
+    });
+    const add = spyOn(mcast.socket, 'addMembership').mockImplementation(() => {});
+    const select = spyOn(mcast.socket, 'setMulticastInterface').mockImplementation(() => {});
+    try {
+      mcast['refreshOsInterfaces']();
+      mcast['refreshOsInterfaces']();
+      const expected = process.platform === 'win32' ? '::%7' : '::%en0';
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(select).toHaveBeenCalledWith(expected);
+      expect(mcast.selectedOutgoingMulticastInterface).toBe(expected);
+    } finally {
+      networkInterfaces.mockRestore();
+      add.mockRestore();
+      select.mockRestore();
       mcast.socket.close();
     }
   });

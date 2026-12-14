@@ -40,6 +40,12 @@ If you like this project and find it useful, please consider giving it a star on
 - [core]: `MoveToHue`, `MoveHue`, `StepHue` and `MoveToHueAndSaturation` set `EnhancedColorMode` to 0 (`CurrentHueAndCurrentSaturation`), so read `currentHue` when `enhancedColorMode` is 0 and `enhancedCurrentHue` when it is 3.
 - [core]: `IdentifyTime` is reset to 0 at startup: the `identifyTime` argument of `createDefaultIdentifyClusterServer()` and the device `identifyTime` options no longer survive startup.
 
+### Added
+
+- [dgram]: Drop stale multicast memberships and join newly available interfaces every 30 seconds.
+- [dgram]: Select a new outgoing multicast interface when the previous one disappears.
+- [dgram]: Preserve multicast memberships and the outgoing interface when the OS interface lookup fails.
+
 ### Changed
 
 - [matterbridge]: Bump `@matter/main` to v.0.18.2.
@@ -70,7 +76,6 @@ If you like this project and find it useful, please consider giving it a star on
 - [core]: Include all ready descendants in `PowerSource.EndpointList` at startup.
 - [core]: Include all descendant endpoints in the Bridged Node Descriptor `PartsList`.
 - [core]: Stop showing a node as advertising once matter.js closes its commissioning window (48 hours uncommissioned, 15 minutes commissioned, since matter.js v.0.18.0).
-- [dgram]: Drop stale multicast memberships and join newly available interfaces every 30 seconds.
 - [dgram]: Guard `emit('error', ...)` calls in `Dgram` and `Mdns` with `listenerCount('error') > 0` and call the local error handler directly in `MdnsResolver` so unhandled errors do not throw without listeners.
 - [thread]: Add the missing JSDoc `@param` tags for the `startup` and `shutdown` constructor parameters of `ThreadsWrapper`.
 
