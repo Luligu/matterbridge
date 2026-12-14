@@ -1,6 +1,6 @@
 ---
 name: verify-server-endpoint-context
-description: Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates. v.1.1.6
+description: Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates. v.1.1.7
 ---
 
 # Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates
@@ -56,6 +56,7 @@ Endpoint type narrowing:
 - Verify no `this.endpoint as MatterbridgeEndpoint` assertion remains in scope, including the `endpoint` property of the `device.commandHandler.executeHandler(...)` payload.
 - Verify a file-level `/* oxlint-disable typescript/no-unsafe-type-assertion */` suppression is removed once the file contains no remaining type assertion. Keep it only when an unrelated assertion still requires it.
 - Report a missing declaration, a remaining `as MatterbridgeEndpoint` assertion, a value import of `MatterbridgeEndpoint`, or an obsolete assertion suppression as an endpoint type narrowing violation.
+- Exempt from the declaration the servers of Node-scoped Root Node clusters whose class doc comment states that `this.endpoint` is not a `MatterbridgeEndpoint`, currently MatterbridgeTimeSynchronizationServer, MatterbridgeTlsCertificateManagementServer and MatterbridgeTlsClientManagementServer. Narrowing their endpoint would assert a wrong type. Recheck the class doc comment before applying the exemption to any other server.
 
 Plugin forwarding contract:
 
@@ -92,6 +93,7 @@ Command observable emission:
 
 - Do not require an emission on a path that rejects the command with a Matter status error, discards it by cluster conformance, or returns early, for example the `MATTERBRIDGE_CHIP_TEST` branch that gates the plugin forwarder off. The observable reports commands that completed.
 - Report a missing emission, an emission that is not the last call (a final side-effect-free `return` of the command response is allowed), an emission placed before validation or state updates, a cluster passed in any form other than the `ClusterType`, a command name that does not match the enclosing handler, a missing `this.context`, or a direct helper import as a command observable emission violation.
+- Exempt from the emission the same Node-scoped Root Node servers exempted from the endpoint type narrowing: their endpoint is not a `MatterbridgeEndpoint`, so `emitCommand` does not exist on it. Do not report their missing emission.
 
 Matter specification comments:
 
