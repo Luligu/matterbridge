@@ -87,5 +87,4 @@ When ColorMode changes, its new value must be copied to EnhancedColorMode (Matte
 ## Follow-ups
 
 - Watch `LevelControlServer` internal `onOffChangesOfLevelCommands` on every matter.js upgrade: `MatterbridgeOnOffServer` relies on it to keep the `*WithOnOff` on/off calls away from the plugins.
-- Re-run the thermostat CHIP tests (`TC_TSTAT_4_3.py`) for the new host-clock time source.
 - Upstream candidates still open: OnOff 1, CT 3, CT 6, HS 3 (CurrentHue ring and Longest tie), HS 8, EVSE `SetTargets`, Closure Dimension `SetTarget.Speed`, the extra Acl `Changed` event on legacy list writes (blocks `TC_ACL_2_6.py`).
