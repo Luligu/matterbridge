@@ -192,6 +192,7 @@
 <li>[core]: Include all ready descendants in <code>PowerSource.EndpointList</code> at startup.</li>
 <li>[core]: Include all descendant endpoints in the Bridged Node Descriptor <code>PartsList</code>.</li>
 <li>[core]: Stop showing a node as advertising once matter.js closes its commissioning window (48 hours uncommissioned, 15 minutes commissioned, since matter.js v.0.18.0).</li>
+<li>[dgram]: Drop stale multicast memberships and join newly available interfaces every 30 seconds.</li>
 <li>[dgram]: Guard <code>emit(&#39;error&#39;, ...)</code> calls in <code>Dgram</code> and <code>Mdns</code> with <code>listenerCount(&#39;error&#39;) &gt; 0</code> and call the local error handler directly in <code>MdnsResolver</code> so unhandled errors do not throw without listeners.</li>
 <li>[thread]: Add the missing JSDoc <code>@param</code> tags for the <code>startup</code> and <code>shutdown</code> constructor parameters of <code>ThreadsWrapper</code>.</li>
 </ul>

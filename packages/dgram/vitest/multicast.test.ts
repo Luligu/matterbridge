@@ -668,6 +668,29 @@ describe('Multicast', () => {
     }
   });
 
+  test('should retry a new interface after a failed join and skip existing memberships', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, 'en0');
+    const iface: os.NetworkInterfaceInfo = { address: '192.0.2.1', family: 'IPv4', netmask: '255.255.255.0', mac: '00:00:00:00:00:01', internal: false, cidr: '192.0.2.1/24' };
+    const networkInterfaces = vi.spyOn(os, 'networkInterfaces').mockReturnValue({ empty: undefined, en0: [iface], en1: [{ ...iface, address: '192.0.2.2' }] });
+    const addMembership = vi.spyOn(mcast.socket, 'addMembership').mockImplementation(() => {});
+    addMembership.mockImplementationOnce(() => {
+      throw new Error('Interface unavailable');
+    });
+    try {
+      mcast['refreshOsInterfaces']();
+      expect(mcast.joinedInterfacesAddress).toEqual([]);
+      mcast['refreshOsInterfaces']();
+      mcast['refreshOsInterfaces']();
+      expect(addMembership).toHaveBeenCalledTimes(2);
+      expect(addMembership).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, iface.address);
+      expect(mcast.joinedInterfacesAddress).toEqual([iface.address]);
+    } finally {
+      networkInterfaces.mockRestore();
+      addMembership.mockRestore();
+      mcast.socket.close();
+    }
+  });
+
   test('should refresh OS interfaces every 30 seconds until stopped', async () => {
     class TestMulticast extends Multicast {
       override refreshOsInterfaces = vi.fn();
