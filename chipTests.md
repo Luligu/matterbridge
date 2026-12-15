@@ -1032,6 +1032,20 @@ guards steps 12 and 13 on the attribute (`attribute_guard`, like steps 6, 10 and
 
 Not yet reported upstream.
 
+### `TC_AVSM_StreamReuseRangeParams.py`
+
+Step 6 allocates a snapshot stream whose resolution range is contained in the stream allocated in step 4, and
+expects the same `SnapshotStreamID` back. Step 7 then expects the stored stream to be narrowed to the step 6
+range, as `UpdateSnapshotStreamRangeParams()` does in the connectedhomeip reference server. Matter 1.6.1
+Application Cluster § 11.2.8.8.8 returns the existing `SnapshotStreamID` of a matching stream "and end processing
+with no other side effects", so a spec-correct DUT keeps the original range. Narrowing also changes which later
+requests match the stream: the request that allocated it is no longer contained in it and allocates a new
+stream. The client selects the resolution of each capture through the `CaptureSnapshot` `RequestedResolution`
+field, so the original range already serves the narrower request. The patch changes only the step 7
+description and its two assertions, from `newMinResolution`/`newMaxResolution` to `aMinResolution`/`aMaxResolution`.
+
+Not yet reported upstream.
+
 ### `TC_SMOKECO_2_5.py`
 
 Same optional-attribute bug as `TC_SMOKECO_2_1.py`: steps 23 and 32 subscribe to `ContaminationState` and

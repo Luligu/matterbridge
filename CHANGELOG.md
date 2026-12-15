@@ -64,6 +64,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [core]: Bump `ws` to v.8.23.2.
 - [frontend]: Bump `react-router` to v.8.5.4.
 - [frontend]: Bump `vite` to v.8.4.2.
+- [chip]: Patch `TC_AVSM_StreamReuseRangeParams.py` to expect a reused snapshot stream to keep its range, as Matter 1.6.1 § 11.2.8.8.8 requires.
 - [codex]: Update `.codex/config.toml` to v.1.0.9: default permissions `:workspace` and allow the Docker socket `/var/run/docker.sock` in both sandbox profiles.
 
 ### Fixed
@@ -78,6 +79,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [core]: Stop showing a node as advertising once matter.js closes its commissioning window (48 hours uncommissioned, 15 minutes commissioned, since matter.js v.0.18.0).
 - [dgram]: Guard `emit('error', ...)` calls in `Dgram` and `Mdns` with `listenerCount('error') > 0` and call the local error handler directly in `MdnsResolver` so unhandled errors do not throw without listeners.
 - [thread]: Add the missing JSDoc `@param` tags for the `startup` and `shutdown` constructor parameters of `ThreadsWrapper`.
+- [core]: `SnapshotStreamAllocate` reuses an existing snapshot stream only when the requested resolution range is contained in it, and leaves the stream unchanged (Matter 1.6.1 § 11.2.8.8.8).
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

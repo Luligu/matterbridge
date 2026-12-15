@@ -44,7 +44,8 @@
     "TC_AVSUM_2_7.py",
     "TC_WEBRTCP_2_16.py",
     "TC_SMOKECO_2_1.py",
-    "TC_SMOKECO_2_5.py"
+    "TC_SMOKECO_2_5.py",
+    "TC_AVSM_StreamReuseRangeParams.py"
   ],
   "tests": [
     {

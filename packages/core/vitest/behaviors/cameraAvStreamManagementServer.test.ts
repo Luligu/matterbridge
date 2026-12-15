@@ -165,10 +165,10 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('should reuse an existing snapshot stream whose resolution range overlaps a narrower request', async () => {
+  it('should reuse an existing snapshot stream whose resolution range contains a narrower request', async () => {
     const listener = vi.fn();
     device.subscribeCommand(CameraAvStreamManagement, 'snapshotStreamAllocate', listener);
-    // Overlaps only the stream allocated above (snapshotStreamId 1, range 320x240-1280x720), not the pre-existing
+    // Contained only in the stream allocated above (snapshotStreamId 1, range 320x240-1280x720), not in the pre-existing
     // one (snapshotStreamId 0, range 320x240-640x480), and still matches the 1280x720 snapshotCapabilities entry.
     await expect(
       device.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamAllocate', {
@@ -180,11 +180,27 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
       }),
     ).resolves.toBeUndefined();
 
+    // Matter 1.6.1 Application Cluster § 11.2.8.8.8: reuse has no other side effects, so stream 1 keeps its range.
     expect(device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams')).toContainEqual(
-      expect.objectContaining({ snapshotStreamId: 1, minResolution: { width: 700, height: 500 }, maxResolution: { width: 1280, height: 720 } }),
+      expect.objectContaining({ snapshotStreamId: 1, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1280, height: 720 } }),
     );
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('reused snapshot stream 1'));
     expect(listener).toHaveBeenCalledTimes(1);
+
+    // The request that allocated stream 1 still finds stream 1 after the reuse above.
+    loggerInfoSpy.mockClear();
+    await expect(
+      device.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamAllocate', {
+        imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg,
+        maxFrameRate: 10,
+        minResolution: { width: 320, height: 240 },
+        maxResolution: { width: 1280, height: 720 },
+        quality: 90,
+      }),
+    ).resolves.toBeUndefined();
+    expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('reused snapshot stream 1'));
+    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams')).toHaveLength(2);
+    expect(listener).toHaveBeenCalledTimes(2);
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({
         command: 'snapshotStreamAllocate',
@@ -193,6 +209,33 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
         context: expect.anything(),
       }),
     );
+  });
+
+  it('should allocate a new snapshot stream when the requested resolution range only partially overlaps an existing one', async () => {
+    const listener = vi.fn();
+    device.subscribeCommand(CameraAvStreamManagement, 'snapshotStreamAllocate', listener);
+    // Overlaps stream 1 (320x240-1280x720) without being contained in it, so it is not reused and stream 1 keeps its range.
+    // It still matches the 640x480 and 1280x720 snapshotCapabilities entries.
+    await expect(
+      device.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamAllocate', {
+        imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg,
+        maxFrameRate: 10,
+        minResolution: { width: 640, height: 480 },
+        maxResolution: { width: 1920, height: 1080 },
+        quality: 90,
+      }),
+    ).resolves.toBeUndefined();
+
+    const streams = device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams');
+    expect(streams).toContainEqual(expect.objectContaining({ snapshotStreamId: 1, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1280, height: 720 } }));
+    expect(streams).toContainEqual(expect.objectContaining({ snapshotStreamId: 2, minResolution: { width: 640, height: 480 }, maxResolution: { width: 1920, height: 1080 } }));
+    expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('allocated snapshot stream 2'));
+    expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('reused snapshot stream'));
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Restore the fixture the tests below build on.
+    await device.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 2 });
+    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams')).not.toContainEqual(expect.objectContaining({ snapshotStreamId: 2 }));
   });
 
   it('should deallocate an existing snapshot stream', async () => {

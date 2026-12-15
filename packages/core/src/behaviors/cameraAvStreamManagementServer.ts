@@ -576,7 +576,8 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
       );
     }
     // A request "matches" an existing stream (Matter 1.6.1 Application Cluster § 11.2.8.8.8) when its non-resolution parameters are identical and its
-    // requested resolution range overlaps the existing stream's range; the existing entry is narrowed to the new range on reuse.
+    // requested resolution range is contained in the existing stream's range. The client selects the actual resolution of each capture through the
+    // CaptureSnapshot RequestedResolution field, so the existing range already serves the request without being narrowed.
     const existingStream = this.state.allocatedSnapshotStreams.find(
       (stream) =>
         stream.imageCodec === request.imageCodec &&
@@ -584,30 +585,13 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
         stream.quality === request.quality &&
         stream.watermarkEnabled === request.watermarkEnabled &&
         stream.osdEnabled === request.osdEnabled &&
-        stream.minResolution.width <= request.maxResolution.width &&
-        stream.maxResolution.width >= request.minResolution.width &&
-        stream.minResolution.height <= request.maxResolution.height &&
-        stream.maxResolution.height >= request.minResolution.height,
+        request.minResolution.width >= stream.minResolution.width &&
+        request.minResolution.height >= stream.minResolution.height &&
+        request.maxResolution.width <= stream.maxResolution.width &&
+        request.maxResolution.height <= stream.maxResolution.height,
     );
     // Matter 1.6.1 Application Cluster § 11.2.8.8.8: Return the existing SnapshotStreamID when an entry in AllocatedSnapshotStreams matches the request, with no other side effects.
     if (existingStream) {
-      this.state.allocatedSnapshotStreams = this.state.allocatedSnapshotStreams.map((stream) =>
-        stream.snapshotStreamId === existingStream.snapshotStreamId
-          ? {
-              snapshotStreamId: stream.snapshotStreamId,
-              imageCodec: stream.imageCodec,
-              frameRate: stream.frameRate,
-              minResolution: request.minResolution,
-              maxResolution: request.maxResolution,
-              quality: stream.quality,
-              referenceCount: stream.referenceCount,
-              encodedPixels: stream.encodedPixels,
-              hardwareEncoder: stream.hardwareEncoder,
-              watermarkEnabled: stream.watermarkEnabled,
-              osdEnabled: stream.osdEnabled,
-            }
-          : stream,
-      );
       device.log.info(
         `MatterbridgeCameraAvStreamManagementServer: reused snapshot stream ${existingStream.snapshotStreamId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
       );
