@@ -24,7 +24,7 @@ import Tooltip from '@mui/material/Tooltip';
 import { useState, useContext, useEffect, useRef, memo } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { clearEnableMobile, debug, enableMobile, setEnableMobile, toggleDebug } from '../appState';
+import { debug, enableMobile, toggleDebug } from '../appState';
 import { type ApiSettings, type BridgeStatus, MATTER_STORAGE_DIR, NODE_STORAGE_DIR, type WsMessageApiResponse } from '../utils/backendShared';
 import { MbfLsk, resetLocalStorage } from '../utils/localStorage';
 import { viewportHeight, viewportWidth } from '../viewport';
@@ -559,32 +559,6 @@ function Header() {
             onClose={handleViewMenuClose}
             sx={{ '& .MuiPaper-root': { backgroundColor: '#e2e2e2' } }}
           >
-            <MenuItem
-              onClick={() => {
-                clearEnableMobile();
-                handleViewMenuClose();
-                handleMenuCloseCancel('');
-                window.open(`/home`, '_self');
-              }}
-            >
-              <ListItemIcon>
-                <ViewHeadlineIcon style={{ color: 'var(--main-icon-color)' }} />
-              </ListItemIcon>
-              <ListItemText primary="Desktop site" slotProps={{ primary: { style: { fontWeight: 'normal', color: 'var(--main-icon-color)' } } }} />
-            </MenuItem>
-            <MenuItem
-              onClick={() => {
-                setEnableMobile();
-                handleViewMenuClose();
-                handleMenuCloseCancel('');
-                window.open(`/home`, '_self');
-              }}
-            >
-              <ListItemIcon>
-                <ViewHeadlineIcon style={{ color: 'var(--main-icon-color)' }} />
-              </ListItemIcon>
-              <ListItemText primary="Mobile site" slotProps={{ primary: { style: { fontWeight: 'normal', color: 'var(--main-icon-color)' } } }} />
-            </MenuItem>
             <MenuItem
               onClick={() => {
                 handleMenuCloseConfirm('view-mblog');
