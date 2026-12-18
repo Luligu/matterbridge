@@ -66,7 +66,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [frontend]: Bump `vite` to v.8.4.2.
 - [chip]: Patch `TC_AVSM_StreamReuseRangeParams.py` to expect a reused snapshot stream to keep its range, as Matter 1.6.1 § 11.2.8.8.8 requires.
 - [codex]: Update `.codex/config.toml` to v.1.0.9: default permissions `:workspace` and allow the Docker socket `/var/run/docker.sock` in both sandbox profiles.
-- [frontend]: Remove the Desktop site and Mobile site menu items from the Header View submenu.
+- [frontend]: Remove the Desktop site and Mobile site menu items and use the viewport size for layout, including after upgrades.
 
 ### Fixed
 

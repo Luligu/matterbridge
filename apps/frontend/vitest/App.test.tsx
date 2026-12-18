@@ -42,7 +42,7 @@ vi.mock('../src/components/muiTheme', () => ({
 }));
 
 import App, { LoginForm } from '../src/App';
-import { toggleDebug, debug, enableMobile, setEnableMobile, clearEnableMobile, wssPassword, setWssPassword, basePath } from '../src/appState';
+import { toggleDebug, debug, wssPassword, setWssPassword, basePath } from '../src/appState';
 import { MbfLsk } from '../src/utils/localStorage';
 
 describe('App dynamic import for import.meta.env.PROD coverage', () => {
@@ -60,13 +60,14 @@ describe('App dynamic import for import.meta.env.PROD coverage', () => {
     expect(screen.getByText('Welcome to Matterbridge')).toBeInTheDocument();
   });
 
-  it('initializes enableMobile from localStorage when disabled', async () => {
+  it('enables automatic layout and clears the legacy desktop preference on startup', async () => {
     localStorage.setItem(MbfLsk['enable-mobile'], 'false');
     vi.resetModules();
 
     const mod = await import('../src/appState');
 
-    expect(mod.enableMobile).toBe(false);
+    expect(mod.enableMobile).toBe(true);
+    expect(localStorage.getItem(MbfLsk['enable-mobile'])).toBeNull();
   });
 });
 
@@ -145,15 +146,7 @@ describe('toggleDebug', () => {
     expect(debug).toBe(initial);
   });
 
-  it('updates the mobile flag and websocket password helpers', () => {
-    setEnableMobile();
-    expect(enableMobile).toBe(true);
-    expect(localStorage.getItem(MbfLsk['enable-mobile'])).toBe('true');
-
-    clearEnableMobile();
-    expect(enableMobile).toBe(false);
-    expect(localStorage.getItem(MbfLsk['enable-mobile'])).toBe('false');
-
+  it('updates the websocket password', () => {
     setWssPassword('secret');
     expect(wssPassword).toBe('secret');
   });
