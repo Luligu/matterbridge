@@ -189,6 +189,7 @@ export class MatterbridgePlatform {
    * @param {(pluginName: string, delay?: number) => Promise<void>} removeAllBridgedEndpoints - Function to remove all bridged endpoints.
    * @param {(pluginName: string, name: string, type: 'light' | 'outlet' | 'switch' | 'mounted_switch', callback: () => Promise<void>) => Promise<boolean>} addVirtualEndpoint - Function to add a virtual endpoint.
    */
+  // oxlint-disable-next-line no-unused-private-class-members
   private setMatterNode:
     | ((
         addBridgedEndpoint: (pluginName: string, device: MatterbridgeEndpoint) => Promise<void>,
@@ -1234,6 +1235,7 @@ export class MatterbridgePlatform {
    *
    * @returns {Promise<void>} A promise that resolves when the endpoint numbers have been cleared.
    */
+  // oxlint-disable-next-line no-unused-private-class-members
   private async clearEndpointNumbers(): Promise<void> {
     const context = await this.#storage.createStorage('endpointNumbers');
     await context.set('endpointMap', []);

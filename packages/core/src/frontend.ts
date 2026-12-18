@@ -139,6 +139,7 @@ export class Frontend extends EventEmitter<FrontendEvents> {
   private webSocketServer: WebSocketServer | undefined;
   private readonly server: BroadcastServer;
   private serverFetchTimeout = 2000;
+  // oxlint-disable-next-line no-unused-private-class-members
   private readonly debug = hasAnyParameter('debug', 'debug-frontend', 'verbose', 'verbose-frontend');
   private readonly verbose = hasAnyParameter('verbose', 'verbose-frontend');
   private readonly diagnostic = hasAnyParameter('diagnostic', 'diagnostic-frontend');

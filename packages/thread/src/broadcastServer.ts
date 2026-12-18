@@ -72,6 +72,7 @@ export class BroadcastServer extends EventEmitter<BroadcastServerEvents> {
   // The fetches waiting for a response, by request id. A single map lookup per message replaces one event listener per fetch.
   private readonly pendingFetches = new Map<number, PendingFetch>();
 
+  // oxlint-disable-next-line no-unused-private-class-members
   private readonly debug = hasAnyParameter('debug', 'verbose', 'debug-broadcast', 'verbose-broadcast');
   private readonly verbose = hasAnyParameter('verbose', 'verbose-broadcast');
   private readonly diagnostic = hasAnyParameter('diagnostic', 'diagnostic-broadcast');

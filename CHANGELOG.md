@@ -29,6 +29,25 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+## [3.11.9] - Dev branch
+
+### Changed
+
+- [frontend]: Bump `@types/react` to v.19.3.4.
+- [frontend]: Bump `react-router` to v.8.5.5.
+- [frontend]: Bump `vite` to v.8.4.4.
+- [frontend]: Migrate the deprecated rolldown `manualChunks` to `codeSplitting.groups`, producing the same vendor chunks.
+- [matterbridge]: Bump `typescript` to v.7.1.2.
+- [matterbridge]: Bump `oxlint` to v.1.98.0.
+- [matterbridge]: Bump `oxlint-tsgolint` to v.7.1.2000.
+- [matterbridge]: Bump `oxfmt` to v.0.83.0.
+- [matterbridge]: Bump `marked` to v.18.4.2.
+- [thread]: Bump `@zip.js/zip.js` to v.2.27.0.
+- [core]: Bump `ws` to v.8.23.3.
+- [matterbridge]: Disable the oxlint 1.98 `no-unused-private-class-members` rule on 11 private members it now reports.
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.8] - 2026-12-18
 
 ### Development News

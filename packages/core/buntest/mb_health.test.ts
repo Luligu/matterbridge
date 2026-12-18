@@ -44,8 +44,14 @@ function fakeRequest(outcome: Outcome, module: typeof http | typeof https = http
       },
       end: (): unknown => {
         queueMicrotask(() => {
-          if (outcome === 'requestError') return emit('error');
-          if (outcome === 'timeout') return onTimeout?.();
+          if (outcome === 'requestError') {
+            emit('error');
+            return;
+          }
+          if (outcome === 'timeout') {
+            onTimeout?.();
+            return;
+          }
           // The response has its own handlers, registered by the callback.
           const responseHandlers: Record<string, Array<(...args: unknown[]) => void>> = {};
           const response = {
@@ -58,7 +64,10 @@ function fakeRequest(outcome: Outcome, module: typeof http | typeof https = http
           const fire = (event: string, ...args: unknown[]): void => {
             for (const handler of responseHandlers[event] ?? []) handler(...args);
           };
-          if (outcome.responseError) return fire('error');
+          if (outcome.responseError) {
+            fire('error');
+            return;
+          }
           if (outcome.body) fire('data', outcome.asString ? outcome.body : Buffer.from(outcome.body));
           fire('end');
         });

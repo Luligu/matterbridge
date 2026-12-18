@@ -161,6 +161,7 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
   /** Verbose flag */
   private readonly verbose = hasAnyParameter('verbose', 'verbose-matterbridge');
   /** Diagnostic flag */
+  // oxlint-disable-next-line no-unused-private-class-members
   private readonly diagnostic = hasAnyParameter('diagnostic', 'diagnostic-matterbridge');
 
   /** Matterbridge system information */
@@ -712,7 +713,7 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
    *
    * @returns {Promise<void>} A Promise that resolves when the initialization is complete.
    */
-  // oxlint-disable-next-line complexity
+  // oxlint-disable-next-line complexity, no-unused-private-class-members
   private async initialize(): Promise<void> {
     // Emit the initialize_started event
     this.emit('initialize_started');

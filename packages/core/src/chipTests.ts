@@ -935,7 +935,7 @@ async function applyBooleanStateConfigurationTestEventTrigger(endpoint: Matterbr
 async function handleClosureControlTestEventTrigger(eventTrigger: bigint): Promise<boolean> {
   if (!chipTestMatterbridge || chipTestActiveEndpointId === undefined) return false;
   const endpoint = getChipTestEndpoint(chipTestMatterbridge, chipTestActiveEndpointId);
-  if (!endpoint || !endpoint.hasClusterServer(ClosureControl.id)) return false;
+  if (!endpoint?.hasClusterServer(ClosureControl.id)) return false;
 
   await applyClosureControlTestEventTrigger(endpoint, eventTrigger, chipTestMatterbridge.log);
   return true;
@@ -1474,7 +1474,7 @@ async function handleDeviceEnergyManagementTestEventTrigger(eventTrigger: bigint
   }
   if (!chipTestMatterbridge || chipTestActiveEndpointId === undefined) return false;
   const endpoint = getChipTestEndpoint(chipTestMatterbridge, chipTestActiveEndpointId);
-  if (!endpoint || !endpoint.hasClusterServer(DeviceEnergyManagement.id)) return false;
+  if (!endpoint?.hasClusterServer(DeviceEnergyManagement.id)) return false;
   const log = chipTestMatterbridge.log;
 
   switch (eventTrigger) {
