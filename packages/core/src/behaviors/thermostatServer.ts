@@ -64,7 +64,7 @@ export class MatterbridgeThermostatServer extends ThermostatServer.with(
     device.log.debug(
       `MatterbridgeThermostatServer: setpointRaiseLower called with mode: ${lookupSetpointAdjustMode[request.mode]} amount: ${request.amount / 10} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
-    // Matter 1.6.1 § 4.3.12.1.3: Add Amount to the setpoints indicated by Mode, clamping the result to the MinCoolSetpointLimit, MaxCoolSetpointLimit, MinHeatSetpointLimit and MaxHeatSetpointLimit limits.
+    // Matter 1.6.1 Application Cluster § 4.3.12.1.3: Add Amount to the setpoints indicated by Mode, clamping the result to the MinCoolSetpointLimit, MaxCoolSetpointLimit, MinHeatSetpointLimit and MaxHeatSetpointLimit limits.
     await super.setpointRaiseLower(request);
     this.endpoint.emitCommand(Thermostat, 'setpointRaiseLower', request, this.context);
   }
@@ -89,7 +89,7 @@ export class MatterbridgeThermostatServer extends ThermostatServer.with(
     device.log.debug(
       `MatterbridgeThermostatServer: setActivePresetRequest called with presetHandle: ${presetHandle} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
-    // Matter 1.6.1 § 4.3.12.3.2: Clear ActivePresetHandle when PresetHandle is null, otherwise reject an unknown handle with INVALID_COMMAND, set ActivePresetHandle and adjust the setpoints to the preset.
+    // Matter 1.6.1 Application Cluster § 4.3.12.3.2: Clear ActivePresetHandle when PresetHandle is null, otherwise reject an unknown handle with INVALID_COMMAND, set ActivePresetHandle and adjust the setpoints to the preset.
     await super.setActivePresetRequest(request);
     const activePresetHandle = this.state.activePresetHandle ? `0x${Buffer.from(this.state.activePresetHandle).toString('hex')}` : 'null';
     device.log.debug(
@@ -120,7 +120,7 @@ export class MatterbridgeThermostatServer extends ThermostatServer.with(
       endpoint: this.endpoint,
       context: this.context,
     });
-    // Matter 1.6.1 § 4.3.12.2.2: Reject an unknown schedule handle and store the matching handle as ActiveScheduleHandle.
+    // Matter 1.6.1 Application Cluster § 4.3.12.2.2: Reject an unknown schedule handle and store the matching handle as ActiveScheduleHandle.
     await super.setActiveScheduleRequest(request);
     device.log.debug(
       `MatterbridgeThermostatServer: setActiveScheduleRequest completed with activeScheduleHandle: ${scheduleHandle} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -152,7 +152,7 @@ export class MatterbridgeThermostatServer extends ThermostatServer.with(
       endpoint: this.endpoint,
       context: this.context,
     });
-    // Matter 1.6.1 § 4.3.12.4.4: Validate and append the suggestion, then re-evaluate which suggestion to follow.
+    // Matter 1.6.1 Application Cluster § 4.3.12.4.4: Validate and append the suggestion, then re-evaluate which suggestion to follow.
     const response = await super.addThermostatSuggestion(request);
     device.log.debug(
       `MatterbridgeThermostatServer: addThermostatSuggestion completed with uniqueId: ${response.uniqueId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -183,7 +183,7 @@ export class MatterbridgeThermostatServer extends ThermostatServer.with(
       endpoint: this.endpoint,
       context: this.context,
     });
-    // Matter 1.6.1 § 4.3.12.6.2: Reject an unknown UniqueID, otherwise remove the suggestion and re-evaluate.
+    // Matter 1.6.1 Application Cluster § 4.3.12.6.2: Reject an unknown UniqueID, otherwise remove the suggestion and re-evaluate.
     await super.removeThermostatSuggestion(request);
     device.log.debug(
       `MatterbridgeThermostatServer: removeThermostatSuggestion completed for uniqueId: ${request.uniqueId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,

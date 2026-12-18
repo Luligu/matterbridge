@@ -40,7 +40,7 @@ import { type AnsiLogger, BLUE, CYAN, db, GREEN, idn, LogLevel, MAGENTA, nf, rs 
 import { MDNS_MULTICAST_PORT, Multicast } from './multicast.js';
 
 /**
- * Maximum length in bytes of an mDNS message that fits in a single unfragmented packet (RFC 6762 §17).
+ * Maximum length in bytes of an mDNS message that fits in a single unfragmented packet (RFC 6762 § 17).
  * It is the Ethernet MTU (1500) less the IPv6 header (40) and the UDP header (8), so it is valid for both IPv4 and IPv6.
  * Records that do not fit in one message must be split across several messages.
  */
@@ -49,7 +49,7 @@ export const MDNS_MAX_MESSAGE_LENGTH = 1500 - 40 - 8; // 1452
 /**
  * Maximum length in bytes of a single encoded resource record: the largest record that fits alone in one
  * unfragmented message, i.e. {@link MDNS_MAX_MESSAGE_LENGTH} less the DNS header (12).
- * RFC 6762 §17 would allow a larger record sent alone with IP fragmentation (up to 9000 bytes per packet),
+ * RFC 6762 § 17 would allow a larger record sent alone with IP fragmentation (up to 9000 bytes per packet),
  * but it discourages it because many simple devices do not reassemble IP fragments, so it is not supported.
  */
 export const MDNS_MAX_RESOURCE_RECORD_LENGTH = MDNS_MAX_MESSAGE_LENGTH - 12; // 1440
@@ -162,14 +162,14 @@ export enum DnsClass {
  */
 export enum DnsClassFlag {
   /**
-   * Cache-flush bit, used in resource records (answer, authority and additional sections) (RFC 6762 §10.2).
+   * Cache-flush bit, used in resource records (answer, authority and additional sections) (RFC 6762 § 10.2).
    * The sender declares the record set unique: receivers must replace every cached record with the same
    * name, type and class that is older than 1 second with the records in this response.
    * Set it on unique records (SRV, TXT, A, AAAA of your own host), never on shared records (e.g. service PTR).
    */
   FLUSH = 0x8000,
   /**
-   * Unicast-response bit, used in questions (RFC 6762 §5.4).
+   * Unicast-response bit, used in questions (RFC 6762 § 5.4).
    * The querier asks responders to answer with a unicast packet to its source address and port instead of multicast.
    * Typically set on the first query after startup or network change, to reduce multicast traffic.
    * It is a preference, not a guarantee: a responder that has not multicast the record within the last
@@ -179,107 +179,114 @@ export enum DnsClassFlag {
 }
 
 /**
- * Bits and masks of the 16-bit flags field of the DNS header (RFC 1035 §4.1.1, RFC 2535 §6.1), with the mDNS rules of RFC 6762 §18.
+ * Bits and masks of the 16-bit flags field of the DNS header (RFC 1035 § 4.1.1, RFC 2535 § 6.1), with the mDNS rules of RFC 6762 § 18.
  * See {@link MdnsMessage} for the meaning of each field.
  */
 export enum DnsHeaderFlag {
-  /** QR (Query/Response) bit 15: 0 in queries, 1 in responses (RFC 6762 §18.2). */
+  /** QR (Query/Response) bit 15: 0 in queries, 1 in responses (RFC 6762 § 18.2). */
   QR = 0x8000,
-  /** OPCODE mask, bits 14-11: MUST be 0 (standard query); messages with a non-zero OPCODE are silently ignored (RFC 6762 §18.3). */
+  /** OPCODE mask, bits 14-11: 0 (standard query); messages with a non-zero OPCODE are silently ignored (RFC 6762 § 18.3). */
   OPCODE = 0x7800,
-  /** AA (Authoritative Answer) bit 10: 0 in queries, 1 in responses (RFC 6762 §18.4). */
+  /** AA (Authoritative Answer) bit 10: 0 in queries, 1 in responses (RFC 6762 § 18.4). */
   AA = 0x0400,
-  /** TC (Truncated) bit 9: in queries, more Known-Answer packets follow; 0 in multicast responses (RFC 6762 §7.2, §18.5). */
+  /** TC (Truncated) bit 9: in queries, more Known-Answer packets follow; 0 in multicast responses (RFC 6762 § 7.2, § 18.5). */
   TC = 0x0200,
-  /** RD (Recursion Desired) bit 8: SHOULD be 0, ignored on reception (RFC 6762 §18.6). */
+  /** RD (Recursion Desired) bit 8: 0 on transmission, ignored on reception (RFC 6762 § 18.6). */
   RD = 0x0100,
-  /** RA (Recursion Available) bit 7: MUST be 0, ignored on reception (RFC 6762 §18.7). */
+  /** RA (Recursion Available) bit 7: 0 on transmission, ignored on reception (RFC 6762 § 18.7). */
   RA = 0x0080,
-  /** Z (Zero) bit 6: MUST be 0, ignored on reception (RFC 6762 §18.8). */
+  /** Z (Zero) bit 6: 0 on transmission, ignored on reception (RFC 6762 § 18.8). */
   Z = 0x0040,
-  /** AD (Authentic Data) bit 5: MUST be 0, ignored on reception (RFC 6762 §18.9). */
+  /** AD (Authentic Data) bit 5: 0 on transmission, ignored on reception (RFC 6762 § 18.9). */
   AD = 0x0020,
-  /** CD (Checking Disabled) bit 4: MUST be 0, ignored on reception (RFC 6762 §18.10). */
+  /** CD (Checking Disabled) bit 4: 0 on transmission, ignored on reception (RFC 6762 § 18.10). */
   CD = 0x0010,
-  /** RCODE (Response Code) mask, bits 3-0: MUST be 0; messages with a non-zero RCODE are silently ignored (RFC 6762 §18.11). */
+  /** RCODE (Response Code) mask, bits 3-0: 0 on transmission; messages with a non-zero RCODE are silently ignored (RFC 6762 § 18.11). */
   RCODE = 0x000f,
 }
 
 /**
- * A decoded mDNS message: the DNS header fields (RFC 1035 §4.1.1) with the mDNS rules of RFC 6762 §18, and the four sections.
+ * A decoded mDNS message: the DNS header fields (RFC 1035 § 4.1.1) with the mDNS rules of RFC 6762 § 18, and the four sections.
  */
 export interface MdnsMessage {
   /**
-   * ID (Query Identifier), header bytes 0-1 (RFC 6762 §18.1).
-   * - In multicast queries: SHOULD be zero on transmission.
-   * - In multicast responses (including unsolicited ones): MUST be zero on transmission and MUST be ignored on reception.
-   * - In legacy unicast responses: MUST match the ID of the query being answered.
+   * ID (Query Identifier), header bytes 0-1. RFC 6762 § 18.1:
+   * - "In multicast query messages, the Query Identifier SHOULD be set to zero on transmission."
+   * - "In multicast responses, including unsolicited multicast responses, the Query Identifier MUST be set to zero on
+   *   transmission, and MUST be ignored on reception."
+   * - "In legacy unicast response messages generated specifically in response to a particular (unicast or multicast)
+   *   query, the Query Identifier MUST match the ID from the query message."
    */
   id: number;
   /**
-   * QR (Query/Response) bit, bit 15 of the header flags (0x8000) (RFC 6762 §18.2).
+   * QR (Query/Response) bit, bit 15 of the header flags (0x8000) (RFC 6762 § 18.2).
    * 0 in query messages, 1 in response messages.
    */
   qr: number;
   /**
-   * OPCODE, bits 14-11 of the header flags (0x7800) (RFC 6762 §18.3).
-   * MUST be zero (standard query) on transmission; messages received with a non-zero OPCODE MUST be silently ignored.
+   * OPCODE, bits 14-11 of the header flags (0x7800). RFC 6762 § 18.3: "In both multicast query and multicast response
+   * messages, the OPCODE MUST be zero on transmission (only standard queries are currently supported over multicast)."
+   * "Multicast DNS messages received with an OPCODE other than zero MUST be silently ignored."
    */
   opcode: number;
   /**
-   * AA (Authoritative Answer) bit, bit 10 of the header flags (0x0400) (RFC 6762 §18.4).
-   * - In queries: MUST be zero on transmission and MUST be ignored on reception.
-   * - In responses: MUST be one on transmission (there is no "better" source for .local names) and MUST be ignored on reception.
+   * AA (Authoritative Answer) bit, bit 10 of the header flags (0x0400). RFC 6762 § 18.4:
+   * - "In query messages, the Authoritative Answer bit MUST be zero on transmission, and MUST be ignored on reception."
+   * - "In response messages for Multicast domains, the Authoritative Answer bit MUST be set to one (not setting this bit
+   *   would imply there's some other place where "better" information may be found) and MUST be ignored on reception."
    */
   aa: boolean;
   /**
-   * TC (Truncated) flag, bit 9 of the header flags (0x0200) (RFC 6762 §18.5).
-   * - In queries: more Known-Answer records follow shortly (RFC 6762 §7.2). A querier whose known answers do not fit
+   * TC (Truncated) flag, bit 9 of the header flags (0x0200) (RFC 6762 § 18.5).
+   * - In queries: more Known-Answer records follow shortly (RFC 6762 § 7.2). A querier whose known answers do not fit
    *   in one packet sets TC and immediately sends further query packets with no questions and more known answers,
    *   setting TC on every packet except the last. A responder seeing TC defers its answer by a random 400-500 ms
    *   (extended after each further TC packet) and drops any answer listed in the following Known-Answer packets.
-   * - In multicast responses: MUST be zero on transmission and MUST be ignored on reception.
-   * - In legacy unicast responses: as in unicast DNS, the response did not fit in one packet and the querier SHOULD retry over TCP.
+   * - In multicast responses: "the TC bit MUST be zero on transmission, and MUST be ignored on reception."
+   * - In legacy unicast responses: "it means that the response was too large to fit in a single packet, so the querier
+   *   SHOULD reissue its query using TCP in order to receive the larger response."
    */
   tc: boolean;
   /**
-   * RD (Recursion Desired) bit, bit 8 of the header flags (0x0100) (RFC 6762 §18.6).
-   * SHOULD be zero on transmission and MUST be ignored on reception, in queries and responses.
+   * RD (Recursion Desired) bit, bit 8 of the header flags (0x0100). RFC 6762 § 18.6: "In both multicast query and
+   * multicast response messages, the Recursion Desired bit SHOULD be zero on transmission, and MUST be ignored on reception."
    */
   rd: boolean;
   /**
-   * RA (Recursion Available) bit, bit 7 of the header flags (0x0080) (RFC 6762 §18.7).
-   * MUST be zero on transmission and MUST be ignored on reception, in queries and responses.
+   * RA (Recursion Available) bit, bit 7 of the header flags (0x0080). RFC 6762 § 18.7: "In both multicast query and
+   * multicast response messages, the Recursion Available bit MUST be zero on transmission, and MUST be ignored on reception."
    */
   ra: boolean;
   /**
    * Bits 6-4 of the header flags (0x0070): Z (bit 6), AD (Authentic Data, bit 5) and CD (Checking Disabled, bit 4)
-   * (RFC 6762 §18.8, §18.9, §18.10). All MUST be zero on transmission and MUST be ignored on reception.
+   * (RFC 6762 § 18.8, § 18.9, § 18.10). Each "MUST be zero on transmission, and MUST be ignored on reception."
    */
   z: number;
   /**
-   * RCODE (Response Code), bits 3-0 of the header flags (0x000f) (RFC 6762 §18.11).
-   * MUST be zero on transmission; messages received with a non-zero RCODE MUST be silently ignored.
+   * RCODE (Response Code), bits 3-0 of the header flags (0x000f). RFC 6762 § 18.11: "In both multicast query and
+   * multicast response messages, the Response Code MUST be zero on transmission." "Multicast DNS messages received with
+   * non-zero Response Codes MUST be silently ignored."
    */
   rcode: number;
   /**
    * QDCOUNT, header bytes 4-5: number of entries in the Question Section.
-   * Multicast responses MUST NOT contain questions (RFC 6762 §6); continuation Known-Answer packets have none (RFC 6762 §7.2).
+   * RFC 6762 § 6: "Multicast DNS responses MUST NOT contain any questions in the Question Section."; continuation
+   * Known-Answer packets have none (RFC 6762 § 7.2).
    */
   qdCount: number;
   /**
    * ANCOUNT, header bytes 6-7: number of records in the Answer Section.
-   * In queries these are the Known-Answer records (RFC 6762 §7.1).
+   * In queries these are the Known-Answer records (RFC 6762 § 7.1).
    */
   anCount: number;
   /**
    * NSCOUNT, header bytes 8-9: number of records in the Authority Section.
-   * In probe queries these are the proposed records used for the simultaneous probe tiebreak (RFC 6762 §8.2).
+   * In probe queries these are the proposed records used for the simultaneous probe tiebreak (RFC 6762 § 8.2).
    */
   nsCount: number;
   /**
    * ARCOUNT, header bytes 10-11: number of records in the Additional Section.
-   * In responses these are records the querier is likely to need next (e.g. SRV, TXT, A, AAAA after a PTR) (RFC 6762 §6).
+   * In responses these are records the querier is likely to need next (e.g. SRV, TXT, A, AAAA after a PTR) (RFC 6762 § 6).
    */
   arCount: number;
   /** Question Section: the decoded questions (qdCount entries). */
@@ -297,7 +304,7 @@ interface DnsQuestion {
   type: DnsRecordType;
   /** The class, with the unicast-response bit split out into {@link DnsQuestion.unicastResponse}. */
   class: DnsClass;
-  /** True when the question has the unicast-response (QU) bit set (RFC 6762 §5.4). */
+  /** True when the question has the unicast-response (QU) bit set (RFC 6762 § 5.4). */
   unicastResponse: boolean;
 }
 
@@ -313,7 +320,7 @@ export interface MdnsSrvData {
   target: string;
 }
 
-/** Decoded RDATA of an mDNS NSEC record (RFC 6762 §6.1). */
+/** Decoded RDATA of an mDNS NSEC record (RFC 6762 § 6.1). */
 export interface MdnsNsecData {
   /** Next domain name in the NSEC record. */
   nextDomain: string;
@@ -327,7 +334,7 @@ interface MdnsRecordBase {
   name: string;
   /** The class, with the cache-flush bit split out into {@link MdnsRecordBase.cacheFlush}. */
   class: DnsClass;
-  /** True when the record has the cache-flush bit set (RFC 6762 §10.2). */
+  /** True when the record has the cache-flush bit set (RFC 6762 § 10.2). */
   cacheFlush: boolean;
   /** Time-to-live of the record in seconds (0 indicates a goodbye packet). */
   ttl: number;
@@ -418,7 +425,7 @@ export function isMdnsResponse(message: Buffer): boolean {
 }
 
 /**
- * Returns true when no other socket is bound to the port, by binding it without address reuse (RFC 6762 §15.1).
+ * Returns true when no other socket is bound to the port, by binding it without address reuse (RFC 6762 § 15.1).
  * Unicast packets are delivered only to one of the sockets bound to a port, so only the first one can ask for unicast responses.
  * Call it before binding your own sockets to the port, or it finds them.
  *
@@ -633,7 +640,7 @@ export class Mdns extends Multicast {
    * Decodes a DNS name from a buffer, handling compression.
    *
    * @remarks
-   * RFC 6763 §4.3 requires preserving DNS label boundaries when representing a name as dotted text.
+   * RFC 6763 § 4.3 requires preserving DNS label boundaries when representing a name as dotted text.
    * Literal dots and backslashes within a label are backslash-escaped; only unescaped dots separate labels.
    * The returned name can be passed to {@link Mdns.encodeDnsName} without losing those boundaries.
    * It is an escaped DNS presentation name, not an unescaped user-facing service name. The root is returned as an empty string.
@@ -699,16 +706,16 @@ export class Mdns extends Multicast {
 
   /**
    * Encodes a domain name into the DNS label format.
-   * Presentation names escape literal dots and backslashes (RFC 6763 §4.3).
+   * Presentation names escape literal dots and backslashes (RFC 6763 § 4.3).
    *
    * For example, "example.local" becomes:
    * [7] "example" [5] "local" [0]
    *
-   * With a compression table (RFC 1035 §4.1.4, RFC 6762 §18.14), the longest suffix of the name already written in the
+   * With a compression table (RFC 1035 § 4.1.4, RFC 6762 § 18.14), the longest suffix of the name already written in the
    * message is replaced by a 2-byte pointer, and the suffixes written here are added to the table.
    *
    * @remarks
-   * RFC 6763 §4.3 permits literal dots in service instance labels and requires escaping them in dotted presentation names.
+   * RFC 6763 § 4.3 permits literal dots in service instance labels and requires escaping them in dotted presentation names.
    * Unescaped dots separate labels; a backslash escapes the next character, including a literal dot or backslash.
    * Callers must escape literal backslashes too; otherwise they are consumed as escape prefixes.
    * Labels are limited to 63 UTF-8 bytes and the full wire name to 255 bytes, including label lengths but not the terminating zero byte (RFC 6762 Appendix C).
@@ -737,7 +744,7 @@ export class Mdns extends Multicast {
     }
     if (label) labels.push(label);
     if (labels.some((part) => !part || Buffer.byteLength(part) > 63)) throw new Error('Invalid DNS label length');
-    // RFC 6762 Appendix C, RFC 6763 §7.2: up to 255 bytes on the wire, not counting the terminating zero byte.
+    // RFC 6762 Appendix C, RFC 6763 § 7.2: up to 255 bytes on the wire, not counting the terminating zero byte.
     if (labels.reduce((size, part) => size + 1 + Buffer.byteLength(part), 0) > 255) throw new Error('DNS name exceeds 255 bytes');
     const buffers: Buffer[] = [];
     let length = 0;
@@ -874,12 +881,12 @@ export class Mdns extends Multicast {
    * Encodes a DNS resource record.
    *
    * With a compression table, the owner name is compressed, and so is the domain name in the rdata of PTR records and
-   * the target in the rdata of SRV records (RFC 6762 §18.14).
+   * the target in the rdata of SRV records (RFC 6762 § 18.14).
    *
    * @param {{ name: string; rtype: number; rclass: number; flush?: boolean; ttl: number; rdata: Buffer }} record - The record to encode. If flush is true, the DnsClassFlag.FLUSH cache-flush flag is added to rclass (default false).
    * @param {Map<string, number>} [compression] - Optional compression table of the message (see {@link Mdns.encodeDnsName}).
    * @param {number} [offset] - The offset in the message where the record is written (default 0). Used only with a compression table.
-   * @param {boolean} [compressRdata] - Whether to compress embedded names; false for legacy SRV replies (RFC 6762 §18.14).
+   * @param {boolean} [compressRdata] - Whether to compress embedded names; false for legacy SRV replies (RFC 6762 § 18.14).
    * @returns {Buffer} The encoded resource record: name, type, class, TTL, RDLENGTH and rdata.
    */
   encodeResourceRecord(
@@ -1051,9 +1058,9 @@ export class Mdns extends Multicast {
    * @param {Array<{ name: string; type: number; class: number; unicastResponse?: boolean }>} questions - Array of questions
    * to include in the query.
    * @param {Array<{ name: string; rtype: number; rclass: number; flush?: boolean; ttl: number; rdata: Buffer }>} [answers] - Optional array of known-answer records
-   * (RFC 6762 §7.1: records the querier already has in cache, with their remaining TTL). Defaults to an empty array.
+   * (RFC 6762 § 7.1: records the querier already has in cache, with their remaining TTL). Defaults to an empty array.
    * @param {Array<{ name: string; rtype: number; rclass: number; flush?: boolean; ttl: number; rdata: Buffer }>} [authorities] - Optional array of authority records
-   * (RFC 6762 §8.2: the proposed records of a probe query). Defaults to an empty array.
+   * (RFC 6762 § 8.2: the proposed records of a probe query). Defaults to an empty array.
    * @param {Array<{ name: string; rtype: number; rclass: number; flush?: boolean; ttl: number; rdata: Buffer }>} [additionals] - Optional array of additional records
    * (e.g. an EDNS0 OPT record). Defaults to an empty array.
    * @returns {Buffer<ArrayBuffer>} The constructed query buffer.
@@ -1077,7 +1084,7 @@ export class Mdns extends Multicast {
     header.writeUInt16BE(authorities.length, 8); // NSCOUNT: number of authority records.
     header.writeUInt16BE(additionals.length, 10); // ARCOUNT: number of additional records.
 
-    // Compress the names (RFC 6762 §18.14): each part is encoded at its offset in the message, after the 12-byte header.
+    // Compress the names (RFC 6762 § 18.14): each part is encoded at its offset in the message, after the 12-byte header.
     const compression = new Map<string, number>();
     let offset = 12;
 
@@ -1107,7 +1114,7 @@ export class Mdns extends Multicast {
     this.socket.send(query, 0, query.length, this.multicastPort, this.multicastAddress, (error: Error | null) => {
       if (error) {
         this.log.error(`Dgram mDNS server failed to send query message: ${error instanceof Error ? error.message : error}`);
-        this.emit('error', error);
+        if (this.listenerCount('error') > 0) this.emit('error', error);
       } else {
         if (this.log.logLevel === LogLevel.DEBUG) {
           const names = questions
@@ -1160,7 +1167,7 @@ export class Mdns extends Multicast {
     header.writeUInt16BE(authorities.length, 8); // NSCOUNT: number of authority records.
     header.writeUInt16BE(additionals.length, 10); // ARCOUNT: number of additional records.
 
-    // Compress the names (RFC 6762 §18.14): each record is encoded at its offset in the message, after the 12-byte header.
+    // Compress the names (RFC 6762 § 18.14): each record is encoded at its offset in the message, after the 12-byte header.
     const compression = new Map<string, number>();
     let offset = 12;
     const recordBuffers = [...answers, ...authorities, ...additionals].map((record) => {
@@ -1180,7 +1187,7 @@ export class Mdns extends Multicast {
     this.socket.send(response, 0, response.length, this.multicastPort, this.multicastAddress, (error: Error | null) => {
       if (error) {
         this.log.error(`Dgram mDNS server failed to send response message: ${getErrorMessage(error)}`);
-        this.emit('error', error);
+        if (this.listenerCount('error') > 0) this.emit('error', error);
       } else {
         this.log.debug(`Dgram mDNS server sent response message`);
         this.emit('sent', response, this.multicastAddress, this.multicastPort);

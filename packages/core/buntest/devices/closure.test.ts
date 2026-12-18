@@ -510,7 +510,7 @@ describe('Matterbridge ' + NAME, () => {
       secureState: true,
     });
     await device.setAttribute(ClosureControl.id, 'overallTargetState', null);
-    // MoveTo requires at least one of position, latch, or speed (Matter spec §5.4.8.2, O.a+ choice conformance).
+    // MoveTo requires at least one of position, latch, or speed (Matter 1.6.1 Application Cluster § 5.4.8.2, O.a+ choice conformance).
     expect(device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(device.getMainState()).toBe(ClosureControl.MainState.Moving);
     expect(device.getAttribute(ClosureControl.id, 'overallTargetState')).toBeNull();
@@ -610,7 +610,7 @@ describe('Matterbridge ' + NAME, () => {
     });
 
     // Stop always succeeds, but only transitions MainState to Stopped when it was Moving, WaitingForMotion, or
-    // Calibrating (Matter spec §5.4.8.1); an unrelated state like Error is left untouched.
+    // Calibrating (Matter 1.6.1 Application Cluster § 5.4.8.1); an unrelated state like Error is left untouched.
     await device.invokeBehaviorCommand('closureControl', 'ClosureControl.stop', {});
     expect(device.getMainState()).toBe(ClosureControl.MainState.Error);
 
@@ -778,7 +778,7 @@ describe('Matterbridge ' + NAME, () => {
       expect(timedDevice.getAttribute(ClosureControl.id, 'overallCurrentState')).toEqual({
         position: ClosureControl.CurrentPosition.FullyOpened,
         // Without MotionLatching, secureState tracks Position (secure only when FullyClosed) rather than
-        // staying frozen — Application Cluster Specification § 5.4.6.3, exercised by TC_CLCTRL_6_1 § 7.
+        // staying frozen — Matter 1.6.1 Application Cluster § 5.4.6.3, exercised by TC_CLCTRL_6_1 § 7.
         secureState: false,
       });
       expect(timedDevice.getAttribute(ClosureControl.id, 'overallTargetState')).toEqual({
@@ -875,21 +875,21 @@ describe('Matterbridge ' + NAME, () => {
     expect(tiltPanel).toBeDefined();
     if (!liftPanel || !tiltPanel) return;
 
-    // SetTarget requires at least one of position, latch, or speed (Matter spec §5.5.8.1, O.a+ choice conformance).
+    // SetTarget requires at least one of position, latch, or speed (Matter 1.6.1 Application Cluster § 5.5.8.1, O.a+ choice conformance).
     expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
 
-    // percent100ths is constrained to 0-10000 (Matter spec §5.5.8.1.1).
+    // percent100ths is constrained to 0-10000 (Matter 1.6.1 Application Cluster § 5.5.8.1.1).
     expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 10001 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
-    // ThreeLevelAutoEnum only defines Auto, Low, Medium and High (Matter spec §5.5.8.1.3).
+    // ThreeLevelAutoEnum only defines Auto, Low, Medium and High (Matter 1.6.1 Application Cluster § 5.5.8.1.3).
     expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: 5 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
     // The Lift panel defaults to a latched CurrentState, so a position change without an explicit latch: false
-    // SHALL be rejected (Matter spec §5.5.8.1.4).
+    // is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.1.4).
     expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 3000 })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
@@ -897,21 +897,21 @@ describe('Matterbridge ' + NAME, () => {
     expect(liftPanel.getAttribute(ClosureDimension.id, 'targetState')).toMatchObject({ position: 3000, latch: false });
 
     // The Tilt panel's LatchControlModes only allows remote unlatching, so a latch: true request requires manual
-    // intervention and SHALL be rejected (Matter spec §5.5.8.1.2).
+    // intervention and is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.1.2).
     expect(tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: true })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
     await tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: false });
     expect(tiltPanel.getAttribute(ClosureDimension.id, 'targetState')).toMatchObject({ latch: false });
 
-    // While the associated ClosureControl MainState is Error, SetTarget SHALL be rejected (Matter spec §5.5.8.1.4).
+    // While the associated ClosureControl MainState is Error, SetTarget is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.1.4).
     await venetianBlind.setAttribute(ClosureControl.id, 'mainState', ClosureControl.MainState.Error);
     expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: ThreeLevelAuto.Low })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
     await venetianBlind.setAttribute(ClosureControl.id, 'mainState', ClosureControl.MainState.Stopped);
 
-    // If all field values in the command match CurrentState, the command SHALL have no effect (Matter spec §5.5.8.1.4).
+    // Matter 1.6.1 Application Cluster § 5.5.8.1.4: "If all field values in the command match the corresponding field values in CurrentState, the command SHALL have no effect."
     await tiltPanel.setAttribute(ClosureDimension.id, 'currentState', { position: 1000, latch: false, speed: ThreeLevelAuto.Low });
     await tiltPanel.setAttribute(ClosureDimension.id, 'targetState', { position: 500, latch: false, speed: ThreeLevelAuto.Auto });
     await tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 1000, latch: false, speed: ThreeLevelAuto.Low });
@@ -926,7 +926,7 @@ describe('Matterbridge ' + NAME, () => {
     // CurrentState is unlatched here (left over from the previous test), so Step is allowed while MainState is Stopped.
     expect(tiltPanel.getAttribute(ClosureDimension.id, 'currentState')).toMatchObject({ latch: false });
 
-    // While the associated ClosureControl MainState is Error, Step SHALL be rejected (Matter spec §5.5.8.2.4).
+    // While the associated ClosureControl MainState is Error, Step is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.2.4).
     await venetianBlind.setAttribute(ClosureControl.id, 'mainState', ClosureControl.MainState.Error);
     expect(
       tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {

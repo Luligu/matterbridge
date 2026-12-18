@@ -298,7 +298,7 @@ export class MatterbridgeRefrigeratorAndTemperatureControlledCabinetModeServer e
    * Initializes the server.
    */
   override initialize(): void {
-    // Validates SupportedModes (Matter 1.6.1 § 8.7.6.1 requires an Auto mode) and CurrentMode.
+    // Validates SupportedModes (Matter 1.6.1 Application Cluster § 8.7.6.1 requires an Auto mode) and CurrentMode.
     super.initialize();
     const device = this.endpoint.stateOf(MatterbridgeServer);
     device.log.info(`MatterbridgeRefrigeratorAndTemperatureControlledCabinetModeServer: initialized (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
@@ -308,9 +308,10 @@ export class MatterbridgeRefrigeratorAndTemperatureControlledCabinetModeServer e
    * Handles the RefrigeratorAndTemperatureControlledCabinetMode `ChangeToMode` command.
    *
    * @remarks
-   * Matter 1.6.1 Application Cluster Specification §1.10.7.1.1: if `NewMode` does not match the `Mode` field of
-   * any `SupportedModes` entry, `ChangeToModeResponse.Status` SHALL indicate `UnsupportedMode` and the
-   * `StatusText` field SHALL be included, either with a human readable string or an empty string.
+   * Matter 1.6.1 Application Cluster § 1.10.7.1.1: "If the NewMode field doesn’t match the Mode field of any entry of
+   * the SupportedModes list, the ChangeToModeResponse command’s Status field SHALL indicate UnsupportedMode and the
+   * StatusText field SHALL be included and MAY be used to indicate the issue, with a human readable string, or include
+   * an empty string."
    *
    * @param {ModeBase.ChangeToModeRequest} request - Mode change request payload.
    * @returns {Promise<ModeBase.ChangeToModeResponse>} Command response with change status.
@@ -329,7 +330,7 @@ export class MatterbridgeRefrigeratorAndTemperatureControlledCabinetModeServer e
       context: this.context,
     });
     const supportedMode = this.state.supportedModes.find((supportedMode) => supportedMode.mode === request.newMode);
-    // Matter 1.6.1 § 1.10.7.1.1: Respond with UnsupportedMode, including a StatusText that may be empty, when NewMode matches no SupportedModes entry.
+    // Matter 1.6.1 Application Cluster § 1.10.7.1.1: Respond with UnsupportedMode, including a StatusText that may be empty, when NewMode matches no SupportedModes entry.
     if (!supportedMode) {
       device.log.error(
         `MatterbridgeRefrigeratorAndTemperatureControlledCabinetModeServer: changeToMode called with unsupported mode ${request.newMode} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -339,7 +340,7 @@ export class MatterbridgeRefrigeratorAndTemperatureControlledCabinetModeServer e
     device.log.debug(
       `MatterbridgeRefrigeratorAndTemperatureControlledCabinetModeServer: changeToMode called with mode ${supportedMode.mode} = ${supportedMode.label} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
-    // Matter 1.6.1 § 1.10.7.1.1: On a successful transition set CurrentMode to NewMode and respond with Success.
+    // Matter 1.6.1 Application Cluster § 1.10.7.1.1: On a successful transition set CurrentMode to NewMode and respond with Success.
     this.state.currentMode = request.newMode;
     this.endpoint.emitCommand(RefrigeratorAndTemperatureControlledCabinetMode, 'changeToMode', request, this.context);
     return { status: ModeBase.ModeChangeStatus.Success, statusText: 'Success' };
@@ -361,7 +362,7 @@ const MatterbridgeRefrigeratorAlarmSchema = RefrigeratorAlarmServer.schema.exten
 );
 
 /**
- * A Refrigerator Alarm `AlarmBitmap` with every bit of Matter 1.6.1 § 8.8.5.1 set to an explicit value.
+ * A Refrigerator Alarm `AlarmBitmap` with every bit of Matter 1.6.1 Application Cluster § 8.8.5.1 set to an explicit value.
  *
  * @remarks
  * The `doorOpen` bit of {@link RefrigeratorAlarm.Alarm} is optional, so a bitmap literal that forgets it still compiles and
@@ -373,17 +374,17 @@ type RefrigeratorAlarmBitmap = Required<RefrigeratorAlarm.Alarm>;
  * Refrigerator Alarm server with the inherited alarm attributes bound to the Refrigerator-specific AlarmBitmap.
  *
  * @remarks
- * Matter 1.6.1 § 8.8.5.1 and Alarm Base § 1.15.6.3, § 1.15.6.4, and § 1.15.8.1 define `DoorOpen` as bit 0 of `Mask`,
+ * Matter 1.6.1 Application Cluster § 8.8.5.1 and Alarm Base § 1.15.6.3, § 1.15.6.4, § 1.15.8.1 define `DoorOpen` as bit 0 of `Mask`,
  * `State`, `Supported`, and the `Notify` event's bitmap fields. Redeclaring these inherited elements makes their wire
  * schema resolve the Refrigerator Alarm cluster's `AlarmBitmap`, rather than the empty base-cluster bitmap.
  *
- * Unlike {@link MatterbridgeDishwasherAlarmServer}, this cluster exposes no commands at all: Matter 1.6.1 § 8.8.4 marks the
+ * Unlike {@link MatterbridgeDishwasherAlarmServer}, this cluster exposes no commands at all: Matter 1.6.1 Application Cluster § 8.8.4 marks the
  * Alarm Base `RESET` feature as disallowed (`X`), which also removes the `Reset` command and the `Latch` attribute, and
- * § 8.8.7 marks `ModifyEnabledAlarms` as disallowed (`X`). Only the mandatory `Notify` event remains to be implemented,
+ * Matter 1.6.1 Application Cluster § 8.8.7 marks `ModifyEnabledAlarms` as disallowed (`X`). Only the mandatory `Notify` event remains to be implemented,
  * since matter.js ships no implementation for the Alarm Base cluster.
  *
  * `Notify` is emitted automatically whenever the `State` attribute changes, so {@link Refrigerator.setDoorOpenState} alone
- * raises and clears the alarm. Per § 8.8.6.1 the `DoorOpen` alarm is cleared only when the door is closed (a manual
+ * raises and clears the alarm. Per Matter 1.6.1 Application Cluster § 8.8.6.1 the `DoorOpen` alarm is cleared only when the door is closed (a manual
  * action), which is why no command is offered to clear it remotely.
  */
 export class MatterbridgeRefrigeratorAlarmServer extends RefrigeratorAlarmServer {
@@ -410,11 +411,11 @@ export class MatterbridgeRefrigeratorAlarmServer extends RefrigeratorAlarmServer
    * @returns {void}
    */
   #emitNotify(state: RefrigeratorAlarm.Alarm, oldState: RefrigeratorAlarm.Alarm): void {
-    // Matter 1.6.1 § 1.15.8.1.1: Active indicates those alarms that have become active.
+    // Matter 1.6.1 Application Cluster § 1.15.8.1.1: Active indicates those alarms that have become active.
     const active: RefrigeratorAlarmBitmap = { doorOpen: Boolean(state.doorOpen && !oldState.doorOpen) };
-    // Matter 1.6.1 § 1.15.8.1.2: Inactive indicates those alarms that have become inactive.
+    // Matter 1.6.1 Application Cluster § 1.15.8.1.2: Inactive indicates those alarms that have become inactive.
     const inactive: RefrigeratorAlarmBitmap = { doorOpen: Boolean(!state.doorOpen && oldState.doorOpen) };
-    // Matter 1.6.1 § 1.15.8.1: Generate Notify when one or more alarms change state, carrying a copy of the new State (§ 1.15.8.1.4) and of the Mask attribute (§ 1.15.8.1.3).
+    // Matter 1.6.1 Application Cluster § 1.15.8.1: Generate Notify when one or more alarms change state, carrying a copy of the new State (§ 1.15.8.1.4) and of the Mask attribute (§ 1.15.8.1.3).
     this.events.notify.emit({ active, inactive, state, mask: this.state.mask }, this.context);
   }
 }

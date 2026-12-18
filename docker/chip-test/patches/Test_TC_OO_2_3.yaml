@@ -649,6 +649,8 @@ tests:
       attribute: "OffWaitTime"
       PICS: OO.S.A4002
       response:
+          # MATTERBRIDGE PATCH: Upstream expects exactly 0. Container and round-trip latency can leave a small residual OffWaitTime,
+          # so accept 0 to 2 * PIXIT.OO.MaxCommunicationTurnaround.
           constraints:
               minValue: 0
               maxValue: 2 * PIXIT.OO.MaxCommunicationTurnaround
@@ -1069,6 +1071,8 @@ tests:
       attribute: "OffWaitTime"
       PICS: OO.S.A4002 && OO.S.C00.Rsp
       response:
+          # MATTERBRIDGE PATCH: Upstream expects exactly 0. Container and round-trip latency can leave a small residual OffWaitTime,
+          # so accept 0 to 2 * PIXIT.OO.MaxCommunicationTurnaround.
           constraints:
               minValue: 0
               maxValue: 2 * PIXIT.OO.MaxCommunicationTurnaround
@@ -1137,6 +1141,8 @@ tests:
       attribute: "OffWaitTime"
       PICS: OO.S.A4002
       response:
+          # MATTERBRIDGE PATCH: Upstream expects exactly 0. Container and round-trip latency can leave a small residual OffWaitTime,
+          # so accept 0 to 2 * PIXIT.OO.MaxCommunicationTurnaround.
           constraints:
               minValue: 0
               maxValue: 2 * PIXIT.OO.MaxCommunicationTurnaround

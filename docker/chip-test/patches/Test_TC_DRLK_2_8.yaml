@@ -99,6 +99,9 @@ tests:
               - name: "NextUserIndex"
                 value: null
 
+    # MATTERBRIDGE PATCH: Upstream step 4 (SetUser with undefined UserTypeEnum value 10, expecting INVALID_COMMAND) is removed:
+    # chip-tool rejects the value while encoding, before the command reaches the DUT, so the step cannot verify
+    # the response of the DUT.
     - label:
           "Step 5: TH sends Set User Command to DUT with the following values:
           OperationType as 0 UserIndex as 1 (Same as step 2) UserName as xxx

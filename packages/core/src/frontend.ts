@@ -90,7 +90,7 @@ import type { WebSocket, WebSocketServer } from 'ws';
 import { generateHistoryPage } from './cliHistory.js';
 import type { Matterbridge } from './matterbridge.js';
 import { matterToAnsiLogLevel } from './matterLogger.js';
-import { deleteAdvertisingNode, getServerNodeData, setAdvertisingNode, toApiClusters } from './matterNodeHelpers.js';
+import { allowBasicCommissioning, deleteAdvertisingNode, getServerNodeData, toApiClusters } from './matterNodeHelpers.js';
 import type { Plugin } from './pluginManager.js';
 
 logModuleLoaded('Frontend');
@@ -1676,8 +1676,11 @@ export class Frontend extends EventEmitter<FrontendEvents> {
           this.wssSendRefreshRequired('matter', { matter: { ...matter } });
         }
         if (data.params.startCommission) {
-          await serverNode.env.get(DeviceCommissioner)?.allowBasicCommissioning();
-          setAdvertisingNode(serverNode.id, Date.now());
+          const node = serverNode;
+          await allowBasicCommissioning(node, () => {
+            this.log.notice(`Commissioning window for server node ${node.id} closed`);
+            this.wssSendRefreshRequired('matter', { matter: { ...getServerNodeData(node) } });
+          });
           this.log.debug(`*Allow commissioning has been sent for node ${data.params.id}`);
           this.wssSendRefreshRequired('matter', { matter: { ...matter, advertiseTime: Date.now(), advertising: true } });
         }

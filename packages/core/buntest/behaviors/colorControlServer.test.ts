@@ -166,7 +166,7 @@ describe('MatterbridgeColorControlServer', () => {
   });
 
   test('MoveColor sets each moving axis of CurrentX and CurrentY at once to its own limit', async () => {
-    // Matter 1.6.1 § 3.2.8.12.4: the color moves continuously according to RateX and RateY. matter.js managed transitions move each axis
+    // Matter 1.6.1 Application Cluster § 3.2.8.12.4: the color moves continuously according to RateX and RateY. matter.js managed transitions move each axis
     // with a nonzero rate to its own limit, 0 or 65279: without them the same end point is applied at once and seen by the subscribeCommand listeners.
     const light = await addLight('moveColorLight');
     await light.setAttribute(OnOff, 'onOff', true);
@@ -198,8 +198,8 @@ describe('MatterbridgeColorControlServer', () => {
   });
 
   test('MoveSaturation sets CurrentSaturation at once to its limit and MoveHue leaves CurrentHue unchanged', async () => {
-    // Matter 1.6.1 § 3.2.8.8.4: the saturation stops at its limit, so 254 (Up) or 0 (Down) is applied at once.
-    // § 3.2.8.5.4: the hue wraps around and goes on until stopped, so there is no end point and CurrentHue does not change.
+    // Matter 1.6.1 Application Cluster § 3.2.8.8.4: the saturation stops at its limit, so 254 (Up) or 0 (Down) is applied at once.
+    // Matter 1.6.1 Application Cluster § 3.2.8.5.4: the hue wraps around and goes on until stopped, so there is no end point and CurrentHue does not change.
     const light = await addLight('moveSaturationLight');
     await light.setAttribute(OnOff, 'onOff', true);
     await light.setAttribute(ColorControl, 'colorMode', HS);
@@ -223,7 +223,7 @@ describe('MatterbridgeColorControlServer', () => {
   });
 
   test('the plugin handler runs before matter.js rejects an invalid command', async () => {
-    // Matter 1.6.1 § 3.2.8.6.5: StepHue with StepSize 0 is INVALID_COMMAND.
+    // Matter 1.6.1 Application Cluster § 3.2.8.6.5: StepHue with StepSize 0 is INVALID_COMMAND.
     const light = await addLight('validationLight');
     await light.setAttribute(OnOff, 'onOff', true);
     const calls = recordCommand(light, 'ColorControl.stepHue');
@@ -239,12 +239,14 @@ describe('MatterbridgeColorControlServer', () => {
       endpoint.createEnhancedColorControlClusterServer();
     });
     const enhancedHS = { colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation };
+    // A non-enhanced hue command copies ColorMode 0 to EnhancedColorMode (Matter 1.6.1 Application Cluster § 3.2.7.13).
+    const plainHS = { colorMode: HS, enhancedColorMode: EnhancedColorMode.CurrentHueAndCurrentSaturation };
     const state = { currentHue: 0, enhancedCurrentHue: 0, currentSaturation: 0, currentX: 0, currentY: 0, colorTemperatureMireds: 500 };
     const steps: [Command, object, Record<string, unknown>][] = [
-      ['moveToHue', getMoveToHueRequest(180, 0, false), { ...enhancedHS, currentHue: 180 }],
+      ['moveToHue', getMoveToHueRequest(180, 0, false), { ...plainHS, currentHue: 180 }],
       ['enhancedMoveToHue', getEnhancedMoveToHueRequest(32000, 0, false), { ...enhancedHS, enhancedCurrentHue: 32000 }],
       ['moveToSaturation', getMoveToSaturationRequest(100, 0, false), { ...enhancedHS, currentSaturation: 100 }],
-      ['moveToHueAndSaturation', getMoveToHueAndSaturationRequest(180, 100, 0, false), enhancedHS],
+      ['moveToHueAndSaturation', getMoveToHueAndSaturationRequest(180, 100, 0, false), plainHS],
       ['enhancedMoveToHueAndSaturation', getEnhancedMoveToHueAndSaturationRequest(32000, 100, 0, false), enhancedHS],
       ['moveToColor', getMoveToColorRequest(30000, 30000, 0, false), { colorMode: XY, enhancedColorMode: EnhancedColorMode.CurrentXAndCurrentY, currentX: 30000, currentY: 30000 }],
       [

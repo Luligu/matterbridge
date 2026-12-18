@@ -301,7 +301,7 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: null }))).rejects.toMatchObject({
       code: Status.ResourceExhausted,
     });
-    // Matter 1.6.1 § 14.4.6.1: an invalid certificate is DynamicConstraintError before the MaxRootCertificates check
+    // Matter 1.6.1 Core § 14.4.6.1: an invalid certificate is DynamicConstraintError before the MaxRootCertificates check
     expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: null }))).rejects.toMatchObject({
       code: Status.DynamicConstraintError,
     });
@@ -328,7 +328,7 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
-    // Matter 1.6.1 § 14.4.6.1: the constraints come first, then an invalid certificate is DynamicConstraintError before the CAID lookup
+    // Matter 1.6.1 Core § 14.4.6.1: the constraints come first, then an invalid certificate is DynamicConstraintError before the CAID lookup
     expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
@@ -562,7 +562,7 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     expect(provision({ intermediateCertificates: [badCertificate] })).rejects.toMatchObject({ code: Status.DynamicConstraintError });
     expect(provision({ ccdid: ccdid + 1 })).rejects.toMatchObject({ code: Status.NotFound });
     expect(provision({}, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
-    // Matter 1.6.1 § 14.4.6.10: an unknown CCDID is NotFound before the certificate validity checks
+    // Matter 1.6.1 Core § 14.4.6.10: an unknown CCDID is NotFound before the certificate validity checks
     expect(provision({ ccdid: ccdid + 1, clientCertificate: badCertificate })).rejects.toMatchObject({ code: Status.NotFound });
     expect(provision({ clientCertificate: createCertificate() }, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
     expect(provision({ intermediateCertificates: [badCertificate] }, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });

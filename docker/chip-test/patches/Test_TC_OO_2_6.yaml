@@ -55,6 +55,8 @@ tests:
     - label:
           "Step 2: TH sends On command to the On/Off Cluster of DUT on
           PIXIT.OO.ENDPOINT"
+      # MATTERBRIDGE PATCH: Upstream also requires OO.S.C01.Rsp, which an OffOnly endpoint never declares, so this check never ran.
+      # Matter 1.6.1 Application Cluster § 1.5.7.2 requires UNSUPPORTED_COMMAND for On when OffOnly is supported.
       PICS: OO.S.F02
       command: "On"
       response:
@@ -63,6 +65,8 @@ tests:
     - label:
           "Step 3: TH sends Toggle command to the On/Off Cluster of DUT on
           PIXIT.OO.ENDPOINT"
+      # MATTERBRIDGE PATCH: Upstream also requires OO.S.C02.Rsp, which an OffOnly endpoint never declares, so this check never ran.
+      # Matter 1.6.1 Application Cluster § 1.5.7.3 requires UNSUPPORTED_COMMAND for Toggle when OffOnly is supported.
       PICS: OO.S.F02
       command: "Toggle"
       response:

@@ -111,7 +111,7 @@ describe('Client clusters and behaviors', () => {
     expect(device.behaviors.supported['binding']).toBeDefined();
     expect(device.behaviors.supported['identify']).toBeDefined();
     expect(device.behaviors.supported['onOff']).toBeDefined();
-    expect(device.stateOf(MatterbridgeIdentifyServer).identifyTime).toBe(5);
+    expect(device.stateOf(MatterbridgeIdentifyServer).identifyTime).toBe(0);
     expect(device.stateOf(DescriptorServer).clientList).toContain(Identify.id);
     expect(device.stateOf(DescriptorServer).clientList).toContain(OnOff.id);
     await device.setStateOf(MatterbridgeBindingServer, { binding: [{ node: NodeId(1), endpoint: EndpointNumber(1), fabricIndex: FabricIndex(1) }] });

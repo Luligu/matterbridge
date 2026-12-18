@@ -72,6 +72,8 @@ export class ThreadsWrapper extends EventEmitter<ThreadsWrapperEvents> {
    *
    * @param {ThreadNames} name - The name of the worker thread, used for logging and identification purposes.
    * @param { (worker: ThreadsWrapper) => Promise<boolean> } entrypoint - The entrypoint of the thread, executed after the worker is initialized.
+   * @param { (worker: ThreadsWrapper) => Promise<void> } [startup] - The startup hook of the thread, executed after the worker is initialized.
+   * @param { (worker: ThreadsWrapper) => Promise<void> } [shutdown] - The shutdown hook of the thread, executed before the worker is destroyed.
    */
   constructor(
     public name: ThreadNames,

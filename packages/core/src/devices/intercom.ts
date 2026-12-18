@@ -93,7 +93,7 @@ export interface IntercomOptions extends MatterbridgeEndpointOptions {
 
 /**
  * Matterbridge endpoint representing an intercom device.
- * Matter specs 1.6.1 chapter 16.4.
+ * Matter 1.6.1 Device Library § 16.4.
  */
 export class Intercom extends MatterbridgeEndpoint {
   /**

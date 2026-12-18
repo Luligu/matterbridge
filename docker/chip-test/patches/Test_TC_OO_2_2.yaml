@@ -31,6 +31,11 @@ CI:
           - --endpoint
           - "2"
 
+# MATTERBRIDGE PATCH: The state reads after the On, Off and Toggle commands are also guarded by the PICS of that command.
+# On an OffOnly endpoint the unsupported On or Toggle command is skipped, but upstream still expected the state
+# change it would have caused, so the test failed at step 3b on the OffOnly endpoints 1308, 13081 and 13082.
+# Still unfixed on master.
+
 name: 3.2.2. [TC-OO-2.2] Primary functionality with server as DUT
 
 PICS:
@@ -63,6 +68,7 @@ tests:
                 value: 1000
 
     - label: "Step 2b: after a few seconds, TH reads OnOff attribute from DUT"
+      # MATTERBRIDGE PATCH: Guarded by the PICS of the Off command it checks (see the header).
       PICS: OO.S.A0000 && OO.S.C00.Rsp
       command: "readAttribute"
       attribute: "OnOff"
@@ -82,6 +88,7 @@ tests:
                 value: 1000
 
     - label: "Step 3b: after a few seconds, TH reads OnOff attribute from DUT"
+      # MATTERBRIDGE PATCH: Guarded by the PICS of the On command it checks (see the header).
       PICS: OO.S.A0000 && OO.S.C01.Rsp
       command: "readAttribute"
       attribute: "OnOff"
@@ -101,6 +108,7 @@ tests:
                 value: 1000
 
     - label: "Step 3d: after a few seconds, TH reads OnOff attribute from DUT"
+      # MATTERBRIDGE PATCH: Guarded by the PICS of the On command it checks (see the header).
       PICS: OO.S.A0000 && OO.S.C01.Rsp
       command: "readAttribute"
       attribute: "OnOff"
@@ -120,6 +128,7 @@ tests:
                 value: 1000
 
     - label: "Step 4b: after a few seconds, TH reads OnOff attribute from DUT"
+      # MATTERBRIDGE PATCH: Guarded by the PICS of the Off command it checks (see the header).
       PICS: OO.S.A0000 && OO.S.C00.Rsp
       command: "readAttribute"
       attribute: "OnOff"
@@ -139,6 +148,7 @@ tests:
                 value: 1000
 
     - label: "Step 4d: after a few seconds, TH reads OnOff attribute from DUT"
+      # MATTERBRIDGE PATCH: Guarded by the PICS of the Off command it checks (see the header).
       PICS: OO.S.A0000 && OO.S.C00.Rsp
       command: "readAttribute"
       attribute: "OnOff"
@@ -158,6 +168,7 @@ tests:
                 value: 1000
 
     - label: "Step 5b: after a few seconds, TH reads OnOff attribute from DUT"
+      # MATTERBRIDGE PATCH: Guarded by the PICS of the Toggle command it checks (see the header).
       PICS: OO.S.A0000 && OO.S.C02.Rsp
       command: "readAttribute"
       attribute: "OnOff"
@@ -177,6 +188,7 @@ tests:
                 value: 1000
 
     - label: "Step 5d: after a few seconds, TH reads OnOff attribute from DUT"
+      # MATTERBRIDGE PATCH: Guarded by the PICS of the Toggle command it checks (see the header).
       PICS: OO.S.A0000 && OO.S.C02.Rsp
       command: "readAttribute"
       attribute: "OnOff"

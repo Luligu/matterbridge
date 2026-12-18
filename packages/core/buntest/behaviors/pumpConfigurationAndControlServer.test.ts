@@ -93,7 +93,7 @@ describe('MatterbridgePumpConfigurationAndControlServer', () => {
     expect(limitsOf(explicitPump)).toEqual([1000, 4000, 8000, 4000, 200]);
   });
 
-  test('CurrentLevel maps to Speed and Capacity with the Level/2 percent rule (Device Library § 5.5.5.2)', async () => {
+  test('CurrentLevel maps to Speed and Capacity with the Level/2 percent rule (Matter 1.6.1 Device Library § 5.5.6.2)', async () => {
     // maxConstSpeed 3000: level 120 = 60.0% = speed 1800, capacity 12000; level 200 or more = 100.0%.
     const device = await addPump('levelPump', { onOff: true, level: 0 });
     for (const [level, expected] of [
@@ -163,7 +163,7 @@ describe('MatterbridgePumpConfigurationAndControlServer', () => {
     const noStatus = new MatterbridgeEndpoint(pump, { id: 'noStatusPump' });
     noStatus.createDefaultIdentifyClusterServer();
     noStatus.createOnOffClusterServer(false);
-    // PumpStatus is optional (§ 4.2.7.14).
+    // PumpStatus is optional (Matter 1.6.1 Application Cluster § 4.2.7.14).
     noStatus.behaviors.require(MatterbridgePumpConfigurationAndControlServer, {
       maxPressure: null,
       maxSpeed: null,
@@ -201,7 +201,7 @@ describe('MatterbridgePumpConfigurationAndControlServer', () => {
       await device.setAttribute(PUMP, 'operationMode', mode);
       expect(modes()).toEqual([mode, mode]);
     }
-    // § 4.2.6.1.3: changing OperationMode fails while LocalOverride is set.
+    // Matter 1.6.1 Application Cluster § 4.2.6.1.3: changing OperationMode fails while LocalOverride is set.
     await device.setAttribute(PUMP, 'pumpStatus', { running: false, localOverride: true });
     expect(device.setAttribute(PUMP, 'operationMode', OperationMode.Maximum)).rejects.toMatchObject({ code: Status.Failure });
     expect(modes()).toEqual([OperationMode.Minimum, OperationMode.Minimum]);
@@ -210,7 +210,7 @@ describe('MatterbridgePumpConfigurationAndControlServer', () => {
     expect(modes()).toEqual([OperationMode.Maximum, OperationMode.Maximum]);
   });
 
-  test('Minimum and Maximum force MinConstSpeed and MaxConstSpeed, independent of LevelControl (§ 4.2.6.2)', async () => {
+  test('Minimum and Maximum force MinConstSpeed and MaxConstSpeed, independent of LevelControl (Matter 1.6.1 Application Cluster § 4.2.6.2)', async () => {
     const device = await addPump('opSpeedPump', { onOff: true, level: 0 });
     await write(device, LevelControl.id, 'currentLevel', 120);
     expect(speedCapacity(device)).toEqual([1800, 12000]);
@@ -237,7 +237,7 @@ describe('MatterbridgePumpConfigurationAndControlServer', () => {
     expect(speedCapacity(minNoMax)).toEqual([0, 0]);
   });
 
-  test('OperationMode and CurrentLevel changes while Off keep the pump stopped and apply on the next On (§ 5.5.5.1)', async () => {
+  test('OperationMode and CurrentLevel changes while Off keep the pump stopped and apply on the next On (Matter 1.6.1 Device Library § 5.5.6.1)', async () => {
     const device = await addPump('offPump', { onOff: false, level: 120 });
     // Created Off: initialize() leaves Speed and Capacity unreported (null).
     await device.setAttribute(PUMP, 'operationMode', OperationMode.Maximum);

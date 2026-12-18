@@ -112,6 +112,26 @@ describe('Dgram', () => {
     });
   });
 
+  test('Handle error when sending a message without error listener', async () => {
+    dgram = new Dgram('Dgram', 'udp4');
+    const sendSpy = vi.spyOn(dgram.socket, 'send').mockImplementation((...args: any[]) => {
+      const callback = args[args.length - 1];
+      if (callback) callback(new Error('Mock send error'), 0);
+    });
+    const errorSpy = vi.spyOn(dgram, 'onError');
+    const message = Buffer.from('Hello');
+    expect(() => dgram.send(message, '127.0.0.1', 12345)).not.toThrow();
+
+    expect(sendSpy).toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(expect.any(Error));
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, expect.stringContaining(`Socket failed to send a message:`));
+
+    await new Promise<void>((resolve) => {
+      dgram.on('close', resolve);
+      dgram.socket.close();
+    });
+  });
+
   test('should pass a send error to the callback instead of the error event', async () => {
     dgram = new Dgram('Dgram', 'udp4');
     const errorListener = vi.fn();
@@ -162,6 +182,21 @@ describe('Dgram', () => {
     const error = new Error('Socket error');
 
     dgram.socket.emit('error', error);
+
+    expect(errorSpy).toHaveBeenCalledWith(error);
+
+    await new Promise<void>((resolve) => {
+      dgram.on('close', resolve);
+      dgram.socket.close();
+    });
+  });
+
+  test('Handle socket error event without error listener', async () => {
+    dgram = new Dgram('Dgram', 'udp4');
+    const errorSpy = vi.spyOn(dgram, 'onError');
+    const error = new Error('Socket error');
+
+    expect(() => dgram.socket.emit('error', error)).not.toThrow();
 
     expect(errorSpy).toHaveBeenCalledWith(error);
 

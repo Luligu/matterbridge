@@ -115,6 +115,8 @@ class TC_AVSUM_2_7(MatterBaseTest, AVSUMTestBase):
 
         self.step(7)
         # Send a dptzsetviewport for the correct stream but with an invalid viewport small dimension viewport
+        # MATTERBRIDGE PATCH: Upstream expects CONSTRAINT_ERROR. A viewport below MinViewportResolution is outside the allowed range,
+        # which Matter 1.6.1 Application Cluster § 11.3.7.6.3 answers with DYNAMIC_CONSTRAINT_ERROR.
         await self.send_dptz_set_viewport_command(endpoint, videoStreamID, smallfailingviewport, expected_status=Status.DynamicConstraintError)
 
         self.step(8)
@@ -123,6 +125,8 @@ class TC_AVSUM_2_7(MatterBaseTest, AVSUMTestBase):
             x1=0, y1=0, x2=sensordimensions.sensorWidth+16, y2=sensordimensions.sensorHeight+9)
 
         self.step(9)
+        # MATTERBRIDGE PATCH: Upstream expects CONSTRAINT_ERROR. A viewport larger than the sensor is outside the allowed range,
+        # which Matter 1.6.1 Application Cluster § 11.3.7.6.3 answers with DYNAMIC_CONSTRAINT_ERROR.
         await self.send_dptz_set_viewport_command(endpoint, videoStreamID, largefailingviewport, expected_status=Status.DynamicConstraintError)
 
         # Get the current viewport
@@ -147,6 +151,8 @@ class TC_AVSUM_2_7(MatterBaseTest, AVSUMTestBase):
         failingviewport = Globals.Structs.ViewportStruct(
             x1=x1, y1=viewportheight//2, x2=sensordimensions.sensorWidth, y2=viewportheight)
         self.step(14)
+        # MATTERBRIDGE PATCH: Upstream expects CONSTRAINT_ERROR. A viewport whose aspect ratio differs from the stream breaks the SHALL of
+        # § 11.3.7.6.2, so it is outside the allowed range, which § 11.3.7.6.3 answers with DYNAMIC_CONSTRAINT_ERROR.
         await self.send_dptz_set_viewport_command(endpoint, videoStreamID, failingviewport, expected_status=Status.DynamicConstraintError)
 
         self.step(15)

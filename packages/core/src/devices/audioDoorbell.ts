@@ -65,7 +65,7 @@ export interface AudioDoorbellOptions extends MatterbridgeEndpointOptions {
 
 /**
  * Matterbridge endpoint representing an audio doorbell device.
- * Matter specs 1.6.0 chapter 16.5.
+ * Matter 1.6.1 Device Library § 16.5.
  */
 export class AudioDoorbell extends MatterbridgeEndpoint {
   /**

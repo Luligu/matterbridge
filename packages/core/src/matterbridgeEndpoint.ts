@@ -38,6 +38,7 @@ import {
   type ClusterState,
   Endpoint,
   type EndpointType,
+  IndexBehavior,
   MutableEndpoint,
   type ServerNode,
   SupportedBehaviors,
@@ -136,7 +137,7 @@ import { MatterbridgeThermostatServer } from './behaviors/thermostatServer.js';
 import { MatterbridgeValveConfigurationAndControlServer } from './behaviors/valveConfigurationAndControlServer.js';
 import { MatterbridgeWaterTankLevelMonitoringServer } from './behaviors/waterTankLevelMonitoringServer.js';
 import { MatterbridgeLiftTiltWindowCoveringServer, MatterbridgeLiftWindowCoveringServer, MatterbridgeTiltWindowCoveringServer } from './behaviors/windowCoveringServer.js';
-import { DeviceClasses, type DeviceTypeDefinition } from './matterbridgeDeviceTypes.js';
+import { bridgedNode, DeviceClasses, type DeviceTypeDefinition } from './matterbridgeDeviceTypes.js';
 import {
   CommandHandler,
   type CommandHandlerData,
@@ -487,6 +488,9 @@ export class MatterbridgeEndpoint extends Endpoint {
     this.log.debug(
       `${YELLOW}new${db} MatterbridgeEndpoint: ${zb}${'0x' + firstDefinition.code.toString(16).padStart(4, '0')}${db}-${zb}${firstDefinition.name}${db} mode: ${CYAN}${this.mode}${db} id: ${CYAN}${optionsV8.id}${db} number: ${CYAN}${optionsV8.number}${db} taglist: ${CYAN}${options.tagList ? debugStringify(options.tagList) : 'undefined'}${db}`,
     );
+
+    // Matter 1.6.1 Device Library § 2.5.6 and Core § 9.2.7.2 require all descendants in the Bridged Node Descriptor.PartsList.
+    if (this.deviceTypes.has(bridgedNode.code)) this.behaviors.require(IndexBehavior);
 
     // Add MatterbridgeServer
     this.behaviors.require(MatterbridgeServer, { log: this.log, commandHandler: this.commandHandler });
@@ -1238,9 +1242,9 @@ export class MatterbridgeEndpoint extends Endpoint {
    * The listener is called by the cluster server as the last action of the command implementation, after validation and any transactional state updates.
    * It is therefore not called for a command rejected with a Matter status error or discarded by the cluster conformance.
    * It is not called either for a LevelControl or ColorControl command that matter.js skips because the device is off and the effective
-   * ExecuteIfOff option is 0 (Matter 1.6.1 § 1.6.6.9 and § 3.2.7.11): the 'with On/Off' LevelControl commands are never skipped.
-   * Nor for an OnOff OnWithRecallGlobalScene discarded because GlobalSceneControl is TRUE (§ 1.5.7.5.1), or an OnWithTimedOff
-   * discarded by AcceptOnlyWhenOn or that only lowers OffWaitTime while off (§ 1.5.7.6.4): the listener only sees executed commands.
+   * ExecuteIfOff option is 0 (Matter 1.6.1 Application Cluster § 1.6.6.9, § 3.2.7.11): the 'with On/Off' LevelControl commands are never skipped.
+   * Nor for an OnOff OnWithRecallGlobalScene discarded because GlobalSceneControl is TRUE (Matter 1.6.1 Application Cluster § 1.5.7.5.1), or an OnWithTimedOff
+   * discarded by AcceptOnlyWhenOn or that only lowers OffWaitTime while off (Matter 1.6.1 Application Cluster § 1.5.7.6.4): the listener only sees executed commands.
    * Where supported, `addCommandHandler()` receives the incoming command and its `attributes` before the server applies the command.
    *
    * @remarks
@@ -2877,7 +2881,13 @@ export class MatterbridgeEndpoint extends Endpoint {
   /**
    * Creates a default identify cluster server with the specified identify time and type.
    *
-   * @param {number} [identifyTime] - The time to identify the server. Defaults to 0.
+   * @remarks
+   * The identifyTime value does not survive startup. Matter 1.6.1 Application Cluster § 1.2.5.1 defines IdentifyTime as the
+   * remaining identification time in seconds, a countdown, with no N (non-volatile) quality, so matter.js (since 0.18.2) sets
+   * it to 0 when the endpoint starts, whatever value is passed here. The parameter is kept for API compatibility. To start
+   * identifying, a controller sends the Identify command or writes IdentifyTime.
+   *
+   * @param {number} [identifyTime] - The time to identify the server. Defaults to 0. Reset to 0 at startup (see remarks).
    * @param {Identify.IdentifyType} [identifyType] - The type of identification. Defaults to Identify.IdentifyType.None.
    * @returns {this} The current MatterbridgeEndpoint instance for chaining.
    */
@@ -3441,7 +3451,7 @@ export class MatterbridgeEndpoint extends Endpoint {
       }
       this.log.debug(`Set WindowCovering currentPositionTiltPercent100ths and targetPositionTiltPercent100ths to ${position} and operationalStatus to Stopped.`);
     }
-    // The lift/tilt fields are included only when the server supports the matching LF/TL feature (Matter 1.6.1 Application Cluster Spec §5.3.5.3.2/§5.3.5.3.3).
+    // The lift/tilt fields are included only when the server supports the matching LF/TL feature (Matter 1.6.1 Application Cluster § 5.3.5.3.2, § 5.3.5.3.3).
     await this.setAttribute(
       WindowCovering,
       'operationalStatus',
@@ -3470,11 +3480,11 @@ export class MatterbridgeEndpoint extends Endpoint {
       await this.setAttribute(WindowCovering, 'currentPositionLiftPercent100ths', current, this.log);
       await this.setAttribute(WindowCovering, 'targetPositionLiftPercent100ths', target, this.log);
     } else {
-      // Lift and Tilt have conformance O.a+: a server without the Lift feature supports the Tilt feature (Matter 1.6.1 Application Cluster Spec §5.3.4).
+      // Lift and Tilt have conformance O.a+: a server without the Lift feature supports the Tilt feature (Matter 1.6.1 Application Cluster § 5.3.4).
       await this.setAttribute(WindowCovering, 'currentPositionTiltPercent100ths', current, this.log);
       await this.setAttribute(WindowCovering, 'targetPositionTiltPercent100ths', target, this.log);
     }
-    // The lift/tilt fields are included only when the server supports the matching LF/TL feature (Matter 1.6.1 Application Cluster Spec §5.3.5.3.2/§5.3.5.3.3).
+    // The lift/tilt fields are included only when the server supports the matching LF/TL feature (Matter 1.6.1 Application Cluster § 5.3.5.3.2, § 5.3.5.3.3).
     await this.setAttribute(
       WindowCovering,
       'operationalStatus',
@@ -3495,7 +3505,7 @@ export class MatterbridgeEndpoint extends Endpoint {
    */
   async setWindowCoveringStatus(status: WindowCovering.MovementStatus): Promise<void> {
     const { lift, tilt } = featuresFor(this, WindowCovering);
-    // The lift/tilt fields are included only when the server supports the matching LF/TL feature (Matter 1.6.1 Application Cluster Spec §5.3.5.3.2/§5.3.5.3.3).
+    // The lift/tilt fields are included only when the server supports the matching LF/TL feature (Matter 1.6.1 Application Cluster § 5.3.5.3.2, § 5.3.5.3.3).
     await this.setAttribute(
       WindowCovering,
       'operationalStatus',
@@ -4179,7 +4189,7 @@ export class MatterbridgeEndpoint extends Endpoint {
    * percentSetting is writable.
    */
   createOnOffFanControlClusterServer(fanMode: FanControl.FanMode = FanControl.FanMode.Off): this {
-    // Featureless MatterbridgeFanControlServer, so the Fan Control attribute rules (Matter 1.6.1 § 4.4.6) also apply here.
+    // Featureless MatterbridgeFanControlServer, so the Fan Control attribute rules (Matter 1.6.1 Application Cluster § 4.4.6) also apply here.
     this.behaviors.require(MatterbridgeFanControlServer.with(), {
       // Base fan control attributes
       fanMode, // Writable and persistent attribute
@@ -4210,7 +4220,7 @@ export class MatterbridgeEndpoint extends Endpoint {
     percentSetting: number = 0,
     percentCurrent: number = 0,
   ): this {
-    // Featureless MatterbridgeFanControlServer, so the Fan Control attribute rules (Matter 1.6.1 § 4.4.6) also apply here.
+    // Featureless MatterbridgeFanControlServer, so the Fan Control attribute rules (Matter 1.6.1 Application Cluster § 4.4.6) also apply here.
     this.behaviors.require(MatterbridgeFanControlServer.with(), {
       // Base fan control attributes
       fanMode, // Writable and persistent attribute
@@ -4455,10 +4465,10 @@ export class MatterbridgeEndpoint extends Endpoint {
    * @returns {this} The current MatterbridgeEndpoint instance for chaining.
    *
    * @remarks
-   * Matter 1.6.1 § 2.17.4 gives OverTemperature and UnderTemperature the choice conformance `O.a+`, so at least one of the
-   * two SHALL be supported. Both are enabled here, which is why the two critical thresholds are always present.
+   * Matter 1.6.1 Application Cluster § 2.17.4 gives OverTemperature and UnderTemperature the choice conformance `O.a+`, so at least one of the
+   * two is required (Matter 1.6.1 Core § 7.3.14). Both are enabled here, which is why the two critical thresholds are always present.
    * The MajorThreshold and MinorThreshold features are not enabled, so the four major/minor alarm bits are always false:
-   * Matter 1.6.1 § 1.15.6.4 requires the Mask, Latch, and State bits of an unsupported alarm to be false.
+   * Matter 1.6.1 Application Cluster § 1.15.6.4 requires the Mask, Latch, and State bits of an unsupported alarm to be false.
    * The Notify event is emitted automatically whenever the State attribute changes, so a plugin that raises or clears an
    * alarm only has to update State. The thresholds are read-only over the wire: the plugin owns the temperature evaluation.
    */
@@ -4472,7 +4482,7 @@ export class MatterbridgeEndpoint extends Endpoint {
   ): this {
     const bitmap = (alarm: TemperatureAlarm.Alarm): Required<TemperatureAlarm.Alarm> => ({
       criticalOverTemperatureAlarm: Boolean(alarm.criticalOverTemperatureAlarm),
-      // Matter 1.6.1 § 1.15.6.4: The bits of an unsupported alarm are false, and MajorThreshold/MinorThreshold are not enabled.
+      // Matter 1.6.1 Application Cluster § 1.15.6.4: The bits of an unsupported alarm are false, and MajorThreshold/MinorThreshold are not enabled.
       majorOverTemperatureAlarm: false,
       minorOverTemperatureAlarm: false,
       minorUnderTemperatureAlarm: false,
@@ -4698,7 +4708,7 @@ export class MatterbridgeEndpoint extends Endpoint {
          * Indicates the number of minutes a PIN, RFID, Fingerprint, or other credential associated with a user of
          * type ExpiringUser shall remain valid after its first use before expiring. When the credential expires,
          * the UserStatus for the corresponding user record shall be set to OccupiedDisabled.
-         * Matter 1.6.1 § 5.2.9.36. Constraint 1 to 2880 minutes.
+         * Matter 1.6.1 Application Cluster § 5.2.9.36. Constraint 1 to 2880 minutes.
          */
         ...(expiringUserTimeout !== undefined ? { expiringUserTimeout } : {}),
         // WeekDayAccessSchedules feature attributes

@@ -1,6 +1,6 @@
 /**
  * @file packages/core/src/devices/mountedDimmableLoadControl.ts
- * @description Mounted Dimmable Load Control device class exposing OnOff and LevelControl (Matter 1.6.1 § 5.4).
+ * @description Mounted Dimmable Load Control device class exposing OnOff and LevelControl (Matter 1.6.1 Device Library § 5.4).
  * @author Luca Liguori
  * @created 2026-11-03
  * @version 1.0.0
@@ -29,7 +29,7 @@ import { LoadControlBase, type LoadControlOptions } from './loadControlBase.js';
  * Options for configuring a {@link MountedDimmableLoadControl} instance.
  */
 export interface MountedDimmableLoadControlOptions extends LoadControlOptions {
-  /** Whether to add the subset device type Dimmable Plug-in Unit to the Descriptor DeviceTypeList for backward compatibility with older clients (RECOMMENDED by Matter 1.6.1 § 5.4). Defaults to `true`. */
+  /** Whether to add the subset device type Dimmable Plug-in Unit to the Descriptor DeviceTypeList for backward compatibility with older clients (recommended by Matter 1.6.1 Device Library § 5.4). Defaults to `true`. */
   plugInUnitDeviceType?: boolean;
 }
 
@@ -37,7 +37,7 @@ export interface MountedDimmableLoadControlOptions extends LoadControlOptions {
  * Matterbridge endpoint representing a Mounted Dimmable Load Control (Device Type 0x0110).
  *
  * A fixed device that provides power to a load connected to it, and is capable of being switched on or off and have its level
- * adjusted (Matter 1.6.1 § 5.4). It is intended for any wall-mounted or hardwired dimmer-capable load controller.
+ * adjusted (Matter 1.6.1 Device Library § 5.4). It is intended for any wall-mounted or hardwired dimmer-capable load controller.
  */
 export class MountedDimmableLoadControl extends LoadControlBase {
   /**
@@ -48,7 +48,7 @@ export class MountedDimmableLoadControl extends LoadControlBase {
    * @param {MountedDimmableLoadControlOptions} [options] - Optional configuration values. Missing fields use defaults.
    */
   constructor(name: string, serial: string, options: MountedDimmableLoadControlOptions = {}) {
-    // Matter 1.6.1 § 5.4.5: Level Control is mandatory.
+    // Matter 1.6.1 Device Library § 5.4.5: Level Control is mandatory.
     super(
       options.plugInUnitDeviceType === false ? [mountedDimmableLoadControl, powerSource] : [mountedDimmableLoadControl, dimmablePlugInUnit, powerSource],
       name,

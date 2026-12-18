@@ -295,8 +295,8 @@ class TC_EEVSE_2_2(MatterBaseTest, EEVSEBaseTestHelper):
             self.step("9")
             log.info("UserMaximumChargeCurrent is supported...")
             user_max_charge_current = 6000
-            # The upstream test hardcodes endpoint 1 here even though every other step uses the endpoint supplied
-            # by --endpoint. Use the configured endpoint so bridged EVSE endpoints are tested correctly.
+            # MATTERBRIDGE PATCH: Upstream hardcodes endpoint 1 here, while every other step uses the --endpoint of
+            # the test. Use the configured endpoint, so the EVSE on endpoint 1401 or 14011 is the one tested.
             await self.write_user_max_charge(self.get_endpoint(), user_max_charge_current)
 
             self.step("9a")

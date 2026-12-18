@@ -362,7 +362,7 @@ describe('FloodlightCamera', () => {
     expect(cameraChild?.hasClusterServer(Identify.id)).toBeTruthy();
 
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
-    expect(cameraChild?.getAttribute(Identify, 'identifyTime')).toBe(5);
+    expect(cameraChild?.getAttribute(Identify, 'identifyTime')).toBe(0);
     expect(cameraChild?.getAttribute(Identify, 'identifyType')).toBe(Identify.IdentifyType.VisibleIndicator);
   });
 

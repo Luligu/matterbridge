@@ -25,9 +25,9 @@
 import path from 'node:path';
 
 // @matter
+import { IndexBehavior } from '@matter/node';
 import { BasicInformation } from '@matter/types/clusters/basic-information';
 import { BridgedDeviceBasicInformation } from '@matter/types/clusters/bridged-device-basic-information';
-import { Descriptor } from '@matter/types/clusters/descriptor';
 import type { EndpointNumber } from '@matter/types/datatype';
 // @matterbridge
 import { BroadcastServer } from '@matterbridge/thread/server';
@@ -839,22 +839,13 @@ export class MatterbridgePlatform {
     // Validate bridgedNode and BridgedDeviceBasicInformation cluster
     /* v8 ignore next */
     if (device.mode === undefined && (this.matterbridge.bridgeMode === 'bridge' || (this.matterbridge.bridgeMode === 'childbridge' && this.type === 'DynamicPlatform'))) {
-      // If the device is a bridged device, we add the bridgedNode to the deviceTypes map and to the Descriptor Cluster options
+      // BridgedDeviceBasicInformationServer adds BridgedNode to the Descriptor when the endpoint is installed.
       /* v8 ignore next */
       if (!device.deviceTypes.has(bridgedNode.code)) {
         this.log.debug(`Device with name ${CYAN}${device.deviceName}${db} has no bridgedNode device type. Adding it...`);
         device.deviceTypes.set(bridgedNode.code, bridgedNode);
-        const options = device.getClusterServerOptions(Descriptor.id);
-        /* v8 ignore next */
-        if (options) {
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-          const deviceTypeList = options.deviceTypeList as { deviceType: number; revision: number }[];
-          /* v8 ignore next */
-          if (!deviceTypeList.find((dt) => dt.deviceType === bridgedNode.code)) {
-            deviceTypeList.push({ deviceType: bridgedNode.code, revision: bridgedNode.revision });
-          }
-        }
       }
+      if (!device.behaviors.has(IndexBehavior)) device.behaviors.require(IndexBehavior);
 
       // If the device is a bridged device, we add the BridgedDeviceBasicInformation cluster
       /* v8 ignore next */

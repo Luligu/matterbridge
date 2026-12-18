@@ -1,6 +1,6 @@
 /**
  * @file packages/core/src/devices/onOffPlugInUnit.ts
- * @description On/Off Plug-in Unit device class exposing OnOff and optional LevelControl (Matter 1.6.1 § 5.1).
+ * @description On/Off Plug-in Unit device class exposing OnOff and optional LevelControl (Matter 1.6.1 Device Library § 5.1).
  * @author Luca Liguori
  * @created 2026-11-03
  * @version 1.0.0
@@ -29,7 +29,7 @@ import { LoadControlBase, type LoadControlOptions } from './loadControlBase.js';
  * Options for configuring an {@link OnOffPlugInUnit} instance.
  */
 export interface OnOffPlugInUnitOptions extends LoadControlOptions {
-  /** Whether to add the optional Level Control cluster (recommended by Matter 1.6.1 § 5.1.5 for grouping with dimmable lights). Defaults to `false`. */
+  /** Whether to add the optional Level Control cluster (recommended by Matter 1.6.1 Device Library § 5.1.5 for grouping with dimmable lights). Defaults to `false`. */
   levelControl?: boolean;
 }
 
@@ -37,10 +37,10 @@ export interface OnOffPlugInUnitOptions extends LoadControlOptions {
  * Matterbridge endpoint representing an On/Off Plug-in Unit (Device Type 0x010A).
  *
  * A device that provides power to another device that is plugged into it, and is capable of switching that provided power on or off
- * (Matter 1.6.1 § 5.1). For devices mounted permanently use `MountedOnOffControl`.
+ * (Matter 1.6.1 Device Library § 5.1). For devices mounted permanently use `MountedOnOffControl`.
  *
- * When the optional Level Control cluster is added, it SHALL NOT have any effect on the actual output except for the "with on/off"
- * commands that change the OnOff state (Matter 1.6.1 § 5.1.5).
+ * When the optional Level Control cluster is added: "if the Level Control cluster is implemented, it SHALL NOT have any effect on
+ * the actual light level except for those commands that cause an on/off state change, that is, the “with on/off” commands." (Matter 1.6.1 Device Library § 5.1.5).
  */
 export class OnOffPlugInUnit extends LoadControlBase {
   /**

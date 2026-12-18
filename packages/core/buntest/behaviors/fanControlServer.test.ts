@@ -63,7 +63,7 @@ const step = async (device: MatterbridgeEndpoint, request: FanControl.StepReques
 describe('MatterbridgeFanControlServer', () => {
   useServerNode(MATTER_PORT);
 
-  test('FanMode rules (§ 4.4.6.1): Off zeroes, Auto nulls, On and Smart are remapped', async () => {
+  test('FanMode rules (Matter 1.6.1 Application Cluster § 4.4.6.1): Off zeroes, Auto nulls, On and Smart are remapped', async () => {
     const device = await addFan('FanControlServerTest');
     expect(read(device, 'fanMode')).toEqual([FanMode.Off]);
     expect(device.getAttribute(FanControl, 'fanModeSequence')).toBe(FanModeSequence.OffLowMedHighAuto);
@@ -117,7 +117,7 @@ describe('MatterbridgeFanControlServer', () => {
     expect(read(multiSpeed, 'percentSetting', 'speedSetting')).toEqual([null, null]);
   });
 
-  test('PercentSetting rules (§ 4.4.6.3): ranges Low 1-33, Medium 34-66, High 67-100', async () => {
+  test('PercentSetting rules (Matter 1.6.1 Application Cluster § 4.4.6.3): ranges Low 1-33, Medium 34-66, High 67-100', async () => {
     const device = await addFan('PercentSettingServerTest');
     await device.setAttribute(FanControl, 'fanMode', FanMode.High);
     // A written PercentSetting selects the FanMode of its range and is kept as written; 0 is Off.
@@ -151,13 +151,13 @@ describe('MatterbridgeFanControlServer', () => {
     ['ceil(SpeedMax * percent / 100)', 42, 25, 11],
     ['without floating-point error (10 * 70 / 100 = 7)', 10, 70, 7],
     ['without the reciprocal SpeedSetting mapping overwriting it', 10, 1, 1],
-  ] as const)('PercentSetting maps to SpeedSetting %s (§ 4.4.6.3.1)', async (label, speedMax, percent, speed) => {
+  ] as const)('PercentSetting maps to SpeedSetting %s (Matter 1.6.1 Application Cluster § 4.4.6.3.1)', async (label, speedMax, percent, speed) => {
     const device = await addFan(`Percent${label.replace(/\W/g, '')}`.slice(0, 40), [FanMode.Off, 0, speedMax, 0, 0]);
     await device.setAttribute(FanControl, 'percentSetting', percent);
     expect(read(device, 'percentSetting', 'speedSetting')).toEqual([percent, speed]);
   });
 
-  test('SpeedSetting rules (§ 4.4.6.6.1)', async () => {
+  test('SpeedSetting rules (Matter 1.6.1 Application Cluster § 4.4.6.6.1)', async () => {
     // Writing every SpeedSetting from 1 to SpeedMax reads back the written value (TC_FAN_3_2).
     const ascending = await addFan('SpeedSettingAscendingTest', [FanMode.Off, 0, 10, 0, 0]);
     for (let speed = 1; speed <= 10; speed++) {
@@ -181,7 +181,7 @@ describe('MatterbridgeFanControlServer', () => {
     expect(read(reverse, 'speedSetting', 'percentSetting', 'fanMode')).toEqual([2, 67, FanMode.High]);
   });
 
-  test('Step (§ 4.4.7.1) walks the FanModeSequence, clamps or wraps, and honours LowestOff', async () => {
+  test('Step (Matter 1.6.1 Application Cluster § 4.4.7.1) walks the FanModeSequence, clamps or wraps, and honours LowestOff', async () => {
     const device = await addFan('FanControlServerStepTest');
     const increase = { direction: StepDirection.Increase, wrap: false, lowestOff: true };
     // Off to Low converges PercentCurrent with PercentSetting inside Low's range.

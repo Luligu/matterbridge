@@ -28,7 +28,7 @@ import path from 'node:path';
 
 // @matter
 import { Environment, Lifecycle, LogFormat as MatterLogFormat, LogLevel as MatterLogLevel } from '@matter/general';
-import { Endpoint, ServerNode, ServerNodeStore } from '@matter/node';
+import { Endpoint, IndexBehavior, ServerNode, ServerNodeStore } from '@matter/node';
 import { BridgedDeviceBasicInformationServer } from '@matter/node/behaviors/bridged-device-basic-information';
 import { DescriptorServer } from '@matter/node/behaviors/descriptor';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
@@ -182,10 +182,10 @@ export function getMatterbridge(bridgeMode: BridgeMode = 'none', restartMode: Re
     matterbridgePluginDirectory: path.join(HOMEDIR, 'Matterbridge'),
     matterbridgeCertDirectory: path.join(HOMEDIR, '.mattercert'),
     globalModulesDirectory: path.join(HOMEDIR, 'node_modules'),
-    matterbridgeVersion: '3.11.7',
-    matterbridgeLatestVersion: '3.11.7',
-    matterbridgeDevVersion: '3.11.7',
-    frontendVersion: '3.11.7',
+    matterbridgeVersion: '3.11.8',
+    matterbridgeLatestVersion: '3.11.8',
+    matterbridgeDevVersion: '3.11.8',
+    frontendVersion: '3.11.8',
     bridgeMode,
     restartMode,
     virtualMode,
@@ -237,10 +237,10 @@ export function getSharedMatterbridge(bridgeMode: BridgeMode = 'none', restartMo
     matterbridgePluginDirectory: path.join(HOMEDIR, 'Matterbridge'),
     matterbridgeCertDirectory: path.join(HOMEDIR, '.mattercert'),
     globalModulesDirectory: path.join(HOMEDIR, 'node_modules'),
-    matterbridgeVersion: '3.11.7',
-    matterbridgeLatestVersion: '3.11.7',
-    matterbridgeDevVersion: '3.11.7',
-    frontendVersion: '3.11.7',
+    matterbridgeVersion: '3.11.8',
+    matterbridgeLatestVersion: '3.11.8',
+    matterbridgeDevVersion: '3.11.8',
+    frontendVersion: '3.11.8',
     dockerDev: undefined,
     dockerVersion: undefined,
     dockerLatestVersion: undefined,
@@ -846,7 +846,7 @@ function isMatterbridgeEndpoint(device: Endpoint): device is Endpoint & Matterbr
  * Then adds the device with {@link addDevice}.
  *
  * Aggregator children with BridgedNode are disambiguated by their NodeLabel, so strict endpoint validation does not require
- * a TagList on siblings sharing a device type (Matter 1.6.1 Core § 9.2.9, Device Library § 11.2.6).
+ * a TagList on siblings sharing a device type (Matter 1.6.1 Core § 9.2.9, Matter 1.6.1 Device Library § 11.2.6).
  *
  * @param {Endpoint<AggregatorEndpoint>} owner The aggregator to add the device to.
  * @param {Endpoint} device The device to bridge and add.
@@ -870,6 +870,7 @@ export async function addBridgedDevice(
 ): Promise<boolean> {
   if (isMatterbridgeEndpoint(device)) {
     if (!device.deviceTypes.has(bridgedNode.code)) device.deviceTypes.set(bridgedNode.code, bridgedNode);
+    if (!device.behaviors.has(IndexBehavior)) device.behaviors.require(IndexBehavior);
     if (device.behaviors.supported.bridgedDeviceBasicInformation === undefined) {
       // Values from the MatterbridgeEndpoint, when present. matter.js creates the UniqueID when missing.
       device.behaviors.require(BridgedDeviceBasicInformationServer, {

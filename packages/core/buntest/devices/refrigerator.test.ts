@@ -156,8 +156,8 @@ describe('Matterbridge ' + NAME, () => {
   });
 
   test('the RefrigeratorAlarm cluster exposes no commands', () => {
-    // Matter 1.6.1 § 8.8.4 marks the RESET feature as disallowed (which removes the Reset command and the Latch attribute)
-    // and § 8.8.7 marks ModifyEnabledAlarms as disallowed, so this cluster accepts no commands at all.
+    // Matter 1.6.1 Application Cluster § 8.8.4 marks the RESET feature as disallowed (which removes the Reset command and the Latch attribute)
+    // and Matter 1.6.1 Application Cluster § 8.8.7 marks ModifyEnabledAlarms as disallowed, so this cluster accepts no commands at all.
     expect(device.getAttribute(RefrigeratorAlarm.id, 'acceptedCommandList')).toEqual([]);
     expect(device.getAttribute(RefrigeratorAlarm.id, 'generatedCommandList')).toEqual([]);
     expect(device.behaviors.elementsOf(MatterbridgeRefrigeratorAlarmServer).commands.size).toBe(0);
@@ -176,7 +176,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(notifyEvents).toHaveLength(1);
     expect(notifyEvents[0]).toEqual({ active: { doorOpen: true }, inactive: { doorOpen: false }, state: { doorOpen: true }, mask: { doorOpen: true } });
 
-    // The door closes: DoorOpen becomes inactive, the manual action of Matter 1.6.1 § 8.8.6.1.
+    // The door closes: DoorOpen becomes inactive, the manual action of Matter 1.6.1 Application Cluster § 8.8.6.1.
     await device.setDoorOpenState(false);
     expect(notifyEvents).toHaveLength(2);
     expect(notifyEvents[1]).toEqual({ active: { doorOpen: false }, inactive: { doorOpen: true }, state: { doorOpen: false }, mask: { doorOpen: true } });

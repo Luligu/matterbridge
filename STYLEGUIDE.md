@@ -1,4 +1,4 @@
-# Style Guide (v.1.1.1)
+# Style Guide (v.1.2.0)
 
 Concise rules the codebase and all agent suggestions should follow.
 
@@ -124,13 +124,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Group entries under `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` or `### Security`.
 - One short line per change: `- [scope]: Description.`
 
-## 15. Example (Reference)
+## 15. Citing Specifications
+
+Cite the specification next to the code that implements it, in the JSDoc or in a comment.
+
+- Matter: `Matter <version> <spec> § <section>`, with the full version and the spec one of `Core`, `Application Cluster`, `Device Library` or `Standard Namespaces`. Never a bare `Core § 4.10` or `Matter 1.6`.
+- RFC: `RFC <number> § <section>`.
+- Put a space after `§`. Add more sections of the same spec with another `§`, and tables, figures and appendices after a comma.
+- A plain reference goes in parentheses at the end of the sentence. When the exact wording matters (a SHALL, MUST or SHOULD), quote it verbatim in double quotes after a colon, keep the keywords upper case, and cut with `...`.
+- No URLs and no page numbers: they differ between the PDF and the Markdown.
+- Cite the release the code was checked against. On a new release, update the version only after re-checking the text.
+
+```ts
+/** Check that a Node ID is in the Operational Node ID range (Matter 1.6.1 Core § 2.5.5, Table 4). */
+
+/** Check a root certificate: the RCAC profile, self-issued and self-signed (Matter 1.6.1 Core § 6.5.6.3, § 6.5.12). */
+
+/** Matter TLV tag forms (Matter 1.6.1 Core, Appendix A.8). */
+
+/**
+ * Matter 1.6.1 Core § 3.5.6.1: "A Node's initial out-of-box Last Known Good UTC time SHALL be the compile-time of the firmware."
+ */
+
+/** Keys are compared case-insensitively and the first occurrence wins (RFC 6763 § 6.4). */
+
+// RFC 6763 § 6.4: "The key SHOULD be no more than nine characters long."
+
+// RFC 6762 Appendix C, RFC 6763 § 7.2: up to 255 bytes on the wire.
+```
+
+## 16. Example (Reference)
 
 ```ts
 /**
  * Convert lux to the Matter encoded illuminance value
  *
- * Matter spec § 2.2.5.1: MeasuredValue = 10,000 x log10(illuminance) + 1, in the range 1 to 0xFFFE.
+ * Matter 1.6.1 Application Cluster § 2.2.5.1: MeasuredValue = 10,000 x log10(illuminance) + 1, in the range 1 to 0xFFFE.
  *
  * Edge cases:
  *  - < 1 or non-finite -> 0 (too low to be measured)

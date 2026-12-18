@@ -1,4 +1,4 @@
-# Matterbridge Agents Instructions (v.1.0.15)
+# Matterbridge Agents Instructions (v.1.0.16)
 
 ## Git — HARD RULES (non-negotiable)
 
@@ -51,6 +51,7 @@ Without authorization, or when in doubt about whether authorization is required,
 - Keep tests deterministic and simple. Prefer small data sets and straightforward setup.
 - Some tests are intentionally multi-step flows. State may persist across successive steps within a single test flow, but each test unit must remain isolated from other tests.
 - For validation, run the relevant full test file or the matching suite/task for the touched area rather than assuming arbitrary isolated single-test execution is reliable.
+- Always run `vitest` and `bun test` scripts (`npm run test`, `npm run test:coverage`, `npm run test:bun`, etc.) directly outside the sandbox (`BypassSandbox: true`) on the first attempt — do not try sandboxed first, as tests in this repo bind local ports/sockets and use Matter mDNS/loopback networking.
 
 ## Documentation
 
@@ -64,8 +65,6 @@ Without authorization, or when in doubt about whether authorization is required,
 
 ## Additional Agent Guidance
 
-Before doing anything in this repo, read `~/.agents/AGENTS.md` and apply it.
-
 For task-specific guidance, read relevant files in [.agents/rules](./.agents/rules/):
 
 - `.agents/rules/testing.instructions.md` for testing and validation expectations;
@@ -77,7 +76,7 @@ The following workflows are available as skills in [.agents/skills](./.agents/sk
 
 - `$chip-tool` for pairing or unpairing Matterbridge, resetting the local CHIP Tool storage, and running commands or reading and writing attributes with CHIP Tool.
 - `$matterjs-pr-workflow` for opening a PR against matter.js from the local fork when a change belongs upstream rather than in matterbridge.
-- `$post-publish-check` for verifying the published Docker images after a release: Docker and mdns-reflector running, then each `docker:run:hub` script run in turn with its logs checked for warnings and errors.
+- `$post-publish-check` for verifying the published Docker images after a release: Docker and reflector running, then each `docker:run:hub` script run in turn with its logs checked for warnings and errors.
 - `$verify-agent-context` for verifying which coding agent is running and that it loaded the shared instructions, rules and skills from AGENTS.md and `.agents/`.
 - `$verify-npm-alignment` for verifying that matterbridge and all the workspace packages published on npm are aligned on the `latest` and `dev` dist-tags.
 - `$verify-server-endpoint-context` for verifying server message endpoint context, plugin forwarding order, and Matter 1.6.1 comments on validation and state updates.

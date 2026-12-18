@@ -146,6 +146,8 @@ class TC_MWOCTRL_2_2(MatterBaseTest):
         if is_pwrlmits_feature_supported:
             maxPowerValue = await self.read_mwoctrl_attribute_expect_success(endpoint=endpoint, attribute=attributes.MaxPower)
             asserts.assert_greater(maxPowerValue, minPowerValue, "MaxPower is less than MinPower")
+            # MATTERBRIDGE PATCH: Upstream asserts MaxPower < 100, but Matter 1.6.1 Application Cluster § 8.13.5 constrains MaxPower to
+            # (MinPower + 1) to 100, so 100 is valid.
             asserts.assert_less_equal(maxPowerValue, 100, "MaxPower is greater than 100")
         log.info("MaxPower is %s", maxPowerValue)
 

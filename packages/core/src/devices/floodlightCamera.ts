@@ -79,7 +79,7 @@ export interface FloodlightCameraOptions extends MatterbridgeEndpointOptions {
 
 /**
  * Matterbridge endpoint representing a floodlight camera device.
- * Matter specs 1.6.0 chapter 16.2.
+ * Matter 1.6.1 Device Library § 16.2.
  */
 export class FloodlightCamera extends MatterbridgeEndpoint {
   /**

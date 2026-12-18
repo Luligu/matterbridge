@@ -9,15 +9,9 @@ export const toggleDebug = () => {
 
 export const enableWindows = false;
 
-export let enableMobile = localStorage.getItem(MbfLsk['enable-mobile']) !== 'false'; // default true
-export const setEnableMobile = () => {
-  enableMobile = true;
-  localStorage.setItem(MbfLsk['enable-mobile'], 'true');
-};
-export const clearEnableMobile = () => {
-  enableMobile = false;
-  localStorage.setItem(MbfLsk['enable-mobile'], 'false');
-};
+// Discard the old Desktop site override so the viewport determines the layout.
+localStorage.removeItem(MbfLsk['enable-mobile']);
+export const enableMobile = true;
 
 export let wssPassword: string | undefined;
 export const setWssPassword = (password: string) => {

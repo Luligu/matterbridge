@@ -35,6 +35,12 @@
 #     quiet: true
 # === END CI TEST ARGUMENTS ===
 
+# MATTERBRIDGE PATCH: This whole file is the connectedhomeip master TC_TSTAT_2_2.py at commit 4624ece9 (PR #42326), which
+# checks every write against the ThermostatSimulator reference model of TC_TSTAT_Utils.py. The v1.6.1-branch
+# file expects a wrong hardcoded value at step 6b and fails on every AutoMode endpoint. The current master
+# file cannot be used: it needs the ThermostatBaseTest and MatterTestCommissionedDevice bases that the
+# v1.6.1-branch matter.testing package does not provide. Steps 9b and 9c add two local corrections.
+
 import queue
 
 from mobly import asserts
@@ -550,7 +556,7 @@ class TC_TSTAT_2_2(MatterBaseTest):
 
         self.step("9b")
         if self.pics_guard(hasCoolingFeature and hasMaxCoolSetpointLimitAttribute):
-            # Local correction: upstream writes self.state.minCoolSetpointLimit - 10 here, but the step's own
+            # MATTERBRIDGE PATCH: Upstream writes self.state.minCoolSetpointLimit - 10 here, but the step's own
             # documented intent (steps_TC_TSTAT_2_2's "9b" TestStep) is "value below the AbsMinCoolSetpointLimit",
             # matching the analogous 8b/6b pattern (absMinCoolSetpointLimit - 10 / absMinHeatSetpointLimit - 1).
             # minCoolSetpointLimit sits only slightly above absMinCoolSetpointLimit at this point in the flow, so
@@ -558,7 +564,7 @@ class TC_TSTAT_2_2(MatterBaseTest):
             # accepts (only abs bounds are range-checked before fix()) and reconciles by pulling
             # MinCoolSetpointLimit down to match, cascading through the AutoMode deadband into the heat limits
             # too. That corrupts every later "reset to default" step through 17/18, none of which re-read the
-            # limits they reset against.
+            # limits they reset against. Master has since made the same fix.
             await self.write_setpoint(cluster.Attributes.MaxCoolSetpointLimit, self.state.absMinCoolSetpointLimit - 10)
             await self.write_setpoint(cluster.Attributes.MaxCoolSetpointLimit, self.state.absMaxCoolSetpointLimit + 10)
 
@@ -566,7 +572,7 @@ class TC_TSTAT_2_2(MatterBaseTest):
         if self.pics_guard(hasCoolingFeature and hasMaxCoolSetpointLimitAttribute):
             await self.write_setpoint(cluster.Attributes.MaxCoolSetpointLimit, self.state.absMaxCoolSetpointLimit)
             if self.pics_guard(hasAutoModeFeature):
-                # Local correction: upstream's hasAutoModeFeature branch here is byte-identical to its else
+                # MATTERBRIDGE PATCH: Upstream's hasAutoModeFeature branch here is byte-identical to its else
                 # branch (both write MaxCoolSetpointLimit = minCoolSetpointLimit), a copy-paste bug in
                 # connectedhomeip master's PR #42326 rewrite. Every analogous AutoMode branch elsewhere in this
                 # file (6c/7c/8c) instead computes a deadband-aware target; mirror that same symmetric pattern

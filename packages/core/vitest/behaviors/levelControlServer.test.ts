@@ -116,10 +116,10 @@ describe('MatterbridgeLevelControlServer', () => {
     });
     expectCurrentLevel(1);
 
-    // Matter 1.6.1 §1.6.7.6: reaching minimum with MoveWithOnOff turns the light off.
+    // Matter 1.6.1 Application Cluster § 1.6.7.6: reaching minimum with MoveWithOnOff turns the light off.
     expect(light.getAttribute(OnOff, 'onOff')).toBe(false);
     const stepRequest = getStepRequest(LevelControl.StepMode.Up, 10, 3, false);
-    // Ordinary Step cannot execute while off without ExecuteIfOff (§1.6.4.1.3).
+    // Ordinary Step cannot execute while off without ExecuteIfOff (Matter 1.6.1 Application Cluster § 1.6.4.1.3).
     await light.invokeBehaviorCommand(LevelControl, 'step', stepRequest);
     expectCurrentLevel(1);
     expect(light.getAttribute(OnOff, 'onOff')).toBe(false);
@@ -215,7 +215,7 @@ describe('MatterbridgeLevelControlServer', () => {
     expect(await invokeAll(([, request]): object => Object.assign(request(false), masked))).toEqual(names);
     expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(254);
 
-    // Without the OnOff feature, matter.js still executes while OnOff is false: pin both state and emission.
+    // Without the OnOff feature, ExecuteIfOff still applies while OnOff is false (Matter 1.6.1 § 1.6.4.1.3, § 1.6.6.9; matter.js 0.18.2): skipped, no emission.
     const noOnOffFeature = new MatterbridgeEndpoint([bridgedNode, bridge], { id: 'executeIfOffLevelNoOnOffFeature' });
     noOnOffFeature.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffLevelNoOnOffFeature', 'SN-executeIfOffLevelNoOnOffFeature');
     noOnOffFeature.createOnOffClusterServer(false);
@@ -227,8 +227,8 @@ describe('MatterbridgeLevelControlServer', () => {
       noFeatureEmitted.push('moveToLevel');
     });
     await noOnOffFeature.invokeBehaviorCommand(LevelControl, 'moveToLevel', getMoveToLevelRequest(100, 0, false));
-    expect(noFeatureEmitted).toEqual(['moveToLevel']);
-    expect(noOnOffFeature.getAttribute(LevelControl, 'currentLevel')).toBe(100);
+    expect(noFeatureEmitted).toEqual([]);
+    expect(noOnOffFeature.getAttribute(LevelControl, 'currentLevel')).toBe(50);
 
     // Without an OnOff cluster on the endpoint, commands always execute and emit.
     const noOnOffCluster = new MatterbridgeEndpoint([bridgedNode, bridge], { id: 'executeIfOffLevelNoOnOff' });
@@ -243,6 +243,94 @@ describe('MatterbridgeLevelControlServer', () => {
     await noOnOffCluster.invokeBehaviorCommand(LevelControl, 'moveToLevel', getMoveToLevelRequest(100, 0, false));
     expect(noClusterEmitted).toEqual(['moveToLevel']);
     expect(noOnOffCluster.getAttribute(LevelControl, 'currentLevel')).toBe(100);
+  });
+
+  test('should forward a WithOnOff command that changes OnOff only as itself, without the OnOff handlers and observables', async () => {
+    const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id: 'withOnOffOnly' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('withOnOffOnly', 'SN-withOnOffOnly');
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+
+    // Every handler and observable records its name, so the test sees both what runs and in which order.
+    const handlers: string[] = [];
+    const observables: string[] = [];
+    for (const command of ['moveToLevelWithOnOff', 'moveWithOnOff', 'stepWithOnOff', 'stopWithOnOff'] as const) {
+      device.addCommandHandler(`LevelControl.${command}`, () => {
+        handlers.push(command);
+      });
+      device.subscribeCommand('LevelControl', command, () => {
+        observables.push(command);
+      });
+    }
+    for (const command of ['on', 'off', 'toggle'] as const) {
+      device.addCommandHandler(`OnOff.${command}`, () => {
+        handlers.push(command);
+      });
+      device.subscribeCommand('OnOff', command, () => {
+        observables.push(command);
+      });
+    }
+    const expectForwarded = (expected: string[]): void => {
+      expect(handlers).toEqual(expected);
+      expect(observables).toEqual(expected);
+      handlers.length = 0;
+      observables.length = 0;
+    };
+    const expectState = (onOff: boolean, currentLevel: number): void => {
+      expect(device.getAttribute(OnOff, 'onOff')).toBe(onOff);
+      expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(currentLevel);
+    };
+    await device.setAttribute(OnOff, 'onOff', false);
+    await device.setAttribute(LevelControl, 'currentLevel', 50);
+    expectForwarded([]);
+
+    // MoveToLevelWithOnOff: turn on above MinLevel, then turn off at MinLevel.
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(150, 0, false));
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(true, 150);
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(1, 0, false));
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(false, 1);
+
+    // MoveWithOnOff: Up turns on, Down reaches MinLevel and turns off.
+    await device.invokeBehaviorCommand(LevelControl, 'moveWithOnOff', getMoveRequest(LevelControl.MoveMode.Up, 5, false));
+    expectForwarded(['moveWithOnOff']);
+    expectState(true, 254);
+    await device.invokeBehaviorCommand(LevelControl, 'moveWithOnOff', getMoveRequest(LevelControl.MoveMode.Down, 5, false));
+    expectForwarded(['moveWithOnOff']);
+    expectState(false, 1);
+
+    // StepWithOnOff: Up turns on, Down to MinLevel turns off.
+    await device.invokeBehaviorCommand(LevelControl, 'stepWithOnOff', getStepRequest(LevelControl.StepMode.Up, 20, 0, false));
+    expectForwarded(['stepWithOnOff']);
+    expectState(true, 21);
+    await device.invokeBehaviorCommand(LevelControl, 'stepWithOnOff', getStepRequest(LevelControl.StepMode.Down, 20, 0, false));
+    expectForwarded(['stepWithOnOff']);
+    expectState(false, 1);
+
+    // Commands that do not change OnOff: already off at MinLevel, already on above it, and StopWithOnOff.
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(1, 0, false));
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(false, 1);
+    await device.invokeBehaviorCommand(OnOff, 'on');
+    expectForwarded(['on']);
+    await device.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', getMoveToLevelRequest(100, 0, false));
+    expectForwarded(['moveToLevelWithOnOff']);
+    expectState(true, 100);
+    await device.invokeBehaviorCommand(LevelControl, 'stopWithOnOff', getStopRequest(false));
+    expectForwarded(['stopWithOnOff']);
+    expectState(true, 100);
+
+    // The On/Off commands still reach the OnOff handlers and observables (observables inner command first for Toggle).
+    await device.invokeBehaviorCommand(OnOff, 'off');
+    expectForwarded(['off']);
+    expectState(false, 100);
+    await device.invokeBehaviorCommand(OnOff, 'toggle');
+    expect(handlers).toEqual(['toggle', 'on']);
+    expect(observables).toEqual(['on', 'toggle']);
+    handlers.length = 0;
+    observables.length = 0;
+    expectState(true, 100);
   });
 
   describe('StartUpCurrentLevel', () => {
@@ -279,6 +367,22 @@ describe('MatterbridgeLevelControlServer', () => {
 
     it('leaves CurrentLevel untouched when the startup value already matches', async () => {
       expect(await addLight('suLevelSame', 100, 100)).toBe(100);
+    });
+
+    // Exercise a plugin-supplied range narrower than the standard Lighting range of 1..254.
+    // Matter 1.6.1 Application Cluster § 1.6.6: CurrentLevel must remain within MinLevel..MaxLevel after startup.
+    it.each([
+      [5, 10],
+      [150, 150],
+      [230, 200],
+    ] as const)('keeps CurrentLevel within 10..200 for StartUpCurrentLevel %i', async (startup, expected) => {
+      const id = `suLevelRange${startup}`;
+      const device = new MatterbridgeEndpoint([extendedColorLight, bridge], { id });
+      device.createDefaultBridgedDeviceBasicInformationClusterServer(id, `SN-${id}`);
+      device.createDefaultLevelControlClusterServer(100, 10, 200, null, startup);
+      device.addRequiredClusterServers();
+      expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+      expect(device.getAttribute(LevelControl, 'currentLevel')).toBe(expected);
     });
 
     it('does not apply without the Lighting feature', async () => {

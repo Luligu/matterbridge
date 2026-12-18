@@ -187,7 +187,7 @@ describe('Doorbell', () => {
     expect(device.hasClusterServer(Identify.id)).toBeTruthy();
 
     expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
-    expect(device.getAttribute(Identify, 'identifyTime')).toBe(5);
+    expect(device.getAttribute(Identify, 'identifyTime')).toBe(0);
     expect(device.getAttribute(Identify, 'identifyType')).toBe(Identify.IdentifyType.VisibleIndicator);
   });
 

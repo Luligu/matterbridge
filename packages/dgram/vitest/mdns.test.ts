@@ -1021,6 +1021,15 @@ describe('Mdns', () => {
     expect(loggerErrorSpy).toHaveBeenCalledWith('Dgram mDNS server failed to send query message: Network error');
   });
 
+  it('should handle sendQuery error callback without error listener', () => {
+    mockSocket.send = vi.fn<(...args: any[]) => void>((...args) => {
+      const cb = args[args.length - 1];
+      if (typeof cb === 'function') cb(new Error('Network error'));
+    });
+    expect(() => mdns.sendQuery([{ name: 'foo.local', type: DnsRecordType.PTR, class: DnsClass.IN }])).not.toThrow();
+    expect(loggerErrorSpy).toHaveBeenCalledWith('Dgram mDNS server failed to send query message: Network error');
+  });
+
   it('should set QU bit when sending query with unicastResponse=true', () => {
     const query = mdns.sendQuery([{ name: 'foo.local', type: DnsRecordType.PTR, class: DnsClass.IN, unicastResponse: true }]);
     const decoded = mdns.decodeMdnsMessage(query);
@@ -1070,6 +1079,16 @@ describe('Mdns', () => {
     const rdata = mdns.encodeDnsName('foo.local');
     mdns.sendResponse([{ name: 'foo.local', rtype: DnsRecordType.PTR, rclass: DnsClass.IN, ttl: 120, rdata }]);
     expect(loggerErrorSpy).toHaveBeenCalledWith('Dgram mDNS server failed to send response message: Network error');
+  });
+
+  it('should handle sendResponse error callback without error listener', () => {
+    mockSocket.send = vi.fn<(...args: any[]) => void>((...args) => {
+      const cb = args[args.length - 1];
+      if (typeof cb === 'function') cb(new Error('Send failed'));
+    });
+    const rdata = mdns.encodeDnsName('foo.local');
+    expect(() => mdns.sendResponse([{ name: 'foo.local', rtype: DnsRecordType.PTR, rclass: DnsClass.IN, ttl: 120, rdata }])).not.toThrow();
+    expect(loggerErrorSpy).toHaveBeenCalledWith('Dgram mDNS server failed to send response message: Send failed');
   });
 
   it('should cover logDevices sorting fallbacks for uneven IPv4 and IPv6 ::', () => {
@@ -1445,7 +1464,7 @@ describe('Mdns', () => {
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('Discovered response devices:'));
   });
 
-  describe('DNS name escapes and limits (RFC 6763 §4.3)', () => {
+  describe('DNS name escapes and limits (RFC 6763 § 4.3)', () => {
     it('should reject a label longer than 63 bytes while decoding', () => {
       const msg = Buffer.concat([Buffer.from([64]), Buffer.alloc(64, 0x61), Buffer.from([0])]);
       expect(() => mdns.decodeDnsName(msg, 0)).toThrow('Invalid DNS label length');

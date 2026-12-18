@@ -158,6 +158,8 @@ class TC_WEBRTCP_2_16(MatterBaseTest, WEBRTCPTestBase):
             log.info("Attempt %s: Sending ProvideOffer command", attempt + 1)
             resp = await self.send_single_cmd(
                 cmd=provide_offer_cmd,
+                # MATTERBRIDGE PATCH: Upstream fills the sessions on hardcoded endpoint 1, but step 3 expects RESOURCE_EXHAUSTED on the endpoint
+                # under test. Fill that endpoint. originatingEndpointID stays 1: it is the endpoint of the TH requestor.
                 endpoint=endpoint,
                 payloadCapability=ChipDeviceCtrl.TransportPayloadCapability.LARGE_PAYLOAD
             )

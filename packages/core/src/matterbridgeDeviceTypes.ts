@@ -2315,12 +2315,12 @@ export const electricalMeter = DeviceTypeDefinition({
  *
  * An Electrical Utility Meter device provides utility account information, as well as optional details about tariffs and metering.
  * It is a superset of the Meter Reference Point device type (0x0512), which mandatorily carries over that device
- * type's Identify cluster requirement and its device composition rule (§ 14.6.6: at least one child endpoint with
+ * type's Identify cluster requirement and its device composition rule (Matter 1.6.1 Device Library § 14.6.6: at least one child endpoint with
  * Electrical Energy Tariff and at least one with Electrical Meter). An endpoint using this device type MAY also add
- * Meter Reference Point to its DeviceTypeList, but is not required to (Core Specification § 9.2.12).
+ * Meter Reference Point to its DeviceTypeList, but is not required to (Matter 1.6.1 Core § 9.2.12).
  *
  * 14.9.5. Cluster Requirements
- * Each endpoint supporting this device type SHALL support these clusters based on the conformance defined below.
+ * Each endpoint supporting the Electrical Utility Meter device type SHALL include these clusters based on the conformance defined below.
  *
  * - ID     Name                  Direction    Conformance
  * - 0x0B06 Meter Identification  server       M

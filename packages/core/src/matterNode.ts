@@ -65,7 +65,16 @@ import { bridge } from './matterbridgeDeviceTypes.js';
 import type { MatterbridgeEndpoint } from './matterbridgeEndpoint.js';
 import type { MatterbridgePlatform } from './matterbridgePlatform.js';
 import { setupLoggers } from './matterLogger.js';
-import { deleteAdvertisingNode, getServerNodeData, rootCameraEndpoint, rootCameraOptions, setAdvertisingNode, toDevice, truncateUtf8 } from './matterNodeHelpers.js';
+import {
+  allowBasicCommissioning,
+  deleteAdvertisingNode,
+  getServerNodeData,
+  rootCameraEndpoint,
+  rootCameraOptions,
+  setAdvertisingNode,
+  toDevice,
+  truncateUtf8,
+} from './matterNodeHelpers.js';
 import { startMatterStorage, stopMatterStorage } from './matterStorage.js';
 import { type Plugin, PluginManager } from './pluginManager.js';
 
@@ -812,6 +821,16 @@ export class MatterNode extends EventEmitter<MatterEvents> {
       if (!serverNode.lifecycle.isCommissioned) {
         this.log.notice(`Server node for ${storeId} is not commissioned. Pair to commission ...`);
         setAdvertisingNode(storeId, Date.now());
+        // Restart the window matter.js opened before this handler, to track the node as advertising until the window closes
+        fireAndForget(
+          allowBasicCommissioning(serverNode, () => {
+            this.log.notice(`Commissioning window for server node ${storeId} closed`);
+            this.pluginMatterUpdate(serverNode);
+            this.server.request({ type: 'frontend_refreshrequired', src: 'matter', dst: 'frontend', params: { changed: 'matter', matter: { ...getServerNodeData(serverNode) } } });
+          }),
+          this.log,
+          `Failed to open the commissioning window for server node ${storeId}`,
+        );
         const { qrPairingCode, manualPairingCode } = serverNode.state.commissioning.pairingCodes;
         this.log.notice(`QR Code URL: https://project-chip.github.io/connectedhomeip/qrcode.html?data=${qrPairingCode}`);
         this.log.notice(`Manual pairing code: ${manualPairingCode}`);

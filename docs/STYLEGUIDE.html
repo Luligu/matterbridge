@@ -129,7 +129,7 @@
   </style>
 </head>
 <body>
-<h1 id="style-guide-v111">Style Guide (v.1.1.1)</h1>
+<h1 id="style-guide-v120">Style Guide (v.1.2.0)</h1>
 <p>Concise rules the codebase and all agent suggestions should follow.</p>
 <h2 id="1-general-principles">1. General Principles</h2>
 <ul>
@@ -247,11 +247,37 @@
 <li>Group entries under <code>### Added</code>, <code>### Changed</code>, <code>### Deprecated</code>, <code>### Removed</code>, <code>### Fixed</code> or <code>### Security</code>.</li>
 <li>One short line per change: <code>- [scope]: Description.</code></li>
 </ul>
-<h2 id="15-example-reference">15. Example (Reference)</h2>
+<h2 id="15-citing-specifications">15. Citing Specifications</h2>
+<p>Cite the specification next to the code that implements it, in the JSDoc or in a comment.</p>
+<ul>
+<li>Matter: <code>Matter &lt;version&gt; &lt;spec&gt; § &lt;section&gt;</code>, with the full version and the spec one of <code>Core</code>, <code>Application Cluster</code>, <code>Device Library</code> or <code>Standard Namespaces</code>. Never a bare <code>Core § 4.10</code> or <code>Matter 1.6</code>.</li>
+<li>RFC: <code>RFC &lt;number&gt; § &lt;section&gt;</code>.</li>
+<li>Put a space after <code>§</code>. Add more sections of the same spec with another <code>§</code>, and tables, figures and appendices after a comma.</li>
+<li>A plain reference goes in parentheses at the end of the sentence. When the exact wording matters (a SHALL, MUST or SHOULD), quote it verbatim in double quotes after a colon, keep the keywords upper case, and cut with <code>...</code>.</li>
+<li>No URLs and no page numbers: they differ between the PDF and the Markdown.</li>
+<li>Cite the release the code was checked against. On a new release, update the version only after re-checking the text.</li>
+</ul>
+<pre><code class="language-ts">/** Check that a Node ID is in the Operational Node ID range (Matter 1.6.1 Core § 2.5.5, Table 4). */
+
+/** Check a root certificate: the RCAC profile, self-issued and self-signed (Matter 1.6.1 Core § 6.5.6.3, § 6.5.12). */
+
+/** Matter TLV tag forms (Matter 1.6.1 Core, Appendix A.8). */
+
+/**
+ * Matter 1.6.1 Core § 3.5.6.1: &quot;A Node&#39;s initial out-of-box Last Known Good UTC time SHALL be the compile-time of the firmware.&quot;
+ */
+
+/** Keys are compared case-insensitively and the first occurrence wins (RFC 6763 § 6.4). */
+
+// RFC 6763 § 6.4: &quot;The key SHOULD be no more than nine characters long.&quot;
+
+// RFC 6762 Appendix C, RFC 6763 § 7.2: up to 255 bytes on the wire.
+</code></pre>
+<h2 id="16-example-reference">16. Example (Reference)</h2>
 <pre><code class="language-ts">/**
  * Convert lux to the Matter encoded illuminance value
  *
- * Matter spec § 2.2.5.1: MeasuredValue = 10,000 x log10(illuminance) + 1, in the range 1 to 0xFFFE.
+ * Matter 1.6.1 Application Cluster § 2.2.5.1: MeasuredValue = 10,000 x log10(illuminance) + 1, in the range 1 to 0xFFFE.
  *
  * Edge cases:
  *  - &lt; 1 or non-finite -&gt; 0 (too low to be measured)

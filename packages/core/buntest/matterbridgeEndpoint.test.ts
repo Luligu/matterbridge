@@ -142,7 +142,7 @@ describe('Matterbridge ' + NAME, () => {
     await createTestEnvironment();
 
     // Create the server node and aggregator
-    await createServerNode(MATTER_PORT);
+    await createServerNode(MATTER_PORT, undefined, 0, 0, 0);
 
     // Start the server node if not in create-only mode
     if (!MATTER_CREATE_ONLY) await startServerNode();
@@ -1177,7 +1177,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(events.on$executed).toBeDefined();
     expect(events.toggle$executed).toBeDefined();
 
-    // Matter 1.6.0 § 1.5.6: with the OffOnly feature the On (0x01) and Toggle (0x02) commands are not supported, so AcceptedCommandList only contains Off (0x00).
+    // Matter 1.6.1 Application Cluster § 1.5.6: with the OffOnly feature the On (0x01) and Toggle (0x02) commands are not supported, so AcceptedCommandList only contains Off (0x00).
     expect(device.getAttribute('onOff', 'featureMap')).toEqual({ lighting: false, deadFrontBehavior: false, offOnly: true });
     expect(device.getAttribute('onOff', 'acceptedCommandList')).toEqual([0]);
 

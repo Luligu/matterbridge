@@ -1953,14 +1953,14 @@ export function getDefaultWindowCoveringClusterServer(
     configStatus: {
       // persisted
       operational: true,
-      // onlineReserved: false, // Deprecated: Matter 1.6.1 Application Cluster Spec §5.3.5.1 marks ConfigStatusBitmap bit 1 (OnlineReserved) conformance "D" (Deprecated).
+      // onlineReserved: false, // Deprecated: Matter 1.6.1 Application Cluster § 5.3.5.1 marks ConfigStatusBitmap bit 1 (OnlineReserved) conformance "D" (Deprecated).
       liftMovementReversed: false,
       liftPositionAware: true,
       tiltPositionAware: false,
       liftEncoderControlled: false, // 0 = Timer Controlled 1 = Encoder Controlled
       tiltEncoderControlled: false, // 0 = Timer Controlled 1 = Encoder Controlled
     },
-    // No tilt field: Matter 1.6.1 Application Cluster Spec §5.3.5.3.3 conditions the tilt bits on the TL (Tilt) feature, which this Lift-only server does not support.
+    // No tilt field: Matter 1.6.1 Application Cluster § 5.3.5.3.3 conditions the tilt bits on the TL (Tilt) feature, which this Lift-only server does not support.
     operationalStatus: { global: WindowCovering.MovementStatus.Stopped, lift: WindowCovering.MovementStatus.Stopped },
     endProductType, // Must support feature Lift
     mode: { motorDirectionReversed: false, calibrationMode: false, maintenanceMode: false, ledFeedback: false }, // persisted
@@ -1998,7 +1998,7 @@ export function getDefaultLiftTiltWindowCoveringClusterServer(
     configStatus: {
       // persisted
       operational: true,
-      // onlineReserved: false, // Deprecated: Matter 1.6.1 Application Cluster Spec §5.3.5.1 marks ConfigStatusBitmap bit 1 (OnlineReserved) conformance "D" (Deprecated).
+      // onlineReserved: false, // Deprecated: Matter 1.6.1 Application Cluster § 5.3.5.1 marks ConfigStatusBitmap bit 1 (OnlineReserved) conformance "D" (Deprecated).
       liftMovementReversed: false,
       liftPositionAware: true,
       tiltPositionAware: true,
@@ -2041,14 +2041,14 @@ export function getDefaultTiltWindowCoveringClusterServer(
     configStatus: {
       // persisted
       operational: true,
-      // onlineReserved: false, // Deprecated: Matter 1.6.1 Application Cluster Spec §5.3.5.1 marks ConfigStatusBitmap bit 1 (OnlineReserved) conformance "D" (Deprecated).
+      // onlineReserved: false, // Deprecated: Matter 1.6.1 Application Cluster § 5.3.5.1 marks ConfigStatusBitmap bit 1 (OnlineReserved) conformance "D" (Deprecated).
       liftMovementReversed: false,
       liftPositionAware: false,
       tiltPositionAware: true,
       liftEncoderControlled: false, // 0 = Timer Controlled 1 = Encoder Controlled
       tiltEncoderControlled: false, // 0 = Timer Controlled 1 = Encoder Controlled
     },
-    // No lift field: Matter 1.6.1 Application Cluster Spec §5.3.5.3.2 conditions the lift bits on the LF (Lift) feature, which this Tilt-only server does not support.
+    // No lift field: Matter 1.6.1 Application Cluster § 5.3.5.3.2 conditions the lift bits on the LF (Lift) feature, which this Tilt-only server does not support.
     operationalStatus: { global: WindowCovering.MovementStatus.Stopped, tilt: WindowCovering.MovementStatus.Stopped },
     endProductType, // Must support feature Tilt
     mode: { motorDirectionReversed: false, calibrationMode: false, maintenanceMode: false, ledFeedback: false }, // persisted

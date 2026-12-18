@@ -114,8 +114,9 @@ class TC_TSTAT_4_2(MatterBaseTest):
             return availableScenarios[0]
         return None
 
-    # Matterbridge patch: presets added by steps 13 and 18 get a unique name when their scenario supports names, so
-    # they don't duplicate the null Name of a preset already in that scenario (Matter 1.6.1 § 4.3.10.23.3).
+    # MATTERBRIDGE PATCH: Steps 13 and 18 add presets with a null Name to a scenario that already holds one, which
+    # Matter 1.6.1 Application Cluster § 4.3.10.23.3 forbids: no two presets of a scenario may share a Name, null
+    # included. This helper gives each added preset a unique name when its scenario supports names.
     def unique_preset_name(self, presetTypes: list, presetScenario, name: str):
         for presetType in presetTypes:
             if presetType.presetScenario == presetScenario and (presetType.presetTypeFeatures & cluster.Bitmaps.PresetTypeFeaturesBitmap.kSupportsNames) != 0:
@@ -645,6 +646,7 @@ class TC_TSTAT_4_2(MatterBaseTest):
 
                 # Write to the presets attribute with a new valid preset added
                 test_presets = copy.deepcopy(current_presets)
+                # MATTERBRIDGE PATCH: Name the step 13 preset, so it does not duplicate the null Name of a preset in its scenario.
                 test_presets.append(self.make_preset(availableScenario, coolSetpoint, heatSetpoint,
                                     name=self.unique_preset_name(presetTypes, availableScenario, "Step13")))
 
@@ -733,6 +735,8 @@ class TC_TSTAT_4_2(MatterBaseTest):
 
                 # Add one more preset than is allowed by the preset type
                 test_presets = copy.deepcopy(current_presets)
+                # MATTERBRIDGE PATCH: Name each step 18 preset, so the DUT answers RESOURCE_EXHAUSTED for the count instead of
+                # CONSTRAINT_ERROR for duplicate null names.
                 test_presets.extend([cluster.Structs.PresetStruct(presetHandle=NullValue, presetScenario=presetScenarioHeadroom.presetScenario,
                                                                   name=self.unique_preset_name(
                                                                       presetTypes, presetScenarioHeadroom.presetScenario, f"Step18-{i}"),
@@ -762,6 +766,7 @@ class TC_TSTAT_4_2(MatterBaseTest):
                             presetsAddedForScenario = presetsAddedForScenario + 1
 
                     while presetsAddedForScenario < presetType.numberOfPresets:
+                        # MATTERBRIDGE PATCH: Name the presets that fill each scenario, so they do not duplicate a null Name.
                         testPresets.append(self.make_preset(scenario, coolSetpoint, heatSetpoint,
                                            name=self.unique_preset_name(presetTypes, scenario, f"Step18-{presetsAddedForScenario}")))
                         presetsAddedForScenario = presetsAddedForScenario + 1

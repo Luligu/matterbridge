@@ -294,6 +294,9 @@ class TC_DRLK_2_9(MatterBaseTest, DRLK_COMMON):
             return response.nextCredentialIndex
         except InteractionModelError as e:
             log.exception(e)
+            # MATTERBRIDGE PATCH: Upstream compares the IM status, but the Door Lock DUPLICATE (2) and OCCUPIED (3) statuses are
+            # cluster-specific and arrive in clusterStatus. Compare that, and accept either of them for the custom
+            # status code sentinel, as the response path above already does.
             actual_status = e.clusterStatus if e.hasClusterStatus else e.status
             if statuscode != custom_status_code:
                 asserts.assert_equal(actual_status, statuscode, f"Unexpected error returned: {e}")
@@ -367,6 +370,7 @@ class TC_DRLK_2_9(MatterBaseTest, DRLK_COMMON):
 
         self.Attrib = 0
         numberofcredentialsupportedperuser = None
+        # MATTERBRIDGE PATCH: Upstream hardcodes endpoint 1. Use the --endpoint of the test, so a Door Lock on another endpoint is tested.
         self.app_cluster_endpoint = self.get_endpoint()
         invalid_credential_type = 9
         user_unique_id = 6459

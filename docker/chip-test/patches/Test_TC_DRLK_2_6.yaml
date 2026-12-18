@@ -87,6 +87,9 @@ tests:
               - name: "OperatingMode"
                 value: 0
 
+    # MATTERBRIDGE PATCH: Upstream step 4 (SetHolidaySchedule with undefined OperatingModeEnum value 5, expecting INVALID_COMMAND)
+    # is removed: chip-tool rejects the value while encoding, before the command reaches the DUT, so the step
+    # cannot verify the response of the DUT.
     - label:
           "Step 5: TH sends GetHolidaySchedule Command to DUT with Invalid
           HolidayIndex > number_holiday_sch_supported ."
@@ -157,6 +160,7 @@ tests:
                 value: 139
 
     - label: "Cleanup the created user"
+      # MATTERBRIDGE PATCH: Upstream sends this cleanup unguarded. Guard it on the USR feature (F08) and ClearUser (C1d) support.
       PICS: DRLK.S.F08 && DRLK.S.C1d.Rsp
       command: "ClearUser"
       timedInteractionTimeoutMs: 10000

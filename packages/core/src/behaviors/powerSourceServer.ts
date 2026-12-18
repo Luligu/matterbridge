@@ -28,7 +28,7 @@ import type { MatterbridgeEndpoint } from '../matterbridgeEndpoint.js';
 import { MatterbridgeServer } from './matterbridgeServer.js';
 
 /**
- * PowerSource server that keeps the Matterbridge endpoint list in sync.
+ * PowerSource server that records the powered endpoints once at startup.
  */
 export class MatterbridgePowerSourceServer extends PowerSourceServer {
   /** The endpoint that owns this behavior. Narrowed to MatterbridgeEndpoint: this server is only ever added to a Matterbridge endpoint. */
@@ -42,17 +42,16 @@ export class MatterbridgePowerSourceServer extends PowerSourceServer {
 
     const device = this.endpoint.stateOf(MatterbridgeServer);
     device.log.info(`MatterbridgePowerSourceServer: initializing (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 11.7.7.32: A cluster instance with a non-empty EndpointList SHALL include the endpoint upon which the cluster instance resides.
+    // Matter 1.6.1 Core § 11.7.7.32: EndpointList "A cluster instance with a non-empty list SHALL include the endpoint, upon which the cluster instance resides."
     this.state.endpointList = [this.endpoint.number];
     this.endpoint.construction.onSuccess(async () => {
       device.log.debug(`MatterbridgePowerSourceServer: construction completed (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-      const endpointList: EndpointNumber[] = [this.endpoint.number];
-      for (const endpoint of this.endpoint.parts) {
-        if (endpoint.lifecycle.isReady) {
-          endpointList.push(endpoint.number);
-        }
-      }
-      // Matter 1.6.1 § 11.7.7.32: EndpointList SHALL indicate the list of endpoints powered by the source defined by this cluster.
+      // Matter 1.6.1 Core § 9.12.2.3: a source powering the entire bridged device includes all its endpoints.
+      const endpointList: EndpointNumber[] = [];
+      this.endpoint.visit((endpoint) => {
+        if (endpoint === this.endpoint || endpoint.lifecycle.isReady) endpointList.push(endpoint.number);
+      });
+      // Matter 1.6.1 Core § 11.7.7.32: EndpointList "SHALL indicate a list of endpoints that are powered by the source defined by this cluster."
       await this.endpoint.setStateOf(PowerSourceServer, { endpointList });
       device.log.debug(
         `MatterbridgePowerSourceServer: construction completed with endpointList ${endpointList.join(', ')} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,

@@ -29,6 +29,61 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+## [3.11.8] - 2026-12-18
+
+### Development News
+
+- [matter.js]: See [Matter.js 0.18.2](Matter.js-0.18.2.md) for the changes that affect Matterbridge and the status of the conformance issues opened in 0.18.1.
+
+### Development Breaking changes
+
+- [core]: `MoveToHue`, `MoveHue`, `StepHue` and `MoveToHueAndSaturation` set `EnhancedColorMode` to 0 (`CurrentHueAndCurrentSaturation`), so read `currentHue` when `enhancedColorMode` is 0 and `enhancedCurrentHue` when it is 3.
+- [core]: `IdentifyTime` is reset to 0 at startup: the `identifyTime` argument of `createDefaultIdentifyClusterServer()` and the device `identifyTime` options no longer survive startup.
+
+### Added
+
+- [dgram]: Drop stale multicast memberships and join newly available interfaces every 30 seconds.
+- [dgram]: Select a new outgoing multicast interface when the previous one disappears.
+- [dgram]: Preserve multicast memberships and the outgoing interface when the OS interface lookup fails.
+
+### Changed
+
+- [matterbridge]: Bump `@matter/main` to v.0.18.2.
+- [core]: Bump `werift` to v.0.29.4.
+- [core]: Remove the `MatterbridgeColorControlServer` `moveSaturationLogic()` and `moveColorLogic()` overrides: matter.js 0.18.2 sets the `MoveSaturation` and `MoveColor` limits itself.
+- [core]: Document the matter.js 0.18.2 `LevelControl` and `ColorControl` behavior in the `MatterbridgeLevelControlServer`, `MatterbridgeOnOffServer` and `MatterbridgeColorControlServer` JSDoc.
+- [core]: Move the command reference of `MatterbridgeOnOffServer`, `MatterbridgeLevelControlServer` and `MatterbridgeColorControlServer` into their class JSDoc, so it ships in the `.d.ts` files for plugin developers.
+- [chip]: Enable `TC_ACL_2_8.py`, now passing with matter.js 0.18.2; `TC_ACL_2_6.py` stays skipped for an extra Acl `Changed` event on legacy list writes.
+- [core]: Log the startup time, run count and total runtime immediately after the `Matterbridge is starting...` message.
+- [matterbridge]: Bump `@types/node` to v.26.6.12.
+- [matterbridge]: Bump `marked` to v.18.4.1.
+- [matterbridge]: Bump `jsdom` to v.31.3.0.
+- [matterbridge]: Bump `oxlint` to v.1.97.0.
+- [matterbridge]: Bump `oxfmt` to v.0.82.0.
+- [core]: Bump `express-rate-limit` to v.8.7.6.
+- [core]: Bump `ws` to v.8.23.2.
+- [frontend]: Bump `react-router` to v.8.5.4.
+- [frontend]: Bump `vite` to v.8.4.2.
+- [chip]: Patch `TC_AVSM_StreamReuseRangeParams.py` to expect a reused snapshot stream to keep its range, as Matter 1.6.1 § 11.2.8.8.8 requires.
+- [codex]: Update `.codex/config.toml` to v.1.0.9: default permissions `:workspace` and allow the Docker socket `/var/run/docker.sock` in both sandbox profiles.
+- [frontend]: Remove the Desktop site and Mobile site menu items and use the viewport size for layout, including after upgrades.
+
+### Fixed
+
+- [core]: Clear per-peer matter.js resumption records and subscriptions with `--reset-sessions`.
+- [demo]: Show all demo devices in the frontend whitelist and blacklist selectors, including filtered devices.
+- [core]: Apply `StartUpOnOff.Toggle` exactly once on direct ServerNode endpoints.
+- [core]: Clamp `StartUpCurrentLevel` to the configured level limits at startup to prevent endpoint initialization failures.
+- [core]: A `LevelControl` `*WithOnOff` command that turns the device on or off reaches the plugin only as itself: the `OnOff.on` / `OnOff.off` handlers and observables no longer run for it (matter.js 0.18.2 calls `OnOffServer.on()` / `off()`).
+- [core]: Include all ready descendants in `PowerSource.EndpointList` at startup.
+- [core]: Include all descendant endpoints in the Bridged Node Descriptor `PartsList`.
+- [core]: Stop showing a node as advertising once matter.js closes its commissioning window (48 hours uncommissioned, 15 minutes commissioned, since matter.js v.0.18.0).
+- [dgram]: Guard `emit('error', ...)` calls in `Dgram` and `Mdns` with `listenerCount('error') > 0` and call the local error handler directly in `MdnsResolver` so unhandled errors do not throw without listeners.
+- [thread]: Add the missing JSDoc `@param` tags for the `startup` and `shutdown` constructor parameters of `ThreadsWrapper`.
+- [core]: `SnapshotStreamAllocate` reuses an existing snapshot stream only when the requested resolution range is contained in it, and leaves the stream unchanged (Matter 1.6.1 § 11.2.8.8.8).
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.7] - 2026-12-11
 
 ### Added

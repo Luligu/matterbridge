@@ -101,7 +101,7 @@ describe('Matterbridge ' + NAME, () => {
     await createTestEnvironment();
 
     // Create the server node and aggregator
-    await createServerNode(MATTER_PORT);
+    await createServerNode(MATTER_PORT, undefined, 0, 0, 0);
 
     // Start the server node if not in create-only mode
     if (!MATTER_CREATE_ONLY) await startServerNode();
@@ -785,8 +785,8 @@ describe('Matterbridge ' + NAME, () => {
 
     const mbServerMandatory = clusterIds((device.type as any).requirements?.server?.mandatory ?? {});
     const mjServerMandatory = clusterIds(OnOffLightSwitchRequirements.server.mandatory);
-    // Device Library §1.1.7 requires Binding for Simple endpoints with application clients.
-    // On/Off Light Switch (§6.1) requires Identify server and Identify/OnOff clients.
+    // Matter 1.6.1 Device Library § 1.1.7 requires Binding for Simple endpoints with application clients.
+    // On/Off Light Switch (Matter 1.6.1 Device Library § 6.1) requires Identify server and Identify/OnOff clients.
     expect(mjServerMandatory).toEqual([Identify.id, Binding.id]);
     expect(mbServerMandatory).toEqual(mjServerMandatory);
     expect(mbServerMandatory).not.toContain(OnOff.id);

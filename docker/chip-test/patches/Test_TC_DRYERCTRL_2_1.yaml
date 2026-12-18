@@ -12,10 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Local correction: the upstream unsupported-value step writes undefined DrynessLevelEnum value 4. CHIP rejects
+# MATTERBRIDGE PATCH: The upstream unsupported-value step writes undefined DrynessLevelEnum value 4. CHIP rejects
 # that value locally during enum encoding before a request reaches the DUT, then reports generic FAILURE, so the
 # step cannot verify the expected CONSTRAINT_ERROR. That step is omitted; all attribute, supported-list,
-# valid-write, readback, and applicable state coverage is retained below.
+# valid-write, readback, and applicable state coverage is retained below. The double space in the name and the
+# missing space in the step 4 label are fixed too (cosmetic).
 
 name: 3.2.1. [TC-DRYERCTRL-2.1] Optional Dryness attributes with server as DUT
 
@@ -27,6 +28,7 @@ config:
     cluster: "Laundry Dryer Controls"
     endpoint: 1
 
+    # MATTERBRIDGE PATCH: The unsupportedSelectedDrynessLevel config value of the removed step is removed too.
     SupportedDrynessLevel:
         type: int8u
         defaultValue: 1
@@ -63,6 +65,7 @@ tests:
               minValue: 0
               maxValue: 3
 
+    # MATTERBRIDGE PATCH: Missing space after "Step 4:" in the label fixed (cosmetic).
     - label:
           "Step 4: TH writes a supported SelectedDrynessLevel attribute that is
           within the list of SupportedDrynessLevels"
@@ -91,6 +94,8 @@ tests:
           constraints:
               type: enum8
 
+    # MATTERBRIDGE PATCH: Upstream step 6 (write of undefined DrynessLevelEnum value 4, expecting CONSTRAINT_ERROR) is removed:
+    # see the header.
     - label: "Step 6: Operate device to set the condition to read only"
       verification: |
           Manual operation required

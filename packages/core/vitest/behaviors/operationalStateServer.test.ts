@@ -107,7 +107,7 @@ describe('Server clusters and behaviors', () => {
     expectAttributes(OperationalState.OperationalStateEnum.Stopped);
   });
 
-  test('Start: success from Stopped forwards to the plugin and sets Running (§ 1.14.6.3)', async () => {
+  test('Start: success from Stopped forwards to the plugin and sets Running (Matter 1.6.1 Application Cluster § 1.14.6.3)', async () => {
     await expect(invoke('start')).resolves.toEqual({ commandResponseState: fullyOperational });
     expect(startHandler).toHaveBeenCalledTimes(1);
     expectAttributes(OperationalState.OperationalStateEnum.Running);
@@ -121,7 +121,7 @@ describe('Server clusters and behaviors', () => {
     expectAttributes(OperationalState.OperationalStateEnum.Running);
   });
 
-  test('Pause: success from Running forwards to the plugin and sets Paused, remembering the prior state (§ 1.14.6.1)', async () => {
+  test('Pause: success from Running forwards to the plugin and sets Paused, remembering the prior state (Matter 1.6.1 Application Cluster § 1.14.6.1)', async () => {
     await expect(invoke('pause')).resolves.toEqual({ commandResponseState: fullyOperational });
     expect(pauseHandler).toHaveBeenCalledTimes(1);
     expectAttributes(OperationalState.OperationalStateEnum.Paused);
@@ -135,10 +135,10 @@ describe('Server clusters and behaviors', () => {
     expectAttributes(OperationalState.OperationalStateEnum.Paused);
   });
 
-  test('Resume: success from Paused forwards to the plugin and restores the state prior to Pause (§ 1.14.6.4)', async () => {
+  test('Resume: success from Paused forwards to the plugin and restores the state prior to Pause (Matter 1.6.1 Application Cluster § 1.14.6.4)', async () => {
     await expect(invoke('resume')).resolves.toEqual({ commandResponseState: fullyOperational });
     expect(resumeHandler).toHaveBeenCalledTimes(1);
-    // The device was Running when pause() was called above, so resume() SHALL restore Running.
+    // The device was Running when pause() was called above, so resume() restores Running.
     expectAttributes(OperationalState.OperationalStateEnum.Running);
   });
 
@@ -150,7 +150,7 @@ describe('Server clusters and behaviors', () => {
     expectAttributes(OperationalState.OperationalStateEnum.Running);
   });
 
-  test('Stop: success from Running forwards to the plugin and sets Stopped (§ 1.14.6.2)', async () => {
+  test('Stop: success from Running forwards to the plugin and sets Stopped (Matter 1.6.1 Application Cluster § 1.14.6.2)', async () => {
     await expect(invoke('stop')).resolves.toEqual({ commandResponseState: fullyOperational });
     expect(stopHandler).toHaveBeenCalledTimes(1);
     expectAttributes(OperationalState.OperationalStateEnum.Stopped);
@@ -188,7 +188,7 @@ describe('Server clusters and behaviors', () => {
     expectAttributes(OperationalState.OperationalStateEnum.Error, fullyOperational);
 
     // "A device that is unable to honor the Start command for whatever reason SHALL respond ... with an
-    // ErrorStateID of UnableToStartOrResume" (§ 1.14.6.3): the device cannot start out of Error until the
+    // ErrorStateID of UnableToStartOrResume" (Matter 1.6.1 Application Cluster § 1.14.6.3): the device cannot start out of Error until the
     // error is cleared, e.g. via Stop below.
     await expect(invoke('start')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.UnableToStartOrResume, errorStateDetails: 'Unable to start while in the Error state' },
@@ -206,7 +206,7 @@ describe('Server clusters and behaviors', () => {
     expectAttributes(OperationalState.OperationalStateEnum.Running);
   });
 
-  test('OperationCompletion is emitted by Stop for a plain Start-then-Stop operation, with PausedTime 0 (§ 1.14.7.2)', async () => {
+  test('OperationCompletion is emitted by Stop for a plain Start-then-Stop operation, with PausedTime 0 (Matter 1.6.1 Application Cluster § 1.14.7.2)', async () => {
     const operationCompletion = vi.fn();
     washer.eventsOf(MatterbridgeOperationalStateServer).operationCompletion.on(operationCompletion);
 
@@ -246,7 +246,7 @@ describe('Server clusters and behaviors', () => {
     }
 
     expect(operationCompletion).toHaveBeenCalledTimes(1);
-    // TotalOperationalTime "includes any time spent while paused" (§ 1.14.7.2.2): 2 + 3 + 4 = 9s.
+    // TotalOperationalTime "includes any time spent while paused" (Matter 1.6.1 Application Cluster § 1.14.7.2.2): 2 + 3 + 4 = 9s.
     expect(operationCompletion.mock.calls[0][0]).toEqual({ completionErrorCode: OperationalState.ErrorState.NoError, totalOperationalTime: 9, pausedTime: 3 });
   });
 

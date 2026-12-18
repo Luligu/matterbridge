@@ -49,7 +49,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
   static selfTestDurationSeconds = 5;
 
   /**
-   * Computes the highest-priority ExpressedState from the active SmokeCOAlarm condition attributes (Matter 1.6.1 § 2.11.6.1).
+   * Computes the highest-priority ExpressedState from the active SmokeCOAlarm condition attributes (Matter 1.6.1 Application Cluster § 2.11.6.1).
    *
    * @param {object} state - The current or pending SmokeCOAlarm attribute values.
    * @param {SmokeCoAlarm.AlarmState} [state.smokeState] - The SmokeState attribute value.
@@ -154,7 +154,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       this.#syncExpressedState({ batteryAlert: value });
     });
 
-    // Emit SmokeCOAlarm events post-commit when attributes change (Matter 1.6.1 § 2.11.8).
+    // Emit SmokeCOAlarm events post-commit when attributes change (Matter 1.6.1 Application Cluster § 2.11.8).
     this.maybeReactTo(events.smokeState$Changed, function (this: MatterbridgeSmokeCoAlarmServer, value) {
       if (value === SmokeCoAlarm.AlarmState.Warning || value === SmokeCoAlarm.AlarmState.Critical) {
         (this.events as unknown as typeof events).smokeAlarm?.emit({ alarmSeverityLevel: value }, this.context);
@@ -253,7 +253,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       expressedState: this.state.expressedState,
     });
     if (this.state.expressedState !== nextExpressedState) {
-      // Matter 1.6.1 § 2.11.6.1: When multiple alarm conditions are reflected, ExpressedState SHALL indicate the condition with the highest priority.
+      // Matter 1.6.1 Application Cluster § 2.11.6.1: ExpressedState "When multiple alarm conditions are being reflected in the server, this attribute SHALL indicate the condition with the highest priority."
       this.state.expressedState = nextExpressedState;
     }
   }
@@ -272,7 +272,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       endpoint: this.endpoint,
       context: this.context,
     });
-    // Matter 1.6.1 § 2.11.7.1: Only one SelfTestRequest may be processed at a time, and the device SHALL NOT execute the self-test and SHALL return BUSY when ExpressedState is SmokeAlarm, COAlarm, Testing, InterconnectSmoke or InterconnectCO.
+    // Matter 1.6.1 Application Cluster § 2.11.7.1: "When the value of the ExpressedState attribute is any of SmokeAlarm, COAlarm, Testing, InterconnectSmoke, InterconnectCO, the device SHALL NOT execute the self-test, and SHALL return status code BUSY."
     const busyStates = [
       SmokeCoAlarm.ExpressedState.SmokeAlarm,
       SmokeCoAlarm.ExpressedState.CoAlarm,
@@ -280,13 +280,14 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       SmokeCoAlarm.ExpressedState.InterconnectSmoke,
       SmokeCoAlarm.ExpressedState.InterconnectCo,
     ];
+    // Matter 1.6.1 Application Cluster § 2.11.7.1: Only one SelfTestRequest is processed at a time, and when ExpressedState is SmokeAlarm, COAlarm, Testing, InterconnectSmoke or InterconnectCO the self-test SHALL NOT run and the status SHALL be BUSY.
     if (this.state.testInProgress || busyStates.includes(this.state.expressedState)) {
       throw new StatusResponseError(`MatterbridgeSmokeCoAlarmServer: self-test is busy (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`, Status.Busy);
     }
-    // Matter 1.6.1 § 2.11.7.1: Set TestInProgress to true and ExpressedState to Testing on successful acceptance.
+    // Matter 1.6.1 Application Cluster § 2.11.7.1: Set TestInProgress to true and ExpressedState to Testing on successful acceptance.
     this.state.testInProgress = true;
     this.state.expressedState = SmokeCoAlarm.ExpressedState.Testing;
-    // Matter 1.6.1 § 2.11.7.1: Upon completion of the self-test procedure the server updates TestInProgress and ExpressedState and generates SelfTestComplete.
+    // Matter 1.6.1 Application Cluster § 2.11.7.1: Upon completion of the self-test procedure the server updates TestInProgress and ExpressedState and generates SelfTestComplete.
     this.#scheduleSelfTestComplete();
     device.log.debug(`MatterbridgeSmokeCoAlarmServer: selfTestRequest called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
     this.endpoint.emitCommand(SmokeCoAlarm, 'selfTestRequest', {}, this.context);
@@ -318,7 +319,8 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
    */
   #completeSelfTest(): void {
     this.internal.selfTestTimer = undefined;
-    // Matter 1.6.1 § 2.11.7.1: Upon completion of the self-test procedure the TestInProgress attribute SHALL be set to False.
+    // The TestInProgress reactors generate SelfTestComplete and update ExpressedState.
+    // Matter 1.6.1 Application Cluster § 2.11.7.1: "Upon completion of the self test procedure, the SelfTestComplete event SHALL be generated, the TestInProgress attribute SHALL be set to False and ExpressedState attribute SHALL be updated to reflect the current state of the server."
     this.state.testInProgress = false;
   }
 

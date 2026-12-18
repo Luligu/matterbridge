@@ -53,13 +53,13 @@ export const MDNS_SCANNER_DEFAULT_SERVICES = [...MDNS_SCANNER_MATTER_SERVICES, M
 export const MDNS_SCANNER_DEFAULT_LOG_INTERVAL_MS = 60000;
 
 const EXPIRE_INTERVAL_MS = 1000;
-const CACHE_FLUSH_GRACE_MS = 1000; // RFC 6762 §10.2
-const GOODBYE_DELAY_MS = 1000; // RFC 6762 §10.1
-const REFRESH_PERCENTS = [80, 85, 90, 95]; // RFC 6762 §5.2
-const REFRESH_JITTER_PERCENT = 2; // RFC 6762 §5.2
-const LOOKUP_FIRST_DELAY_MS = 20; // RFC 6762 §5.2: the first query is delayed by 20 to 120 ms
+const CACHE_FLUSH_GRACE_MS = 1000; // RFC 6762 § 10.2
+const GOODBYE_DELAY_MS = 1000; // RFC 6762 § 10.1
+const REFRESH_PERCENTS = [80, 85, 90, 95]; // RFC 6762 § 5.2
+const REFRESH_JITTER_PERCENT = 2; // RFC 6762 § 5.2
+const LOOKUP_FIRST_DELAY_MS = 20; // RFC 6762 § 5.2: the first query is delayed by 20 to 120 ms
 const LOOKUP_FIRST_JITTER_MS = 100;
-const LOOKUP_WAITS_MS = [1000, 2000, 4000]; // The wait after each query, the last one before giving up (RFC 6762 §5.2: the interval at least doubles)
+const LOOKUP_WAITS_MS = [1000, 2000, 4000]; // The wait after each query, the last one before giving up (RFC 6762 § 5.2: the interval at least doubles)
 const SERVICE_LABELS: Record<string, string> = {
   [MATTER_COMMISSIONABLE_SERVICE]: 'commissionable',
   [MATTER_OPERATIONAL_SERVICE]: 'operational',
@@ -89,10 +89,10 @@ export interface MdnsScannerOptions {
   queryIntervalMs?: number;
   /**
    * Query the SRV and TXT records an instance lacks and the A and AAAA records its target lacks, since a responder is not required to add them to its PTR answer
-   * (RFC 6763 §12.1). An instance whose SRV record is not answered is dropped (RFC 6762 §10.4). Defaults to true.
+   * (RFC 6763 § 12.1). An instance whose SRV record is not answered is dropped (RFC 6762 § 10.4). Defaults to true.
    */
   resolve?: boolean;
-  /** Query the records again at 80%, 85%, 90% and 95% of their TTL, so the ones still alive do not expire (RFC 6762 §5.2). Defaults to true. */
+  /** Query the records again at 80%, 85%, 90% and 95% of their TTL, so the ones still alive do not expire (RFC 6762 § 5.2). Defaults to true. */
   refresh?: boolean;
   /** Interval in ms between two logs of the hosts and their instances, 0 disables it. Defaults to {@link MDNS_SCANNER_DEFAULT_LOG_INTERVAL_MS}. */
   logIntervalMs?: number;
@@ -140,14 +140,14 @@ export interface MdnsScannerHost {
   /** The A data (IPv4 addresses) of the host, mapped to expiration time in ms. */
   a: Map<string, number>;
   /**
-   * The AAAA data (IPv6 addresses) of the host, mapped to expiration time in ms. A link-local address carries the zone of the interface it was received on (RFC 4007 §11),
+   * The AAAA data (IPv6 addresses) of the host, mapped to expiration time in ms. A link-local address carries the zone of the interface it was received on (RFC 4007 § 11),
    * e.g. `fe80::1%en0`, or `fe80::1%15` on Windows, and has no zone when that interface cannot be determined.
    */
   aaaa: Map<string, number>;
 }
 
 /**
- * A DNS-SD service instance of the scanner (RFC 6763 §4.1), e.g. one Matter node: several instances can share a host and differ by their port.
+ * A DNS-SD service instance of the scanner (RFC 6763 § 4.1), e.g. one Matter node: several instances can share a host and differ by their port.
  */
 export interface MdnsScannerInstance {
   /** The service instance name, e.g. `87E1B004E235A130-8FC7772401CD0696._matter._tcp.local`. */
@@ -185,7 +185,7 @@ type CachedRecord = CachedData & {
   expires: number;
   /** The TTL in seconds. */
   ttl: number;
-  /** The times in ms of the refresh queries still to send (RFC 6762 §5.2). */
+  /** The times in ms of the refresh queries still to send (RFC 6762 § 5.2). */
   refreshAt: number[];
 };
 
@@ -203,7 +203,7 @@ interface Lookup extends RefreshQuestion {
   nextAt: number;
 }
 
-/** A known answer of a refresh query (RFC 6762 §7.1). */
+/** A known answer of a refresh query (RFC 6762 § 7.1). */
 interface KnownAnswer {
   name: string;
   rtype: number;
@@ -225,7 +225,7 @@ function isValidInterval(ms: number): boolean {
   return ms === 0 || (Number.isFinite(ms) && ms >= 1 && ms <= MAX_TIMER_DELAY_MS);
 }
 
-/** One DNS label in presentation format: any character but an unescaped dot or a lone backslash (RFC 6763 §4.3). */
+/** One DNS label in presentation format: any character but an unescaped dot or a lone backslash (RFC 6763 § 4.3). */
 const SINGLE_LABEL = /^(?:\\.|[^.\\])+$/;
 
 /**
@@ -263,10 +263,10 @@ class MdnsScannerSocket extends Mdns {
  * Dual stack (IPv4 and IPv6) mDNS scanner of the Matter advertisements: commissionable nodes (`_matterc._udp`),
  * operational nodes (`_matter._tcp`) and commissioners (`_matterd._udp`), including their subtypes, plus the Matterbridge frontends (`_matterbridge._tcp`).
  *
- * It keeps a map of the DNS-SD service instances (RFC 6763 §4.1), each with its PTR, subtypes, SRV and TXT data, and a map of the hosts they
+ * It keeps a map of the DNS-SD service instances (RFC 6763 § 4.1), each with its PTR, subtypes, SRV and TXT data, and a map of the hosts they
  * point to with their A and AAAA data: a host can hold several instances on different ports. The records an instance or a host lacks are queried.
- * Every record expires when its TTL has elapsed or when a goodbye (TTL 0) is received (RFC 6762 §10.1), and the cache-flush bit is honored (RFC 6762 §10.2).
- * The records are queried again at 80%, 85%, 90% and 95% of their TTL, so the ones still alive are refreshed (RFC 6762 §5.2).
+ * Every record expires when its TTL has elapsed or when a goodbye (TTL 0) is received (RFC 6762 § 10.1), and the cache-flush bit is honored (RFC 6762 § 10.2).
+ * The records are queried again at 80%, 85%, 90% and 95% of their TTL, so the ones still alive are refreshed (RFC 6762 § 5.2).
  * The maps are logged every minute.
  */
 export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
@@ -327,7 +327,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
       if (!/^_[A-Za-z0-9-]{1,15}\._(tcp|udp)$/.test(service)) throw new Error(`MdnsScanner: invalid service ${service}`);
     }
     for (const name of this.queryNames) {
-      // The subtype label is at most 63 bytes, like any DNS label (RFC 6763 §7.1)
+      // The subtype label is at most 63 bytes, like any DNS label (RFC 6763 § 7.1)
       const service = /^(?:_[A-Za-z0-9-]{1,62}\._sub\.)?(_[A-Za-z0-9-]{1,15}\._(?:tcp|udp))$/.exec(name)?.[1];
       if (service === undefined) throw new Error(`MdnsScanner: invalid query name ${name}`);
       // The answers are kept only for the scanned services and their subtypes (see isServicePtr)
@@ -360,12 +360,12 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
     if (this.started) throw new Error('MdnsScanner: already started');
     if (this.stopped) throw new Error('MdnsScanner: already stopped');
     this.started = true;
-    // RFC 6762 §15.1: only the first socket bound to the port receives the unicast responses, so check it before binding ours
+    // RFC 6762 § 15.1: only the first socket bound to the port receives the unicast responses, so check it before binding ours
     for (const family of this.families()) {
       this.firstOnPort[family] = await isFirstOnPort(family === 'ipv4' ? 'udp4' : 'udp6', this.mdnsPort);
       if (this.stopped) return;
       if (!this.firstOnPort[family] && this.query)
-        this.log.info(`Another mDNS responder is bound to ${family} port ${this.mdnsPort}: querying without unicast responses (RFC 6762 §15.1)`);
+        this.log.info(`Another mDNS responder is bound to ${family} port ${this.mdnsPort}: querying without unicast responses (RFC 6762 § 15.1)`);
     }
     try {
       await Promise.all(this.families().map(async (family) => this.startSocket(family)));
@@ -414,9 +414,9 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
   /**
    * Queries a configured instance by SRV/TXT, or sends a PTR query for every service and configured query name on each socket.
    * Some responders do not answer queries with several questions.
-   * The first queries ask for unicast responses (QU) on the families where the scanner is the first socket bound to the mDNS port (RFC 6762 §5.4, §15.1),
+   * The first queries ask for unicast responses (QU) on the families where the scanner is the first socket bound to the mDNS port (RFC 6762 § 5.4, § 15.1),
    * so every responder answers even the records it multicast recently; the next ones ask for multicast responses (QM).
-   * The fresh PTR records of the instances with their SRV and TXT records are sent as known answers (RFC 6762 §7.1), so the queries repeated with `queryIntervalMs`
+   * The fresh PTR records of the instances with their SRV and TXT records are sent as known answers (RFC 6762 § 7.1), so the queries repeated with `queryIntervalMs`
    * are answered only by the instances not known yet.
    */
   sendQuery(): void {
@@ -462,7 +462,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
   }
 
   /**
-   * Sends the refresh queries of the records at 80%, 85%, 90% and 95% of their TTL (RFC 6762 §5.2), with the fresh records as known answers (RFC 6762 §7.1).
+   * Sends the refresh queries of the records at 80%, 85%, 90% and 95% of their TTL (RFC 6762 § 5.2), with the fresh records as known answers (RFC 6762 § 7.1).
    * Each question goes in its own query, since some responders do not answer the queries with several questions.
    */
   sendRefreshQueries(): void {
@@ -487,8 +487,8 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
 
   /**
    * Queries again now the SRV and TXT records of a known instance and the A and AAAA records of its host, e.g. when the instance does not answer at its addresses.
-   * Each question goes in its own query without known answers, so the responder answers all of them (RFC 6762 §7.1), and asks for a unicast response where the
-   * scanner is the first socket bound to the mDNS port (RFC 6762 §5.4). The answers update the instance as usual: an `updated` event is emitted only if its data changed.
+   * Each question goes in its own query without known answers, so the responder answers all of them (RFC 6762 § 7.1), and asks for a unicast response where the
+   * scanner is the first socket bound to the mDNS port (RFC 6762 § 5.4). The answers update the instance as usual: an `updated` event is emitted only if its data changed.
    *
    * @param {string} instanceName - The service instance name, e.g. `DD200C20D25AE5F7._matterc._udp.local`.
    * @returns {boolean} True if the queries were sent, false if the scanner is not running or does not know the instance.
@@ -600,7 +600,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
    */
   private handlePacket(socket: Mdns, msg: Buffer, rinfo: dgram.RemoteInfo): void {
     if (this.stopped) return;
-    if (rinfo.port !== this.mdnsPort) return; // RFC 6762 §6: responses must come from the mDNS port
+    if (rinfo.port !== this.mdnsPort) return; // RFC 6762 § 6: responses must come from the mDNS port
     let message: MdnsMessage;
     try {
       message = socket.decodeMdnsMessage(msg);
@@ -608,7 +608,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
       this.log.debug(`Ignoring malformed packet from ${rinfo.address}: ${getErrorMessage(error)}`);
       return;
     }
-    if (message.qr !== 1 || message.opcode !== 0 || message.rcode !== 0) return; // RFC 6762 §18.3, §18.11
+    if (message.qr !== 1 || message.opcode !== 0 || message.rcode !== 0) return; // RFC 6762 § 18.3, § 18.11
     const received = [...(message.answers ?? []), ...(message.additionals ?? [])].filter((record) => record.class === DnsClass.IN);
     const now = Date.now();
     let changed = false;
@@ -624,7 +624,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
     for (const record of received) {
       if ((record.type === DnsRecordType.A || record.type === DnsRecordType.AAAA) && this.isTarget(record.name)) {
         let data = record.data;
-        // A link-local address is reachable only through the interface it was received on (RFC 4007 §6)
+        // A link-local address is reachable only through the interface it was received on (RFC 4007 § 6)
         if (record.type === DnsRecordType.AAAA && isLinkLocalIpv6(data) && !data.includes('%')) {
           zone ??= receivingZone(rinfo.address, this.interfaceName) ?? '';
           data += zone;
@@ -649,11 +649,11 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
   private cache(name: string, entry: CachedData, cacheFlush: boolean, ttl: number, now: number): boolean {
     let rdata: string;
     if (entry.type === DnsRecordType.SRV) rdata = `${entry.data.priority} ${entry.data.weight} ${entry.data.port} ${entry.data.target.toLowerCase()}`;
-    else if (entry.type === DnsRecordType.TXT) rdata = entry.data.join('\0'); // The TXT values are case-sensitive (RFC 6763 §6.5)
+    else if (entry.type === DnsRecordType.TXT) rdata = entry.data.join('\0'); // The TXT values are case-sensitive (RFC 6763 § 6.5)
     else rdata = entry.data.toLowerCase();
     const key = `${name.toLowerCase()}|${entry.type}|${rdata}`;
     if (ttl === 0) {
-      // RFC 6762 §10.1: a goodbye is recorded as a TTL of 1 and the record is deleted one second later
+      // RFC 6762 § 10.1: a goodbye is recorded as a TTL of 1 and the record is deleted one second later
       this.log.debug(`Goodbye received for ${name} ${entry.type} ${rdata}`);
       const record = this.records.get(key);
       if (record) {
@@ -663,7 +663,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
       return false;
     }
     if (cacheFlush) {
-      // RFC 6762 §10.2: the other records of the set received more than one second ago expire in one second
+      // RFC 6762 § 10.2: the other records of the set received more than one second ago expire in one second
       for (const [otherKey, other] of this.records) {
         if (otherKey === key || other.type !== entry.type || other.name.toLowerCase() !== name.toLowerCase()) continue;
         if (now - other.received > CACHE_FLUSH_GRACE_MS) other.expires = Math.min(other.expires, now + CACHE_FLUSH_GRACE_MS);
@@ -675,7 +675,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
   }
 
   /**
-   * Returns the known answers of a question: the cached records of the same name and type with more than half of their TTL left (RFC 6762 §7.1).
+   * Returns the known answers of a question: the cached records of the same name and type with more than half of their TTL left (RFC 6762 § 7.1).
    * A PTR record is included only when its instance has its SRV and TXT records, so the instances still to resolve are answered again with their additional records.
    * The SRV and TXT records are not included: they are unique records, queried only to refresh them.
    *
@@ -747,7 +747,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
   }
 
   /**
-   * Returns the scanned service of a service instance name `<Instance>.<Service>.local`, whose instance is one DNS label (RFC 6763 §4.1),
+   * Returns the scanned service of a service instance name `<Instance>.<Service>.local`, whose instance is one DNS label (RFC 6763 § 4.1),
    * so a subtype PTR owner like `_IC._sub._matter._tcp.local` or a name with more labels before the service is not an instance.
    *
    * @param {string} name - The name, e.g. `87E1B004E235A130-8FC7772401CD0696._matter._tcp.local`.
@@ -759,7 +759,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
 
   /**
    * Returns the single DNS label before a suffix, compared without case, e.g. the subtype of `_L840._sub._matterc._udp.local` before `._sub._matterc._udp.local`.
-   * The dot that starts the suffix must not be escaped and the label must not contain an unescaped dot (RFC 6763 §4.3).
+   * The dot that starts the suffix must not be escaped and the label must not contain an unescaped dot (RFC 6763 § 4.3).
    *
    * @param {string} name - The name.
    * @param {string} suffix - The suffix, starting with a dot.
@@ -880,7 +880,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
 
   /**
    * Starts a lookup for each record still lacking: the SRV and TXT records of an instance and the A and AAAA records of a host.
-   * The responders should add them to their PTR answer, but they are not required to (RFC 6763 §12.1). The lookups no longer needed are dropped.
+   * The responders should add them to their PTR answer, but they are not required to (RFC 6763 § 12.1). The lookups no longer needed are dropped.
    */
   private updateLookups(): void {
     if (!this.resolve) return;
@@ -913,8 +913,8 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
 
   /**
    * Sends the lookup queries that are due, each question in its own query: the first one 20 to 120 ms after the record is found lacking, the next ones 1 and 2 seconds
-   * after the one before (RFC 6762 §5.2). The first one asks for a unicast response where the scanner is the first socket bound to the mDNS port (RFC 6762 §5.4).
-   * An instance whose SRV record is still lacking 4 seconds after the last query is dropped with its records, since its PTR record is stale (RFC 6762 §10.4);
+   * after the one before (RFC 6762 § 5.2). The first one asks for a unicast response where the scanner is the first socket bound to the mDNS port (RFC 6762 § 5.4).
+   * An instance whose SRV record is still lacking 4 seconds after the last query is dropped with its records, since its PTR record is stale (RFC 6762 § 10.4);
    * the other records left unanswered, e.g. the AAAA record of an IPv4 only host, are no longer queried.
    */
   private sendLookups(): void {
@@ -940,7 +940,7 @@ export class MdnsScanner extends EventEmitter<MdnsScannerEvents> {
     for (const [key, record] of this.records) {
       const instance = record.type === DnsRecordType.PTR ? record.data : record.name;
       if (!stale.has(instance.toLowerCase())) continue;
-      this.log.debug(`No SRV record for ${instance}: dropping its ${DnsRecordType[record.type]} record (RFC 6762 §10.4)`);
+      this.log.debug(`No SRV record for ${instance}: dropping its ${DnsRecordType[record.type]} record (RFC 6762 § 10.4)`);
       this.records.delete(key);
     }
     this.updateInstances();

@@ -160,7 +160,7 @@ function getClosurePositionName(value: unknown): string {
  */
 function getWindowCoveringPositionName(value: unknown): string {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 10_000) return 'N/A';
-  // Matter 1.6.1 §5.3.6.1: lift percentages measure closure.
+  // Matter 1.6.1 Application Cluster § 5.3.6.1: lift percentages measure closure.
   if (value === 0) return closurePositionNames[1]; // Open
   if (value === 10_000) return closurePositionNames[0]; // Closed
   return closurePositionNames[2]; // Partial
@@ -176,7 +176,7 @@ function getClosureDimensionPositionName(value: unknown): string {
   if (typeof value !== 'object' || value === null || !('position' in value)) return 'N/A';
   const position = value.position;
   if (typeof position !== 'number' || !Number.isInteger(position) || position < 0 || position > 10_000) return 'N/A';
-  // Matter 1.6.1 §5.5.5.1: open/closed semantics depend on the dimension.
+  // Matter 1.6.1 Application Cluster § 5.5.5.1: open/closed semantics depend on the dimension.
   return `${position / 100}%`;
 }
 

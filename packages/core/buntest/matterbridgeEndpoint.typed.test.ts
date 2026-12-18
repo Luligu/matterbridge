@@ -52,7 +52,7 @@ await setupTest(NAME, false);
 describe('Matterbridge Endpoint Typed Checks', () => {
   beforeAll(async () => {
     await createTestEnvironment();
-    await createServerNode(MATTER_PORT);
+    await createServerNode(MATTER_PORT, undefined, 0, 0, 0);
   });
 
   beforeEach(() => {

@@ -52,7 +52,7 @@ async function addWasher(
 describe('MatterbridgeOperationalStateServer', () => {
   useServerNode(MATTER_PORT);
 
-  test('every command is forwarded first, then answered per the state machine (§ 1.14.6)', async () => {
+  test('every command is forwarded first, then answered per the state machine (Matter 1.6.1 Application Cluster § 1.14.6)', async () => {
     const { washer, invoke, state } = await addWasher('operationalStateWasher');
     const calls: Record<Command, RecordedCommand[]> = {
       pause: recordCommand(washer, 'pause'),
@@ -104,7 +104,7 @@ describe('MatterbridgeOperationalStateServer', () => {
     ['a Pause/Resume cycle', [['start'], [2000], ['pause'], [3000], ['resume'], [4000], ['stop']], { totalOperationalTime: 9, pausedTime: 3 }],
     ['a Stop while Paused', [['start'], [1000], ['pause'], [2000], ['stop']], { totalOperationalTime: 3, pausedTime: 2 }],
     ['a Start while Paused', [['start'], [1000], ['pause'], [2000], ['start'], [4000], ['stop']], { totalOperationalTime: 7, pausedTime: 2 }],
-  ] as const)('OperationCompletion after %s reports the operational and paused time (§ 1.14.7.2)', async (label, steps, times) => {
+  ] as const)('OperationCompletion after %s reports the operational and paused time (Matter 1.6.1 Application Cluster § 1.14.7.2)', async (label, steps, times) => {
     const { washer, invoke, state } = await addWasher(`completion${label.replace(/\W/g, '')}`);
     const completions: unknown[] = [];
     washer.eventsOf(MatterbridgeOperationalStateServer).operationCompletion.on((event) => {

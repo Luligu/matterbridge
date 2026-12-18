@@ -104,7 +104,7 @@ export class Dgram extends EventEmitter<DgramEvents> {
 
     this.socket.on('error', (error) => {
       this.log.debug(`Socket error: ${getErrorMessage(error)}`);
-      this.emit('error', error);
+      if (this.listenerCount('error') > 0) this.emit('error', error);
       this.onError(error);
     });
 
@@ -149,8 +149,8 @@ export class Dgram extends EventEmitter<DgramEvents> {
       callback?.(error);
       if (error) {
         this.log.error(`Socket failed to send a message: ${getErrorMessage(error)}`);
-        // With a callback the caller handles the error: an 'error' event without listeners would throw.
-        if (!callback) this.emit('error', error);
+        // With a callback the caller handles the error; without one, emit only if a listener is attached.
+        if (!callback && this.listenerCount('error') > 0) this.emit('error', error);
         this.onError(error);
       } else {
         if (this.verbose) this.log.debug(`Socket sent ${BLUE}${msg.length}${db} bytes to ${BLUE}${serverAddress}${db}:${BLUE}${serverPort}${db}`);
@@ -472,7 +472,7 @@ export function isLinkLocalIpv6(address: string): boolean {
 }
 
 /**
- * Returns the zone of an interface for a scoped IPv6 address (RFC 4007 §11): the interface name, or the interface index on Windows.
+ * Returns the zone of an interface for a scoped IPv6 address (RFC 4007 § 11): the interface name, or the interface index on Windows.
  *
  * @param {string} name - The interface name.
  * @param {number} scopeid - The scope id of an IPv6 address of the interface.
@@ -483,7 +483,7 @@ export function interfaceZone(name: string, scopeid: number): string {
 }
 
 /**
- * Returns the zone of the interface a packet was received on, for the link-local IPv6 addresses it carries (RFC 4007 §11):
+ * Returns the zone of the interface a packet was received on, for the link-local IPv6 addresses it carries (RFC 4007 § 11):
  * the zone of a link-local sender as Node.js reports it, else the given interface, else the only local interface whose subnet holds the sender.
  * The zone is the interface name, or the interface index on Windows.
  *

@@ -144,7 +144,7 @@ describe('MatterbridgeWindowCoveringServer', () => {
     }
   });
 
-  test('a moving tilt-only cover reports the direction in global and tilt, with no lift field (§ 5.3.5.3.2)', async () => {
+  test('a moving tilt-only cover reports the direction in global and tilt, with no lift field (Matter 1.6.1 Application Cluster § 5.3.5.3.2)', async () => {
     // movementDuration 60 s: the simulation is running but never completes within the test, and stopMotion cancels it.
     const cover = await addCover('coverTilt', (endpoint) =>
       endpoint.createDefaultTiltWindowCoveringClusterServer(5000, WindowCovering.WindowCoveringType.TiltBlindTiltOnly, WindowCovering.EndProductType.TiltOnlyInteriorBlind, 60_000),

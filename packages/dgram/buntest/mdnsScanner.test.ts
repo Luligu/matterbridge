@@ -281,7 +281,7 @@ describe('MdnsScanner', () => {
       expect(sent).toHaveLength(0);
     });
 
-    it('should ask for unicast responses only in the first queries, when it is the first socket bound to the port (RFC 6762 §5.4, §15.1)', async () => {
+    it('should ask for unicast responses only in the first queries, when it is the first socket bound to the port (RFC 6762 § 5.4, § 15.1)', async () => {
       const created = await startScanner({ query: true });
       const unicast = (): boolean[] => sent.flatMap((packet) => codec.decodeMdnsMessage(packet.msg).questions?.map((question) => question.unicastResponse) ?? []);
       expect(unicast()).toEqual(Array(8).fill(true)); // Alone on the random test port
@@ -309,7 +309,7 @@ describe('MdnsScanner', () => {
       expect([...(instance(COMMISSIONABLE)?.subtypes.keys() ?? [])].toSorted()).toEqual(['_CM', '_L840', '_S3']);
     });
 
-    it('should ask for multicast responses when another mDNS responder is bound to the port first (RFC 6762 §15.1)', async () => {
+    it('should ask for multicast responses when another mDNS responder is bound to the port first (RFC 6762 § 15.1)', async () => {
       const port = await getFreePort('udp');
       const responder = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       await new Promise<void>((resolve) => responder.bind(port, '0.0.0.0', resolve));
@@ -344,7 +344,7 @@ describe('MdnsScanner', () => {
       await created.stop();
     });
 
-    it('should repeat the query at the query interval with the known answers (RFC 6762 §7.1), until stopped', async () => {
+    it('should repeat the query at the query interval with the known answers (RFC 6762 § 7.1), until stopped', async () => {
       const created = await startScanner({
         query: true,
         queryIntervalMs: 30000,
@@ -663,7 +663,7 @@ describe('MdnsScanner', () => {
       expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Ignoring malformed packet from 192.168.1.99'));
     });
 
-    it('should take only the single label instances and subtypes, not the subtype owners or the names with more labels (RFC 6763 §4.1, §7.1)', async () => {
+    it('should take only the single label instances and subtypes, not the subtype owners or the names with more labels (RFC 6763 § 4.1, § 7.1)', async () => {
       const created = await startScanner();
       inject(
         buildPacket(
@@ -687,7 +687,7 @@ describe('MdnsScanner', () => {
       expect([...(instance()?.subtypes.keys() ?? [])].toSorted()).toEqual(['_IC', '_x\\.y']);
     });
 
-    it('should ignore the responses not sent from the mDNS port (RFC 6762 §6)', async () => {
+    it('should ignore the responses not sent from the mDNS port (RFC 6762 § 6)', async () => {
       const created = await startScanner();
       const packet = buildPacket([ptr('_matter._tcp.local', OPERATIONAL)], [srv(OPERATIONAL, HOST)]);
       created.sockets.ipv4?.socket.emit('message', packet, { address: '192.168.1.99', family: 'IPv4', port: created.mdnsPort + 1, size: packet.length });
@@ -806,7 +806,7 @@ describe('MdnsScanner', () => {
       created.on('removed', removed);
       inject(buildPacket([ptr('_matter._tcp.local', OPERATIONAL)], [srv(OPERATIONAL, HOST), a(HOST, '192.168.1.10'), a(HOST, '192.168.1.11', 120, false)]));
       inject(buildPacket([a(HOST, '192.168.1.11', 0)]));
-      expect([...(host()?.a.keys() ?? [])]).toEqual(['192.168.1.10', '192.168.1.11']); // RFC 6762 §10.1: deleted one second later
+      expect([...(host()?.a.keys() ?? [])]).toEqual(['192.168.1.10', '192.168.1.11']); // RFC 6762 § 10.1: deleted one second later
       vi.advanceTimersByTime(2000);
       expect([...(host()?.a.keys() ?? [])]).toEqual(['192.168.1.10']);
       inject(buildPacket([a(HOST, '192.168.1.99', 0)])); // Goodbye of an unknown record
@@ -819,7 +819,7 @@ describe('MdnsScanner', () => {
       expect((removed.mock.calls[0][0] as MdnsScannerInstance).name).toBe(OPERATIONAL);
     });
 
-    it('should absorb a goodbye followed by a new announcement within one second (RFC 6762 §10.1)', async () => {
+    it('should absorb a goodbye followed by a new announcement within one second (RFC 6762 § 10.1)', async () => {
       const created = await startScanner();
       const added = vi.fn();
       const removed = vi.fn();
@@ -859,7 +859,7 @@ describe('MdnsScanner', () => {
       expect(removed).toHaveBeenCalledTimes(1);
     });
 
-    it('should expire in one second the records of a set flushed by a cache-flush record (RFC 6762 §10.2)', async () => {
+    it('should expire in one second the records of a set flushed by a cache-flush record (RFC 6762 § 10.2)', async () => {
       await startScanner();
       inject(buildPacket([srv(OPERATIONAL, HOST), a(HOST, '192.168.1.10')]));
       inject(buildPacket([a(HOST, '192.168.1.11')])); // Received less than one second later: kept
@@ -1108,14 +1108,14 @@ describe('MdnsScanner', () => {
 
     it('should query the SRV and TXT records an instance lacks, then the A and AAAA records its target lacks', async () => {
       const created = await startScanner({ resolve: true, enableIpv6: false });
-      inject(buildPacket([ptr('_matter._tcp.local', OPERATIONAL)])); // A PTR answer without the additional records (RFC 6763 §12.1)
+      inject(buildPacket([ptr('_matter._tcp.local', OPERATIONAL)])); // A PTR answer without the additional records (RFC 6763 § 12.1)
       expect(instance()?.ptrExpires).toBeDefined();
       expect(instance()?.srv).toBeUndefined();
       expect(instance()?.txt).toBeUndefined();
       vi.advanceTimersByTime(19);
       expect(sent).toHaveLength(0);
       vi.advanceTimersByTime(1);
-      // The first query of a record asks for a unicast response (RFC 6762 §5.4)
+      // The first query of a record asks for a unicast response (RFC 6762 § 5.4)
       expect(questions()).toEqual([
         [OPERATIONAL, DnsRecordType.SRV, true],
         [OPERATIONAL, DnsRecordType.TXT, true],
@@ -1141,7 +1141,7 @@ describe('MdnsScanner', () => {
     it('should query only the SRV and TXT records of queryInstance, with QU the first time, until its SRV record is cached', async () => {
       const created = await startScanner({ queryInstance: OPERATIONAL, resolve: true, enableIpv6: false });
       created.sendQuery();
-      // The first query asks for a unicast response (RFC 6762 §5.4), the next ones for multicast responses
+      // The first query asks for a unicast response (RFC 6762 § 5.4), the next ones for multicast responses
       expect(questions()).toEqual([
         [OPERATIONAL, DnsRecordType.SRV, true],
         [OPERATIONAL, DnsRecordType.TXT, true],
@@ -1159,7 +1159,7 @@ describe('MdnsScanner', () => {
       expect(questions()).toEqual([]);
     });
 
-    it('should drop an instance whose SRV record is not answered (RFC 6762 §10.4)', async () => {
+    it('should drop an instance whose SRV record is not answered (RFC 6762 § 10.4)', async () => {
       const created = await startScanner({ resolve: true, enableIpv6: false, refresh: false });
       const removed = vi.fn();
       created.on('removed', removed);
@@ -1198,7 +1198,7 @@ describe('MdnsScanner', () => {
         [HOST, DnsRecordType.A, true],
         [HOST, DnsRecordType.AAAA, true],
       ]);
-      // The queries carry no known answers, so the responder answers all of them (RFC 6762 §7.1)
+      // The queries carry no known answers, so the responder answers all of them (RFC 6762 § 7.1)
       created.requery(OPERATIONAL);
       expect(sent.flatMap((packet) => codec.decodeMdnsMessage(packet.msg).answers ?? [])).toEqual([]);
       // An answer with a new address updates the instance as usual

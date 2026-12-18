@@ -250,7 +250,7 @@ describe('MatterbridgeColorControlServer', () => {
   });
 
   test('MoveColor sets each moving axis of CurrentX and CurrentY at once to its own limit', async () => {
-    // Matter 1.6.1 § 3.2.8.12.4: the color moves continuously according to RateX and RateY. matter.js managed transitions move each axis
+    // Matter 1.6.1 Application Cluster § 3.2.8.12.4: the color moves continuously according to RateX and RateY. matter.js managed transitions move each axis
     // with a nonzero rate to its own limit, 0 or 65279: without them the same end point is applied at once and seen by the subscribeCommand listeners.
     await light.setAttribute(OnOff, 'onOff', true);
     let seen: [number | undefined, number | undefined] = [undefined, undefined];
@@ -281,8 +281,8 @@ describe('MatterbridgeColorControlServer', () => {
   });
 
   test('MoveSaturation sets CurrentSaturation at once to its limit and MoveHue leaves CurrentHue unchanged', async () => {
-    // Matter 1.6.1 § 3.2.8.8.4: the saturation stops at its limit, so 254 (Up) or 0 (Down) is applied at once.
-    // § 3.2.8.5.4: the hue wraps around and goes on until stopped, so there is no end point and CurrentHue does not change.
+    // Matter 1.6.1 Application Cluster § 3.2.8.8.4: the saturation stops at its limit, so 254 (Up) or 0 (Down) is applied at once.
+    // Matter 1.6.1 Application Cluster § 3.2.8.5.4: the hue wraps around and goes on until stopped, so there is no end point and CurrentHue does not change.
     await light.setAttribute(OnOff, 'onOff', true);
     await light.setAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.CurrentHueAndCurrentSaturation);
     await light.setAttribute(ColorControl, 'enhancedColorMode', ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation);
@@ -308,7 +308,7 @@ describe('MatterbridgeColorControlServer', () => {
     // Every Matterbridge cluster server forwards to the plugin command handler first and only then calls super,
     // deliberately performing no pre-validation of its own: a plugin must see the command even when matter.js goes
     // on to reject it. StepHue with StepSize 0 is rejected by matter.js with INVALID_COMMAND (Matter 1.6.1
-    // Application Cluster Spec § 3.2.8.6.5), so it pins the ordering down from both sides.
+    // Matter 1.6.1 Application Cluster § 3.2.8.6.5), so it pins the ordering down from both sides.
     //
     // A dedicated endpoint is used because only the first handler registered for a command name is executed, and
     // the tests above already registered one for every ColorControl command on `light`.
@@ -355,12 +355,13 @@ describe('MatterbridgeColorControlServer', () => {
     };
 
     const moveToHueRequest = getMoveToHueRequest(180, 0, false);
+    // A non-enhanced hue command copies ColorMode 0 to EnhancedColorMode (Matter 1.6.1 Application Cluster § 3.2.7.13).
     await expectCommand(enhancedLight, ColorControl, 'moveToHue', moveToHueRequest, (data) => {
       expect(data.cluster).toBe('colorControl');
     });
     expectEnhancedColorAttributes({
       colorMode: ColorControl.ColorMode.CurrentHueAndCurrentSaturation,
-      enhancedColorMode: ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation,
+      enhancedColorMode: ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation,
       currentHue: 180,
       enhancedCurrentHue: 0,
       currentSaturation: 0,
@@ -401,12 +402,13 @@ describe('MatterbridgeColorControlServer', () => {
     });
 
     const moveToHueAndSaturationRequest = getMoveToHueAndSaturationRequest(180, 100, 0, false);
+    // Back to EnhancedColorMode 0 after the non-enhanced hue command (§ 3.2.7.13).
     await expectCommand(enhancedLight, ColorControl, 'moveToHueAndSaturation', moveToHueAndSaturationRequest, (data) => {
       expect(data.cluster).toBe('colorControl');
     });
     expectEnhancedColorAttributes({
       colorMode: ColorControl.ColorMode.CurrentHueAndCurrentSaturation,
-      enhancedColorMode: ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation,
+      enhancedColorMode: ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation,
       currentHue: 180,
       enhancedCurrentHue: 32000,
       currentSaturation: 100,

@@ -69,6 +69,7 @@ import { AnsiLogger, stringify } from 'node-ansi-logger';
 import { MatterbridgeTimeSynchronizationServer } from '../src/behaviors/timeSynchronizationServer.js';
 import type { MatterbridgeEndpoint } from '../src/matterbridgeEndpoint.js';
 import {
+  allowBasicCommissioning,
   clearAdvertisingNodes,
   deleteAdvertisingNode,
   getBatteryLevel,
@@ -877,6 +878,39 @@ describe('matterNodeHelpers', () => {
       expect(getServerNodeData(serverNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
       expect(getServerNodeData(otherServerNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
       clearAdvertisingNodes(); // no-op when empty
+      expect(getServerNodeData(serverNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
+    });
+
+    test('should track the node as advertising until the window closes when allowBasicCommissioning opens it', async () => {
+      let windowOptions: { onClose?: () => unknown } | undefined;
+      const allow = vi.fn(async (options: { onClose?: () => unknown }) => {
+        windowOptions = options;
+      });
+      const commissioningNode = Object.create(serverNode, { env: { value: { get: () => ({ allowBasicCommissioning: allow }) } } }) as ServerNode;
+      const onClosed = vi.fn();
+      await allowBasicCommissioning(commissioningNode, onClosed);
+      expect(allow).toHaveBeenCalledTimes(1);
+      expect(getServerNodeData(serverNode)).toMatchObject({ advertising: true });
+      expect(onClosed).not.toHaveBeenCalled();
+      // matter.js invokes onClose whatever closes the window: timeout, commissioning, failed attempts or endCommissioning
+      windowOptions?.onClose?.();
+      expect(getServerNodeData(serverNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
+      expect(onClosed).toHaveBeenCalledTimes(1);
+    });
+
+    test('should not track the node as advertising when allowBasicCommissioning cannot open the window', async () => {
+      const commissioningNode = Object.create(serverNode, {
+        env: {
+          value: {
+            get: () => ({
+              allowBasicCommissioning: async (): Promise<never> => {
+                throw new Error('Busy');
+              },
+            }),
+          },
+        },
+      }) as ServerNode;
+      await expect(allowBasicCommissioning(commissioningNode, vi.fn())).rejects.toThrow('Busy');
       expect(getServerNodeData(serverNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
     });
   });

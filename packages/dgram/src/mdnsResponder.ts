@@ -41,35 +41,35 @@ import { onSubnet } from './dgram.js';
 import { DnsClass, DnsClassFlag, DnsHeaderFlag, DnsRecordType, isFirstOnPort, Mdns, MDNS_MAX_MESSAGE_LENGTH } from './mdns.js';
 import { MDNS_MULTICAST_IPV4_ADDRESS, MDNS_MULTICAST_IPV6_ADDRESS, MDNS_MULTICAST_PORT } from './multicast.js';
 
-/** TTL in seconds of the records that contain a host name, as name or in the rdata: A, AAAA, SRV and their NSEC (RFC 6762 §10). */
+/** TTL in seconds of the records that contain a host name, as name or in the rdata: A, AAAA, SRV and their NSEC (RFC 6762 § 10). */
 export const MDNS_HOST_RECORD_TTL = 120;
-/** TTL in seconds of the other records: PTR, TXT and the instance NSEC (RFC 6762 §10, 75 minutes). */
+/** TTL in seconds of the other records: PTR, TXT and the instance NSEC (RFC 6762 § 10, 75 minutes). */
 export const MDNS_OTHER_RECORD_TTL = 4500;
-/** Implementation polling interval in ms; RFC 6762 §8.4 requires updates but prescribes no polling period. */
+/** Implementation polling interval in ms; RFC 6762 § 8.4 requires updates but prescribes no polling period. */
 export const MDNS_ADVERTISE_DEFAULT_ADDRESS_CHECK_MS = 10000;
 
-const SERVICES_ENUMERATION_NAME = '_services._dns-sd._udp.local'; // RFC 6763 §9
-const PROBE_MAX_INITIAL_DELAY_MS = 250; // RFC 6762 §8.1
-const PROBE_INTERVAL_MS = 250; // RFC 6762 §8.1
-const PROBE_COUNT = 3; // RFC 6762 §8.1
-const PROBE_TIEBREAK_LOST_DELAY_MS = 1000; // RFC 6762 §8.2
-const PROBE_CONFLICT_WINDOW_MS = 10000; // RFC 6762 §8.1
-const PROBE_CONFLICT_LIMIT = 15; // RFC 6762 §8.1
-const PROBE_THROTTLE_DELAY_MS = 5000; // RFC 6762 §8.1
-const PROBE_FAILURE_ERROR_MS = 60000; // RFC 6762 §9 step 5
-/** Default number of unsolicited announcements; RFC 6762 §8.3 requires at least 2 and allows up to 8. */
+const SERVICES_ENUMERATION_NAME = '_services._dns-sd._udp.local'; // RFC 6763 § 9
+const PROBE_MAX_INITIAL_DELAY_MS = 250; // RFC 6762 § 8.1
+const PROBE_INTERVAL_MS = 250; // RFC 6762 § 8.1
+const PROBE_COUNT = 3; // RFC 6762 § 8.1
+const PROBE_TIEBREAK_LOST_DELAY_MS = 1000; // RFC 6762 § 8.2
+const PROBE_CONFLICT_WINDOW_MS = 10000; // RFC 6762 § 8.1
+const PROBE_CONFLICT_LIMIT = 15; // RFC 6762 § 8.1
+const PROBE_THROTTLE_DELAY_MS = 5000; // RFC 6762 § 8.1
+const PROBE_FAILURE_ERROR_MS = 60000; // RFC 6762 § 9 step 5
+/** Default number of unsolicited announcements; RFC 6762 § 8.3 requires at least 2 and allows up to 8. */
 export const MDNS_ANNOUNCE_DEFAULT_COUNT = 8;
-const ANNOUNCE_MIN_COUNT = 2; // RFC 6762 §8.3
-const ANNOUNCE_MAX_COUNT = 8; // RFC 6762 §8.3
-const ANNOUNCE_FIRST_INTERVAL_MS = 1000; // RFC 6762 §8.3: one second, then doubling
-const RESPONSE_MIN_DELAY_MS = 20; // RFC 6762 §6
-const RESPONSE_MAX_DELAY_MS = 120; // RFC 6762 §6
+const ANNOUNCE_MIN_COUNT = 2; // RFC 6762 § 8.3
+const ANNOUNCE_MAX_COUNT = 8; // RFC 6762 § 8.3
+const ANNOUNCE_FIRST_INTERVAL_MS = 1000; // RFC 6762 § 8.3: one second, then doubling
+const RESPONSE_MIN_DELAY_MS = 20; // RFC 6762 § 6
+const RESPONSE_MAX_DELAY_MS = 120; // RFC 6762 § 6
 const MAX_PROBING_QUERIES = 16; // Queries kept while probing, answered when probing succeeds
-const TRUNCATED_MIN_DELAY_MS = 400; // RFC 6762 §6, §7.2
-const TRUNCATED_MAX_DELAY_MS = 500; // RFC 6762 §6, §7.2
-const MULTICAST_MIN_INTERVAL_MS = 1000; // RFC 6762 §6
-const PROBE_DEFENSE_MIN_INTERVAL_MS = 250; // RFC 6762 §6
-const LEGACY_UNICAST_MAX_TTL = 10; // RFC 6762 §6.7
+const TRUNCATED_MIN_DELAY_MS = 400; // RFC 6762 § 6, § 7.2
+const TRUNCATED_MAX_DELAY_MS = 500; // RFC 6762 § 6, § 7.2
+const MULTICAST_MIN_INTERVAL_MS = 1000; // RFC 6762 § 6
+const PROBE_DEFENSE_MIN_INTERVAL_MS = 250; // RFC 6762 § 6
+const LEGACY_UNICAST_MAX_TTL = 10; // RFC 6762 § 6.7
 const GOODBYE_CLOSE_DELAY_MS = 100;
 
 /**
@@ -95,7 +95,7 @@ export interface MdnsResponderOptions {
   hostNameProvider?: () => string | undefined;
   /** Alias host label (without `.local`) also claimed for the addresses, given up on conflict. Omitted or `false` disables it. */
   alias?: string | false;
-  /** Service instance name (RFC 6763 §4.1.1): user friendly Net-Unicode text, at most 63 UTF-8 bytes. */
+  /** Service instance name (RFC 6763 § 4.1.1): user friendly Net-Unicode text, at most 63 UTF-8 bytes. */
   instanceName: string;
   /** Service types as `_service._tcp` or `_service._udp`. */
   services: string[];
@@ -109,7 +109,7 @@ export interface MdnsResponderOptions {
   enableIpv6?: boolean;
   /** Interval in ms between two checks of the interface addresses, 0 disables it. Defaults to {@link MDNS_ADVERTISE_DEFAULT_ADDRESS_CHECK_MS}. */
   addressCheckIntervalMs?: number;
-  /** Number of unsolicited announcements, 2..8 (RFC 6762 §8.3): one second apart, then doubling. Defaults to {@link MDNS_ANNOUNCE_DEFAULT_COUNT}. */
+  /** Number of unsolicited announcements, 2..8 (RFC 6762 § 8.3): one second apart, then doubling. Defaults to {@link MDNS_ANNOUNCE_DEFAULT_COUNT}. */
   announceCount?: number;
   /** mDNS UDP port. Defaults to 5353; only tests should change it. */
   mdnsPort?: number;
@@ -121,7 +121,7 @@ export interface MdnsResponderOptions {
 export interface MdnsResponderEvents {
   /** The records have been announced (first packet of each announcement sequence). */
   announced: [];
-  /** A name was in use by another host and has been changed (RFC 6762 §9): the application should store the new name. */
+  /** A name was in use by another host and has been changed (RFC 6762 § 9): the application should store the new name. */
   nameChanged: [kind: 'host' | 'instance', oldName: string, newName: string];
   /** The alias was in use by another host and has been given up. */
   aliasLost: [alias: string];
@@ -132,7 +132,7 @@ export interface MdnsResponderEvents {
 /** A socket family of the advertiser. */
 export type MdnsResponderFamily = 'ipv4' | 'ipv6';
 
-/** The unique names the advertiser claims by probing (RFC 6762 §8.1). */
+/** The unique names the advertiser claims by probing (RFC 6762 § 8.1). */
 type ClaimKind = 'host' | 'alias' | 'instance';
 
 /** The state of a claim: being probed, owned (probed and announced) or lost (alias only). */
@@ -150,7 +150,7 @@ export interface MdnsResponderRecord {
   ttl: number;
   /** Uncompressed rdata. */
   rdata: Buffer;
-  /** Unique (cache-flush) or shared record (RFC 6762 §2). */
+  /** Unique (cache-flush) or shared record (RFC 6762 § 2). */
   unique: boolean;
   /** The claim a unique record belongs to. */
   claim?: ClaimKind;
@@ -175,7 +175,7 @@ interface ParsedRecord {
   rdata: Buffer;
 }
 
-/** A decoded message with raw uncompressed rdata, needed to compare records (RFC 6762 §8.2, §9). */
+/** A decoded message with raw uncompressed rdata, needed to compare records (RFC 6762 § 8.2, § 9). */
 interface ParsedMessage {
   id: number;
   qr: number;
@@ -188,7 +188,7 @@ interface ParsedMessage {
   additionals: ParsedRecord[];
 }
 
-/** Pending multicast answers of one socket, aggregated until sent (RFC 6762 §6.4). */
+/** Pending multicast answers of one socket, aggregated until sent (RFC 6762 § 6.4). */
 interface MulticastBatch {
   answers: Map<string, MdnsResponderRecord>;
   additionals: Map<string, MdnsResponderRecord>;
@@ -196,7 +196,7 @@ interface MulticastBatch {
   timer?: NodeJS.Timeout;
 }
 
-/** A query with the TC bit waiting for its Known-Answer packets (RFC 6762 §7.2). */
+/** A query with the TC bit waiting for its Known-Answer packets (RFC 6762 § 7.2). */
 interface TruncatedQuery {
   family: MdnsResponderFamily;
   message: ParsedMessage;
@@ -239,7 +239,7 @@ class MdnsResponderSocket extends Mdns {
    * Sends a packet best-effort: a destination that cannot be reached loses that packet and does not fail the socket.
    *
    * @remarks
-   * A unicast reply (RFC 6762 §5.4, §6.7) goes to the address of the querier, which may have left the link since
+   * A unicast reply (RFC 6762 § 5.4, § 6.7) goes to the address of the querier, which may have left the link since
    * its query (EHOSTUNREACH, ENETUNREACH, EHOSTDOWN). mDNS has no delivery guarantee: the querier asks again.
    *
    * @param {Buffer} msg - The packet.
@@ -261,13 +261,13 @@ class MdnsResponderSocket extends Mdns {
 /**
  * RFC 6762 (mDNS) and RFC 6763 (DNS-SD) responder that advertises DNS-SD services on one interface, over IPv4 and IPv6.
  *
- * It claims its unique names by probing (§8.1, §8.2, §9), announces its records (§8.3), answers queries (§5.4, §6, §7)
- * with known-answer suppression, negative NSEC answers, additional records and unicast replies, re-announces on changes (§8.4)
- * and sends goodbyes on stop (§10.1). Every A and AAAA record is sent on both the IPv4 and the IPv6 socket (§6.2).
+ * It claims its unique names by probing (RFC 6762 § 8.1, § 8.2, § 9), announces its records (RFC 6762 § 8.3), answers queries (RFC 6762 § 5.4, § 6, § 7)
+ * with known-answer suppression, negative NSEC answers, additional records and unicast replies, re-announces on changes (RFC 6762 § 8.4)
+ * and sends goodbyes on stop (RFC 6762 § 10.1). Every A and AAAA record is sent on both the IPv4 and the IPv6 socket (RFC 6762 § 6.2).
  *
  * @remarks
  * Each instance advertises one interface. Multiple instances do not guarantee receive isolation: standard Node/Bun
- * sockets omit receiving-interface metadata. Source/IPv6-zone checks are best-effort; strict link scoping (§14)
+ * sockets omit receiving-interface metadata. Source/IPv6-zone checks are best-effort; strict link scoping (RFC 6762 § 14)
  * requires a transport supplying handlePacket context. Conflict-resolved names are independent per instance.
  */
 export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
@@ -362,7 +362,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     if (!codec) throw new Error('MdnsResponder: at least one of IPv4 and IPv6 must be enabled');
     this.codec = codec;
     this.readAddresses();
-    // RFC 6762 §8.2 and §17: each unique name's complete proposal must fit together.
+    // RFC 6762 § 8.2 and § 17: each unique name's complete proposal must fit together.
     for (const kind of ['host', 'alias', 'instance'] as const) {
       for (const name of this.claimNames(kind)) {
         const authorities = this.proposedRecords([kind]).filter((record) => sameName(record.name, name));
@@ -425,7 +425,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     for (const family of this.families()) {
       this.firstOnPort[family] = await isFirstOnPort(family === 'ipv4' ? 'udp4' : 'udp6', this.mdnsPort);
       if (!this.firstOnPort[family])
-        this.sockets[family]?.log.info(`Another mDNS responder is bound to ${family} port ${this.mdnsPort}: probing without unicast responses (RFC 6762 §15.1)`);
+        this.sockets[family]?.log.info(`Another mDNS responder is bound to ${family} port ${this.mdnsPort}: probing without unicast responses (RFC 6762 § 15.1)`);
     }
     if (this.stopped) return;
     await Promise.all(this.families().map(async (family) => this.startSocket(family)));
@@ -441,7 +441,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Sends the goodbye packets (RFC 6762 §10.1) and closes the sockets.
+   * Sends the goodbye packets (RFC 6762 § 10.1) and closes the sockets.
    *
    * @returns {Promise<void>} Resolves when the sockets are closed.
    */
@@ -473,8 +473,8 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Changes the port and/or the TXT entries and re-announces the records (RFC 6762 §8.4). No new probe is needed.
-   * Do not update more than ten times per minute (RFC 6762 §8.4).
+   * Changes the port and/or the TXT entries and re-announces the records (RFC 6762 § 8.4). No new probe is needed.
+   * Do not update more than ten times per minute (RFC 6762 § 8.4).
    *
    * @param {{ port?: number; txt?: string[] }} changes - The new port and/or TXT entries.
    * @throws {Error} If a new value is invalid; the previous values are kept.
@@ -527,13 +527,13 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
    * @throws {Error} If an option is invalid.
    */
   private validateOptions(): void {
-    // Host labels use an ASCII LDH API policy; RFC 6763 §4.1.1 instance labels allow punctuation.
+    // Host labels use an ASCII LDH API policy; RFC 6763 § 4.1.1 instance labels allow punctuation.
     const hostLabel = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
     if (!hostLabel.test(this.hostBase)) throw new Error(`MdnsResponder: invalid host name ${this.hostBase}`);
     if (this.aliasLabel !== undefined && !hostLabel.test(this.aliasLabel)) throw new Error(`MdnsResponder: invalid alias ${this.aliasLabel}`);
     const invalidInstance = !this.instanceBase || hasControlCharacters(this.instanceBase) || Buffer.byteLength(this.instanceBase) > 63;
     if (invalidInstance) throw new Error(`MdnsResponder: invalid instance name ${this.instanceBase}`);
-    // RFC 6763 §7.1: subtype labels need not begin with an underscore.
+    // RFC 6763 § 7.1: subtype labels need not begin with an underscore.
     for (const subtype of this.options.subtypes ?? []) {
       if (!subtype || Buffer.byteLength(subtype) > 63) throw new Error(`MdnsResponder: invalid subtype ${subtype}`);
     }
@@ -544,7 +544,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
       if (!validShape || !hasLetter || service.includes('--')) throw new Error(`MdnsResponder: invalid service ${service}`);
     }
     if (!Number.isInteger(this.port) || this.port < 1 || this.port > 65535) throw new Error(`MdnsResponder: invalid port ${this.port}`);
-    // RFC 6763 §6.1 / §6.4: 255-byte strings, nonempty printable ASCII keys, no duplicate keys.
+    // RFC 6763 § 6.1, § 6.4: 255-byte strings, nonempty printable ASCII keys, no duplicate keys.
     const keys = new Set<string>();
     for (const entry of this.txt) {
       if (Buffer.byteLength(entry) > 255) throw new Error(`MdnsResponder: TXT entry too long ${entry}`);
@@ -555,7 +555,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
       if (keys.has(canonical)) throw new Error('MdnsResponder: duplicate TXT key');
       keys.add(canonical);
     }
-    // RFC 6762 §17 discourages fragmentation. Our implementation caps records at the Ethernet payload.
+    // RFC 6762 § 17 discourages fragmentation. Our implementation caps records at the Ethernet payload.
     // This is an implementation limit, not the RFC's absolute 9000-byte fragmented-packet ceiling.
     for (const service of this.services) {
       const name = `${escapeLabel(this.instanceLabel)}.${service}.local`;
@@ -583,7 +583,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     this.ipv6Addresses = infos.filter((info) => info.family === 'IPv6' && this.options.addressFamily !== 'ipv4').map((info) => info.address.split('%')[0]);
   }
 
-  /** Re-probes and re-announces when the interface addresses change (RFC 6762 §8). */
+  /** Re-probes and re-announces when the interface addresses change (RFC 6762 § 8). */
   private checkAddresses(): void {
     const previousHost = this.hostName;
     const previous = this.activeRecords();
@@ -594,7 +594,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
         this.log.error('Ignoring invalid host name from hostNameProvider');
         return;
       }
-      // RFC 6762 §9: preserve a conflict-resolved name until the application identity actually changes.
+      // RFC 6762 § 9: preserve a conflict-resolved name until the application identity actually changes.
       if (nextHost !== this.providerHostLabel) {
         this.providerHostLabel = nextHost;
         this.hostBase = nextHost;
@@ -604,8 +604,8 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     }
     this.readAddresses();
     if (previousHost === this.hostName && before === [...this.ipv4Addresses, ...this.ipv6Addresses].join(',')) return;
-    // RFC 6762 §8.4: address updates retain name ownership; cache-flush replaces old RDATA.
-    // A changed host identity is a new claim and must complete §8.1 probing before publication.
+    // RFC 6762 § 8.4: address updates retain name ownership; cache-flush replaces old RDATA.
+    // A changed host identity is a new claim and must complete RFC 6762 § 8.1 probing before publication.
     if (previousHost !== this.hostName) {
       for (const family of this.families()) this.sendMulticast(family, previous, [], 0);
       for (const [kind, state] of this.claims) if (state !== 'lost') this.claims.set(kind, 'probing');
@@ -613,7 +613,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     } else if ([...this.claims.values()].includes('probing')) {
       this.startProbing();
     } else {
-      // §10.1: an RRSet removed entirely needs a goodbye; no replacement can flush it.
+      // RFC 6762 § 10.1: an RRSet removed entirely needs a goodbye; no replacement can flush it.
       const current = this.activeRecords();
       const removed = previous.filter((record) => !current.some((candidate) => sameRrset(record, candidate)));
       for (const family of this.families()) this.sendMulticast(family, removed, [], 0);
@@ -654,7 +654,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
    */
   private buildRecords(): MdnsResponderRecord[] {
     const records: MdnsResponderRecord[] = [];
-    // RFC 6762 §6.2 / §10: publish both address families with host TTLs, independently of transport.
+    // RFC 6762 § 6.2, § 10: publish both address families with host TTLs, independently of transport.
     const addressNames: [string, ClaimKind][] = [[this.hostName, 'host']];
     if (this.aliasLabel) addressNames.push([`${this.aliasLabel}.local`, 'alias']);
     for (const [name, claim] of addressNames) {
@@ -666,8 +666,8 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
       if (this.ipv6Addresses.length > 0) types.push(DnsRecordType.AAAA);
       if (types.length > 0) records.push({ name, type: DnsRecordType.NSEC, ttl: MDNS_HOST_RECORD_TTL, rdata: this.encodeNsecRdata(name, types), unique: true, claim });
     }
-    const txtRdata = this.txt.length > 0 ? this.codec.encodeTxtRdata(this.txt) : Buffer.from([0]); // RFC 6763 §6.1: an empty TXT is a single zero byte
-    // RFC 6763 §4 / §5 / §6 / §9: PTR browsing, SRV endpoint, mandatory TXT, and type enumeration.
+    const txtRdata = this.txt.length > 0 ? this.codec.encodeTxtRdata(this.txt) : Buffer.from([0]); // RFC 6763 § 6.1: an empty TXT is a single zero byte
+    // RFC 6763 § 4, § 5, § 6, § 9: PTR browsing, SRV endpoint, mandatory TXT, and type enumeration.
     for (const service of this.services) {
       const serviceName = `${service}.local`;
       const instance = `${escapeLabel(this.instanceLabel)}.${serviceName}`;
@@ -694,7 +694,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
         { name: SERVICES_ENUMERATION_NAME, type: DnsRecordType.PTR, ttl: MDNS_OTHER_RECORD_TTL, rdata: this.codec.encodeDnsName(serviceName), unique: false, target: serviceName },
       );
     }
-    // RFC 6763 §7.1: subtype PTRs point at the same base-service instance, not a new SRV/TXT owner.
+    // RFC 6763 § 7.1: subtype PTRs point at the same base-service instance, not a new SRV/TXT owner.
     for (const service of this.services) {
       const instance = `${escapeLabel(this.instanceLabel)}.${service}.local`;
       for (const subtype of this.options.subtypes ?? []) {
@@ -712,21 +712,21 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Encodes the rdata of a restricted form NSEC record (RFC 6762 §6.1): next domain name is the own name, block 0.
+   * Encodes the rdata of a restricted form NSEC record (RFC 6762 § 6.1): next domain name is the own name, block 0.
    *
    * @param {string} name - The record name.
    * @param {DnsRecordType[]} types - The types that exist for the name (all below 256).
    * @returns {Buffer} The rdata.
    */
   private encodeNsecRdata(name: string, types: DnsRecordType[]): Buffer {
-    // RFC 6762 §6.1: one bitmap window; synthesized NSEC deliberately omits its own type bit.
+    // RFC 6762 § 6.1: one bitmap window; synthesized NSEC deliberately omits its own type bit.
     const bitmap = Buffer.alloc(Math.floor(Math.max(...types) / 8) + 1);
     for (const type of types) bitmap[Math.floor(type / 8)] |= 0x80 >> (type % 8);
     return Buffer.concat([this.codec.encodeDnsName(name), Buffer.from([0, bitmap.length]), bitmap]);
   }
 
   // --------------------------------------------------------------------------------------------
-  // Probing (RFC 6762 §8.1, §8.2, §9) and announcing (§8.3)
+  // Probing (RFC 6762 § 8.1, § 8.2, § 9) and announcing (RFC 6762 § 8.3)
   // --------------------------------------------------------------------------------------------
 
   /**
@@ -762,12 +762,12 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     this.probesSent++;
     this.log.debug(`Probe ${this.probesSent}/${PROBE_COUNT} for ${names.join(', ')}`);
     for (const family of this.families()) {
-      // RFC 6762 §8.1: QU probes, unless another responder is bound first to the port and would receive the unicast answers (§15.1)
+      // RFC 6762 § 8.1: QU probes, unless another responder is bound first to the port and would receive the unicast answers (RFC 6762 § 15.1)
       const questions = names.map((name) => ({ name, type: DnsRecordType.ANY, qclass: DnsClass.IN, qu: this.firstOnPort[family] }));
       const packet = this.buildPacket({ id: 0, flags: 0, questions, answers: [], authorities: proposed, additionals: [], legacy: false });
       if (packet.length <= MDNS_MAX_MESSAGE_LENGTH) this.transmit(family, packet, this.multicastAddress(family), this.mdnsPort);
       else {
-        // RFC 6762 §8.2 requires all proposed records for a name together for tiebreaking.
+        // RFC 6762 § 8.2 requires all proposed records for a name together for tiebreaking.
         // Reject oversized claims at construction rather than fragmenting their authority RRSet.
         for (const question of questions) {
           const authorities = proposed.filter((record) => sameName(record.name, question.name));
@@ -784,7 +784,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Returns the records proposed in the Authority section of the probes (RFC 6762 §8.2): all the unique records except NSEC.
+   * Returns the records proposed in the Authority section of the probes (RFC 6762 § 8.2): all the unique records except NSEC.
    *
    * @param {ClaimKind[]} kinds - The claims being probed.
    * @returns {MdnsResponderRecord[]} The proposed records.
@@ -803,7 +803,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
       `Probing succeeded: host ${CYAN}${this.hostName}${nf}${this.aliasName ? ` (alias ${CYAN}${this.aliasName}${nf})` : ''} instance ${CYAN}${this.instanceLabel}${nf} service ${CYAN}${this.services.join(', ')}${nf}`,
     );
     this.startAnnouncing();
-    // Queries received while probing could not be answered (RFC 6762 §8.1): answer them now, by unicast to on-link queriers.
+    // Queries received while probing could not be answered (RFC 6762 § 8.1): answer them now, by unicast to on-link queriers.
     const queued = this.probingQueries.splice(0);
     for (const { family, message, rinfo } of queued) {
       this.log.debug(`Answering query from ${BLUE}${rinfo.address}${nf}:${BLUE}${rinfo.port}${nf} (${family}) received while probing`);
@@ -812,7 +812,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Handles a conflict found while probing (RFC 6762 §8.1, §9): gives up the alias or renames the host or the instance, then probes again.
+   * Handles a conflict found while probing (RFC 6762 § 8.1, § 9): gives up the alias or renames the host or the instance, then probes again.
    *
    * @param {ClaimKind} kind - The conflicting claim.
    */
@@ -866,7 +866,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     this.startProbing();
   }
 
-  /** Starts an announcement sequence: announceCount unsolicited responses, one second apart, then doubling (RFC 6762 §8.3). */
+  /** Starts an announcement sequence: announceCount unsolicited responses, one second apart, then doubling (RFC 6762 § 8.3). */
   private startAnnouncing(): void {
     this.cancelAnnouncing();
     const announce = (index: number): void => {
@@ -941,7 +941,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     if (this.stopped) return;
     if (context?.interfaceName && context.interfaceName !== this.interfaceName) return;
     const direct = context?.destinationAddress !== undefined && context.destinationAddress.split('%')[0].toLowerCase() !== this.multicastAddress(family);
-    // RFC 6762 §5.5, §11: subnet checks apply to direct unicast, never to received multicast.
+    // RFC 6762 § 5.5, § 11: subnet checks apply to direct unicast, never to received multicast.
     if (direct && !this.isOnLink(rinfo.address)) return;
     if (this.options.restrictInterfacePackets) {
       const [source, zone] = rinfo.address.split('%');
@@ -958,23 +958,23 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
       this.log.debug(`Ignoring malformed packet from ${rinfo.address}: ${getErrorMessage(error)}`);
       return;
     }
-    if (message.opcode !== 0 || message.rcode !== 0) return; // RFC 6762 §18.3, §18.11
+    if (message.opcode !== 0 || message.rcode !== 0) return; // RFC 6762 § 18.3, § 18.11
     if (message.qr === 1) {
-      // §6: unsolicited unicast responses are not accepted; this responder queries only while probing.
+      // RFC 6762 § 6: unsolicited unicast responses are not accepted; this responder queries only while probing.
       if (direct && (!this.probeWindowOpen || !this.firstOnPort[family])) return;
       this.handleResponse(family, message, rinfo);
     } else this.handleQuery(family, message, rinfo, direct);
   }
 
   /**
-   * Handles a response: conflicts (RFC 6762 §6.6, §8.1, §9), TTL corrections (§6.6) and duplicate answer suppression (§7.4).
+   * Handles a response: conflicts (RFC 6762 § 6.6, § 8.1, § 9), TTL corrections (RFC 6762 § 6.6) and duplicate answer suppression (RFC 6762 § 7.4).
    *
    * @param {MdnsResponderFamily} family - The socket that received it.
    * @param {ParsedMessage} message - The response.
    * @param {dgram.RemoteInfo} rinfo - Sender address information.
    */
   private handleResponse(family: MdnsResponderFamily, message: ParsedMessage, rinfo: dgram.RemoteInfo): void {
-    if (rinfo.port !== this.mdnsPort) return; // RFC 6762 §6: responses must come from the mDNS port
+    if (rinfo.port !== this.mdnsPort) return; // RFC 6762 § 6: responses must come from the mDNS port
     const all = this.buildRecords();
     const active = this.activeRecords();
     const conflicts = new Set<ClaimKind>();
@@ -982,19 +982,19 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
       const kind = this.claimOf(received.name);
       const state = kind ? this.claims.get(kind) : undefined;
       if (kind && state === 'probing' && this.probeWindowOpen) {
-        // RFC 6762 §8.1: any record with a probed name, of any type, is a conflict unless identical to ours
+        // RFC 6762 § 8.1: any record with a probed name, of any type, is a conflict unless identical to ours
         if (!all.some((record) => sameRecord(record, received))) conflicts.add(kind);
       } else if (kind && state === 'owned') {
-        // RFC 6762 §9: a record with the same name, type and class but different rdata is a conflict
+        // RFC 6762 § 9: a record with the same name, type and class but different rdata is a conflict
         const mine = active.filter((record) => record.unique && sameName(record.name, received.name) && record.type === received.type);
         if (mine.length > 0 && received.rrclass === DnsClass.IN && !mine.some((record) => sameRecord(record, received))) conflicts.add(kind);
       }
       const identical = active.find((record) => sameRecord(record, received));
       if (!identical) continue;
-      // RFC 6762 §7.4: duplicate answer suppression
+      // RFC 6762 § 7.4: duplicate answer suppression
       const batch = this.batches[family];
       if (batch && received.ttl >= identical.ttl) batch.answers.delete(recordKey(identical));
-      // RFC 6762 §6.6: correct a TTL lower than half of ours
+      // RFC 6762 § 6.6: correct a TTL lower than half of ours
       if (received.ttl < identical.ttl / 2) this.queueMulticast(family, [identical], [], randomInt(RESPONSE_MIN_DELAY_MS, RESPONSE_MAX_DELAY_MS), MULTICAST_MIN_INTERVAL_MS);
     }
     for (const kind of conflicts) {
@@ -1010,12 +1010,12 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Handles a query: probe tiebreaking (RFC 6762 §8.2), truncated queries (§7.2) and answers.
+   * Handles a query: probe tiebreaking (RFC 6762 § 8.2), truncated queries (RFC 6762 § 7.2) and answers.
    *
    * @param {MdnsResponderFamily} family - The socket that received it.
    * @param {ParsedMessage} message - The query.
    * @param {dgram.RemoteInfo} rinfo - Sender address information.
-   * @param {boolean} [direct] - Whether the query arrived by direct unicast (RFC 6762 §5.5).
+   * @param {boolean} [direct] - Whether the query arrived by direct unicast (RFC 6762 § 5.5).
    */
   private handleQuery(family: MdnsResponderFamily, message: ParsedMessage, rinfo: dgram.RemoteInfo, direct = false): void {
     if (direct) for (const question of message.questions) question.qu = true;
@@ -1026,7 +1026,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     }
     const key = `${family}|${rinfo.address}|${rinfo.port}`;
     if (message.questions.length === 0) {
-      // RFC 6762 §7.2: a Known-Answer continuation packet
+      // RFC 6762 § 7.2: a Known-Answer continuation packet
       const pending = this.truncatedQueries.get(key);
       if (!pending) return;
       pending.knownAnswers.push(...message.answers);
@@ -1044,7 +1044,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * (Re)schedules the answer 400-500 ms after the last TC-set packet (RFC 6762 §7.2).
+   * (Re)schedules the answer 400-500 ms after the last TC-set packet (RFC 6762 § 7.2).
    *
    * @param {string} key - The query key.
    * @param {TruncatedQuery} pending - The pending query.
@@ -1061,7 +1061,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Returns true when a simultaneous probe wins the tiebreak against one of our claims being probed (RFC 6762 §8.2).
+   * Returns true when a simultaneous probe wins the tiebreak against one of our claims being probed (RFC 6762 § 8.2).
    *
    * @param {ParsedMessage} message - The probe query.
    * @returns {boolean} True if we lost.
@@ -1085,7 +1085,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   // --------------------------------------------------------------------------------------------
 
   /**
-   * Answers a query (RFC 6762 §5.4, §6, §6.1, §6.2, §6.5, §6.7, §7.1; RFC 6763 §12).
+   * Answers a query (RFC 6762 § 5.4, § 6, § 6.1, § 6.2, § 6.5, § 6.7, § 7.1; RFC 6763 § 12).
    *
    * @param {MdnsResponderFamily} family - The socket that received the query.
    * @param {ParsedMessage} message - The query.
@@ -1115,7 +1115,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
         (record) => sameName(record.name, question.name) && (question.type === DnsRecordType.ANY ? record.type !== DnsRecordType.NSEC : record.type === question.type),
       );
       if (matches.length === 0 && question.type !== DnsRecordType.ANY) {
-        // RFC 6762 §6.1: negative answer for a type that does not exist on a name we own
+        // RFC 6762 § 6.1: negative answer for a type that does not exist on a name we own
         matches = active.filter((record) => record.type === DnsRecordType.NSEC && sameName(record.name, question.name));
       }
       for (const record of matches) {
@@ -1123,7 +1123,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
         if (question.qu) unicastRequested.add(recordKey(record));
       }
     }
-    // RFC 6762 §7.1: known-answer suppression
+    // RFC 6762 § 7.1: known-answer suppression
     const isKnown = (record: MdnsResponderRecord): boolean => knownAnswers.some((known) => sameRecord(record, known) && known.ttl >= record.ttl / 2);
     const matched = answers.size;
     for (const [key, record] of answers) if (isKnown(record)) answers.delete(key);
@@ -1142,7 +1142,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     const additionals = this.additionalRecords(answerList, active).filter((record) => !isKnown(record));
     const legacy = rinfo.port !== this.mdnsPort;
     if (legacy) {
-      // RFC 6762 §6.7: conventional unicast response to the source port, with the query ID and question
+      // RFC 6762 § 6.7: conventional unicast response to the source port, with the query ID and question
       if (!this.isOnLink(rinfo.address)) return;
       const packets = this.buildPackets(message.id, message.questions, answerList, additionals, true);
       for (const packet of packets) this.transmit(family, packet, this.unicastAddress(rinfo.address), rinfo.port);
@@ -1155,13 +1155,13 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     const multicast: MdnsResponderRecord[] = [];
     const onLink = this.isOnLink(rinfo.address);
     // Unicast copy to every on-link querier other than this host: multicast answers can be lost on Wi-Fi, and the querier
-    // accepts a unicast answer to an open question from an on-link source (RFC 6762 §6.7, §11). It bypasses the multicast rate limit.
+    // accepts a unicast answer to an open question from an on-link source (RFC 6762 § 6.7, § 11). It bypasses the multicast rate limit.
     const unicastCopy = onLink && !this.isOwnAddress(rinfo.address);
     for (const record of answerList) {
       const last = this.lastMulticast[family].get(recordKey(record));
       const recentlyMulticast = last !== undefined && now - last < (record.ttl * 1000) / 4;
       if (unicastRequested.has(recordKey(record)) && onLink) {
-        // RFC 6762 §5.4: unicast reply, but multicast when not multicast within a quarter of the TTL (probe defenses get both)
+        // RFC 6762 § 5.4: unicast reply, but multicast when not multicast within a quarter of the TTL (probe defenses get both)
         if (recentlyMulticast || isDefense || unicastCopy) unicast.push(record);
         if (!recentlyMulticast) multicast.push(record);
       } else {
@@ -1192,7 +1192,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Returns the additional records of an answer (RFC 6763 §12, RFC 6762 §6.1, §6.2).
+   * Returns the additional records of an answer (RFC 6763 § 12, RFC 6762 § 6.1, § 6.2).
    *
    * @param {MdnsResponderRecord[]} answers - The answer records.
    * @param {MdnsResponderRecord[]} active - The active records.
@@ -1215,7 +1215,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
       } else if (record.type === DnsRecordType.SRV && record.target) {
         addNamed(record.target, [DnsRecordType.A, DnsRecordType.AAAA]);
       } else if (record.type === DnsRecordType.A || record.type === DnsRecordType.AAAA) {
-        addNamed(record.name, [DnsRecordType.A, DnsRecordType.AAAA]); // RFC 6762 §6.2: fate sharing of both address families
+        addNamed(record.name, [DnsRecordType.A, DnsRecordType.AAAA]); // RFC 6762 § 6.2: fate sharing of both address families
       }
     }
     // The NSEC of every unique name in the response, so the querier knows the other types do not exist
@@ -1229,13 +1229,13 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   // --------------------------------------------------------------------------------------------
 
   /**
-   * Queues multicast answers, aggregated with the pending ones (RFC 6762 §6.4), and sends them after the delay.
+   * Queues multicast answers, aggregated with the pending ones (RFC 6762 § 6.4), and sends them after the delay.
    *
    * @param {MdnsResponderFamily} family - The socket to send from.
    * @param {MdnsResponderRecord[]} answers - The answer records.
    * @param {MdnsResponderRecord[]} additionals - The additional records.
    * @param {number} delay - The delay in ms (0 sends now).
-   * @param {number} minInterval - The minimum interval since the last multicast of a record (RFC 6762 §6).
+   * @param {number} minInterval - The minimum interval since the last multicast of a record (RFC 6762 § 6).
    */
   private queueMulticast(family: MdnsResponderFamily, answers: MdnsResponderRecord[], additionals: MdnsResponderRecord[], delay: number, minInterval: number): void {
     let batch = this.batches[family];
@@ -1251,7 +1251,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Sends the pending multicast answers of a socket, skipping the records multicast too recently (RFC 6762 §6).
+   * Sends the pending multicast answers of a socket, skipping the records multicast too recently (RFC 6762 § 6).
    *
    * @param {MdnsResponderFamily} family - The socket.
    */
@@ -1264,7 +1264,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     /* v8 ignore next - stop() clears the batch timers and no packet is handled after stop */
     if (this.stopped) return;
     const now = Date.now();
-    // RFC 6762 §6 / §10.2: suppress whole recently sent RRSets, never individual unique siblings.
+    // RFC 6762 § 6, § 10.2: suppress whole recently sent RRSets, never individual unique siblings.
     const eligible = (record: MdnsResponderRecord): boolean => {
       const siblings = record.unique ? this.completeRrsets([record]) : [record];
       return siblings.every((sibling) => {
@@ -1274,10 +1274,10 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     };
     const answers = [...batch.answers.values()].filter((record) => batch.minInterval === PROBE_DEFENSE_MIN_INTERVAL_MS || eligible(record));
     if (answers.length < batch.answers.size)
-      this.log.debug(`Multicast answers (${family}): ${answers.length} sent, ${batch.answers.size - answers.length} rate limited (RFC 6762 §6)`);
+      this.log.debug(`Multicast answers (${family}): ${answers.length} sent, ${batch.answers.size - answers.length} rate limited (RFC 6762 § 6)`);
     if (answers.length === 0) return;
     const answerKeys = new Set(answers.map(recordKey));
-    // RFC 6763 §12: additionals are an optimization; they must not hold up eligible answers.
+    // RFC 6763 § 12: additionals are an optimization; they must not hold up eligible answers.
     const additionals = [...batch.additionals.values()].filter((record) => !answerKeys.has(recordKey(record)) && eligible(record));
     this.sendMulticast(family, answers, additionals, undefined, batch.minInterval);
   }
@@ -1289,7 +1289,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
    * @param {MdnsResponderRecord[]} answers - The answer records.
    * @param {MdnsResponderRecord[]} additionals - The additional records.
    * @param {number} [ttl] - A TTL overriding the records TTL (0 for goodbye packets).
-   * @param {number} [minInterval] - Minimum multicast interval; 250 ms only for probe defense (§6).
+   * @param {number} [minInterval] - Minimum multicast interval; 250 ms only for probe defense (RFC 6762 § 6).
    */
   private sendMulticast(
     family: MdnsResponderFamily,
@@ -1301,12 +1301,12 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     if (answers.length === 0) return;
     const fullAnswers = ttl === undefined ? this.completeRrsets(answers) : answers;
     const fullAdditionals = ttl === undefined ? this.completeRrsets(additionals) : additionals;
-    // RFC 6762 §10.1: goodbyes withdraw immediately and must not be merged with positive answers.
+    // RFC 6762 § 10.1: goodbyes withdraw immediately and must not be merged with positive answers.
     if (ttl === 0) {
       for (const packet of this.buildPackets(0, [], fullAnswers, fullAdditionals, false, ttl)) this.transmit(family, packet, this.multicastAddress(family), this.mdnsPort);
       return;
     }
-    // RFC 6762 §6.4: one pending entry per record merges repeated requests during the rate-limit window.
+    // RFC 6762 § 6.4: one pending entry per record merges repeated requests during the rate-limit window.
     const pending = this.pendingMulticast[family];
     for (const [records, answer] of [
       [fullAnswers, true],
@@ -1322,7 +1322,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Sends eligible complete RRSets and schedules one timer for the remaining records (§6, §6.4, §10.2).
+   * Sends eligible complete RRSets and schedules one timer for the remaining records (RFC 6762 § 6, § 6.4, § 10.2).
    * @param {MdnsResponderFamily} family - Socket family.
    */
   private flushPendingMulticast(family: MdnsResponderFamily): void {
@@ -1366,7 +1366,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Expands selected unique records to their complete current RRSets (RFC 6762 §10.2).
+   * Expands selected unique records to their complete current RRSets (RFC 6762 § 10.2).
    * @param {MdnsResponderRecord[]} records - Selected records.
    * @returns {MdnsResponderRecord[]} Deduplicated records including every owned sibling.
    */
@@ -1379,14 +1379,14 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Builds response bursts without losing unique RRSet members (RFC 6762 §10.2, §17).
+   * Builds response bursts without losing unique RRSet members (RFC 6762 § 10.2, § 17).
    * The sizes are those of the compressed packets, so each packet is built with the next record to check that it fits.
    *
    * @param {number} id - The message ID (0, or the query ID for legacy unicast responses).
    * @param {ParsedQuestion[]} questions - The questions to repeat (legacy unicast responses only).
    * @param {MdnsResponderRecord[]} answers - The answer records.
    * @param {MdnsResponderRecord[]} additionals - The additional records.
-   * @param {boolean} legacy - Legacy unicast response: no cache-flush bit and TTL at most 10 seconds (RFC 6762 §6.7).
+   * @param {boolean} legacy - Legacy unicast response: no cache-flush bit and TTL at most 10 seconds (RFC 6762 § 6.7).
    * @param {number} [ttl] - A TTL overriding the records TTL (0 for goodbye packets).
    * @returns {Buffer[]} The packets.
    */
@@ -1400,7 +1400,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
     const fullAnswers = ttl === undefined && !legacy ? this.completeRrsets(answers) : answers;
     const answerKeys = new Set(fullAnswers.map(recordKey));
     const fullAdditionals = (ttl === undefined && !legacy ? this.completeRrsets(additionals) : additionals).filter((record) => !answerKeys.has(recordKey(record)));
-    // RFC 6762 §10.2, §17: preserve complete unique RRSets in a burst; never discard a sibling.
+    // RFC 6762 § 10.2, § 17: preserve complete unique RRSets in a burst; never discard a sibling.
     // Legacy DNS has one response, so omit overflowing additionals and truncate answers instead.
     for (const record of fullAnswers) {
       if (build([...current, record], []).length > (legacy ? 512 : MDNS_MAX_MESSAGE_LENGTH)) {
@@ -1430,7 +1430,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Builds one packet, with its names compressed (RFC 6762 §18.14).
+   * Builds one packet, with its names compressed (RFC 6762 § 18.14).
    *
    * @param {object} parts - The packet parts.
    * @param {number} parts.id - The message ID.
@@ -1492,7 +1492,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Encodes a record, with the cache-flush bit for unique records (RFC 6762 §10.2).
+   * Encodes a record, with the cache-flush bit for unique records (RFC 6762 § 10.2).
    *
    * @param {MdnsResponderRecord} record - The record.
    * @param {boolean} legacy - Legacy unicast response: no cache-flush bit and TTL at most 10 seconds.
@@ -1502,7 +1502,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
    * @returns {Buffer} The encoded record.
    */
   private encodeRecord(record: MdnsResponderRecord, legacy: boolean, ttl: number | undefined, compression: Map<string, number>, offset: number): Buffer {
-    // RFC 6762 §6.7 / §10.2 / §18.14: legacy replies have no flush bit and no SRV target compression.
+    // RFC 6762 § 6.7, § 10.2, § 18.14: legacy replies have no flush bit and no SRV target compression.
     const recordTtl = ttl ?? (legacy ? Math.min(record.ttl, LEGACY_UNICAST_MAX_TTL) : record.ttl);
     return this.codec.encodeResourceRecord(
       { name: record.name, rtype: record.type, rclass: DnsClass.IN, flush: record.unique && !legacy, ttl: recordTtl, rdata: record.rdata },
@@ -1570,7 +1570,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Returns the rdata of a record with its names uncompressed (RFC 6762 §8.2: names must be uncompressed before comparison).
+   * Returns the rdata of a record with its names uncompressed (RFC 6762 § 8.2: names must be uncompressed before comparison).
    *
    * @param {Buffer} msg - The packet.
    * @param {DnsRecordType} type - The record type.
@@ -1639,7 +1639,7 @@ export class MdnsResponder extends EventEmitter<MdnsResponderEvents> {
   }
 
   /**
-   * Returns true when an address is on the link of the interface (RFC 6762 §5.5, §11).
+   * Returns true when an address is on the link of the interface (RFC 6762 § 5.5, § 11).
    *
    * @param {string} address - The source address.
    * @returns {boolean} True if on link.
@@ -1718,7 +1718,7 @@ function sameName(a: string, b: string): boolean {
 }
 
 /**
- * Returns the identity key of a record: name, type and rdata (RFC 6762 §9: the TTL is not part of it).
+ * Returns the identity key of a record: name, type and rdata (RFC 6762 § 9: the TTL is not part of it).
  *
  * @param {MdnsResponderRecord} record - The record.
  * @returns {string} The key.
@@ -1762,7 +1762,7 @@ function sameRecord(ours: MdnsResponderRecord, received: ParsedRecord): boolean 
 }
 
 /**
- * Compares two records in the lexicographical order of RFC 6762 §8.2: class, then type, then raw rdata bytes (unsigned).
+ * Compares two records in the lexicographical order of RFC 6762 § 8.2: class, then type, then raw rdata bytes (unsigned).
  *
  * @param {{ rrclass: DnsClass; type: DnsRecordType; rdata: Buffer }} a - A record.
  * @param {{ rrclass: DnsClass; type: DnsRecordType; rdata: Buffer }} b - A record.
@@ -1775,7 +1775,7 @@ function compareRecords(a: { rrclass: DnsClass; type: DnsRecordType; rdata: Buff
 }
 
 /**
- * Compares our proposed records with the ones of a simultaneous probe (RFC 6762 §8.2.1): both sorted, compared pairwise,
+ * Compares our proposed records with the ones of a simultaneous probe (RFC 6762 § 8.2.1): both sorted, compared pairwise,
  * and the list with records remaining wins.
  *
  * @param {MdnsResponderRecord[]} ours - Our proposed records.
@@ -1802,7 +1802,7 @@ function escapeLabel(label: string): string {
 }
 
 /**
- * Folds only ASCII letters, as required by RFC 6762 section 16.
+ * Folds only ASCII letters, as required by RFC 6762 § 16.
  * @param {string} name - DNS name or TXT key.
  * @returns {string} ASCII-folded text.
  */
@@ -1811,7 +1811,7 @@ function dnsCase(name: string): string {
 }
 
 /**
- * Tests membership in the same IN-class RRSet (RFC 6762 §10.2).
+ * Tests membership in the same IN-class RRSet (RFC 6762 § 10.2).
  * @param {MdnsResponderRecord} a - First record.
  * @param {MdnsResponderRecord} b - Second record.
  * @returns {boolean} Whether owner and type match.
@@ -1821,7 +1821,7 @@ function sameRrset(a: MdnsResponderRecord, b: MdnsResponderRecord): boolean {
 }
 
 /**
- * Rejects ASCII control characters forbidden in DNS-SD instance names (RFC 6763 §4.1.1).
+ * Rejects ASCII control characters forbidden in DNS-SD instance names (RFC 6763 § 4.1.1).
  * @param {string} value - Instance label.
  * @returns {boolean} Whether it contains a forbidden control character.
  */
@@ -1835,7 +1835,7 @@ function hasControlCharacters(value: string): boolean {
 
 /**
  * Folds embedded DNS names for equality, without changing binary payloads or probe tiebreak ordering.
- * RFC 6762 §16 applies ASCII case-insensitivity to DNS names; §8.2 tiebreaking remains raw byte order.
+ * RFC 6762 § 16 applies ASCII case-insensitivity to DNS names; RFC 6762 § 8.2 tiebreaking remains raw byte order.
  * @param {DnsRecordType} type - Resource record type.
  * @param {Buffer} rdata - Uncompressed record data.
  * @returns {Buffer} Data with ASCII letters folded only inside the embedded domain name.

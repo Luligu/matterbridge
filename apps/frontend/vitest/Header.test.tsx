@@ -27,10 +27,8 @@ vi.mock('@mui/material/MenuItem', () => ({
 }));
 
 const appSettings = vi.hoisted(() => ({
-  clearEnableMobile: vi.fn(),
   debug: false,
   enableMobile: true,
-  setEnableMobile: vi.fn(),
   toggleDebug: vi.fn(),
 }));
 vi.mock('../src/appState', () => appSettings);
@@ -40,7 +38,7 @@ vi.mock('../src/utils/localStorage', async (importOriginal) => {
   return { ...original, resetLocalStorage: vi.fn() };
 });
 
-import { clearEnableMobile, setEnableMobile, toggleDebug } from '../src/appState';
+import { toggleDebug } from '../src/appState';
 import Header from '../src/components/Header';
 import { UiContext, type UiContextType } from '../src/components/UiContext';
 import { WebSocketContext, type WebSocketContextType } from '../src/components/WebSocketProvider';
@@ -477,19 +475,14 @@ describe('Header', () => {
     expect(window.open).toHaveBeenCalledTimes(1);
   });
 
-  test.each([false, true])('should change view modes and dismiss all menus with debug=%s', (debug) => {
+  test.each([false, true])('should omit view mode items and dismiss all menus with debug=%s', (debug) => {
     appSettings.debug = debug;
     const { load, sendMessage } = renderHeader();
     load();
     sendMessage.mockClear();
     openMenu('View');
-    fireEvent.click(screen.getByRole('button', { name: 'Desktop site' }));
-    expect(clearEnableMobile).toHaveBeenCalledOnce();
-    expect(window.open).toHaveBeenLastCalledWith('/home', '_self');
-    openMenu('View');
-    fireEvent.click(screen.getByRole('button', { name: 'Mobile site' }));
-    expect(setEnableMobile).toHaveBeenCalledOnce();
-    expect(window.open).toHaveBeenLastCalledWith('/home', '_self');
+    expect(screen.queryByRole('button', { name: 'Desktop site' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mobile site' })).not.toBeInTheDocument();
     for (const submenu of ['View', 'Download', 'Reset']) {
       openMenu(submenu);
       const id = `sub-menu-${submenu.toLowerCase()}`;
