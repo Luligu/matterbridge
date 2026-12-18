@@ -456,6 +456,10 @@ A Matterbridge plugin for Fujitsu General air conditioners with an Airstage Wi-F
 
 A Matterbridge plugin for Fujitsu General air conditioners that use the FGLair app, controlled over the unit's local (LAN) mode, with the FGLair cloud for the LAN key and as a fallback.
 
+### [Xiaomi Miot robot vacuum](https://github.com/MatLuscas/matterbridge-miot-vacuum)
+
+A Matterbridge plugin that exposes a robot vacuum from Home Assistant (Xiaomi Miot integration) to Matter with rooms, cleaning modes, pause, errors and battery. Made for the JONR P20 Pro, extendable to other models.
+
 ## How to install and add a plugin with the frontend (best option)
 
 Just open the frontend on the link provided in the log, select a plugin and click install.
