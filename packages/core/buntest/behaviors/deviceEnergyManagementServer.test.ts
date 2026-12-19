@@ -50,12 +50,12 @@ describe('MatterbridgeDeviceEnergyManagementServer', () => {
   });
 
   test('PowerAdjustRequest validates the capability, the Power and Duration ranges, and the opt-out state', async () => {
-    expect(adjust(AdjustmentCause.LocalOptimization, 1_000_000, 10)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: no power adjustment capability available');
+    await expect(adjust(AdjustmentCause.LocalOptimization, 1_000_000, 10)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: no power adjustment capability available');
     await esa.setAttribute(DeviceEnergyManagement, 'powerAdjustmentCapability', { powerAdjustCapability: capability, cause: PowerAdjustReason.NoAdjustment });
-    expect(adjust(AdjustmentCause.LocalOptimization, 2_000_001, 10)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: power or duration out of range');
-    expect(adjust(AdjustmentCause.LocalOptimization, 1_000_000, 9)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: power or duration out of range');
+    await expect(adjust(AdjustmentCause.LocalOptimization, 2_000_001, 10)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: power or duration out of range');
+    await expect(adjust(AdjustmentCause.LocalOptimization, 1_000_000, 9)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: power or duration out of range');
     await setOptOut(OptOutState.LocalOptOut);
-    expect(adjust(AdjustmentCause.LocalOptimization, 1_000_000, 10)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: user has opted out of this adjustment cause');
+    await expect(adjust(AdjustmentCause.LocalOptimization, 1_000_000, 10)).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: user has opted out of this adjustment cause');
     await setOptOut(OptOutState.NoOptOut);
     expect(esaState()).toBe(EsaState.Online);
     expect(powerAdjustStart).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe('MatterbridgeDeviceEnergyManagementServer', () => {
     expect(powerAdjustEnd).toHaveBeenCalledTimes(1);
     expect(powerAdjustEnd.mock.calls[0]?.[0]).toMatchObject({ cause: Cause.Cancelled });
     // Nothing active any more: rejected, and not announced.
-    expect(cancel()).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: no power adjustment is currently active');
+    await expect(cancel()).rejects.toThrow('MatterbridgeDeviceEnergyManagementServer: no power adjustment is currently active');
     expect(emitted).toEqual(['powerAdjustRequest', 'powerAdjustRequest', 'cancelPowerAdjustRequest']);
   });
 

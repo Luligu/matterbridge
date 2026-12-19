@@ -149,7 +149,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(device.getAttribute(ClosureDimension.id, 'currentState')).toMatchObject({ position: 0, latch: true, speed: ThreeLevelAuto.Auto });
     expect(device.getAttribute(ClosureDimension.id, 'latchControlModes')).toMatchObject({ remoteLatching: true, remoteUnlatching: true });
 
-    expect(
+    await expect(
       // oxlint-disable-next-line typescript/no-unsafe-enum-assignment
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: 4 as ThreeLevelAuto }),
     ).rejects.toMatchObject({ code: Status.ConstraintError });
@@ -171,7 +171,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // Direction, NumberOfSteps and Speed are constrained fields (Matter 1.6.1 Application Cluster § 5.5.8.2.1, § 5.5.8.2.2, § 5.5.8.2.3): an out-of-range value
     // gets CONSTRAINT_ERROR (Matter 1.6.1 Core § 8.8.2.3), checked ahead of the latch/mainState InvalidInState checks below.
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         // oxlint-disable-next-line typescript/no-unsafe-enum-assignment
         direction: 2 as ClosureDimension.StepDirection,
@@ -179,14 +179,14 @@ describe('Matterbridge ' + NAME, () => {
       }),
     ).rejects.toMatchObject({ code: Status.ConstraintError });
 
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         direction: ClosureDimension.StepDirection.Increase,
         numberOfSteps: 0,
       }),
     ).rejects.toMatchObject({ code: Status.ConstraintError });
 
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         direction: ClosureDimension.StepDirection.Increase,
         numberOfSteps: 1,
@@ -197,7 +197,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // Step is only allowed while CurrentState is unlatched (Matter 1.6.1 Application Cluster § 5.5.8.2.4) and only updates TargetState,
     // computed from CurrentState.Position (Matter 1.6.1 Application Cluster § 5.5.8.2.4).
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         direction: ClosureDimension.StepDirection.Increase,
         numberOfSteps: 1,
@@ -272,7 +272,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(device4.getAttribute(ClosureDimension.id, 'targetState')).toMatchObject({ latch: false, speed: ThreeLevelAuto.Auto });
 
     await device4.setAttribute(ClosureDimension.id, 'targetState', null);
-    expect(device4.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: true })).rejects.toMatchObject({
+    await expect(device4.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: true })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
 
@@ -356,10 +356,10 @@ describe('Matterbridge ' + NAME, () => {
     expect(await addDevice(server, closure, 0, 0, 0, 0)).toBeTruthy();
 
     await closure.setAttribute(ClosureControl.id, 'mainState', ClosureControl.MainState.Error);
-    expect(panel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 5000, latch: false })).rejects.toMatchObject({
+    await expect(panel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 5000, latch: false })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
-    expect(
+    await expect(
       panel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         direction: ClosureDimension.StepDirection.Increase,
         numberOfSteps: 1,
@@ -491,7 +491,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(requests).toEqual([request, step]);
     expect(order).toEqual(['forwarded:setTarget', 'emitted:setTarget', 'forwarded:step', 'emitted:step']);
     order.length = 0;
-    expect(observed.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', {})).rejects.toMatchObject({
+    await expect(observed.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', {})).rejects.toMatchObject({
       code: Status.InvalidCommand,
       message: `MatterbridgeClosureDimensionServer.setTarget: requires at least one of position, latch, or speed to be present (endpoint ${observed.maybeId}.${observed.maybeNumber}) (code ${Status.InvalidCommand})`,
     });

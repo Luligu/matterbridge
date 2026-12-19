@@ -100,8 +100,8 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     ['mptzSetPosition', { tilt: 100 }, 'tilt 100 is outside of the supported range [-20, 90]'],
     ['mptzSetPosition', { zoom: 11 }, 'zoom 11 is outside of the supported range [1, 10]'],
     ['mptzRelativeMove', {}, 'mptzRelativeMove requires at least one of panDelta, tiltDelta or zoomDelta to be present'],
-  ] as const)('%s %o is rejected and not announced', (command, request, message) => {
-    expect(invoke(command, request)).rejects.toThrow(message);
+  ] as const)('%s %o is rejected and not announced', async (command, request, message) => {
+    await expect(invoke(command, request)).rejects.toThrow(message);
     expect(position()).toEqual({ pan: 0, tilt: 0, zoom: 1 });
     expect(emitted).toEqual([]);
   });
@@ -170,7 +170,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
       ['mptzRemovePreset', { presetId: 6 }, 'presetId 6 is outside of the supported range [1, 5]'],
       ['mptzRemovePreset', { presetId: 3 }, 'presetId 3 is not present in mptzPresets'],
     ] as const) {
-      expect(invoke(command, request)).rejects.toThrow(message);
+      await expect(invoke(command, request)).rejects.toThrow(message);
     }
 
     // Generated ids skip the ones in use (3, then 5 past the used 4), and a full list rejects a new preset.
@@ -183,7 +183,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
         { presetId: 5, name: 'Garage', settings: here },
       ]),
     );
-    expect(invoke('mptzSavePreset', { name: 'Overflow' })).rejects.toThrow('mptzPresets already holds the maximum of 5 presets');
+    await expect(invoke('mptzSavePreset', { name: 'Overflow' })).rejects.toThrow('mptzPresets already holds the maximum of 5 presets');
     await invoke('mptzRemovePreset', { presetId: 3 });
     await invoke('mptzSavePreset', { presetId: 3, name: 'Refilled' });
     await invoke('mptzRemovePreset', { presetId: 5 });
@@ -215,7 +215,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
         ['mptzRelativeMove', { panDelta: 5 }],
         ['mptzMoveToPreset', { presetId: 2 }],
       ] as const) {
-        expect(invoke(command, request)).rejects.toMatchObject({ code: Status.Busy });
+        await expect(invoke(command, request)).rejects.toMatchObject({ code: Status.Busy });
       }
       await advanceTimersByTimeAsync(1000, 10);
     } finally {
@@ -252,7 +252,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
       ['dptzRelativeMove', { videoStreamId: 5, zoomDelta: 50 }, Status.NotFound, 'video stream 5 is not present in dptzStreams'],
     ];
     for (const [command, request, code, message] of rejections) {
-      expect(invoke(command, request)).rejects.toMatchObject({ code, message: expect.stringContaining(message) });
+      await expect(invoke(command, request)).rejects.toMatchObject({ code, message: expect.stringContaining(message) });
     }
 
     // [command, request, viewport after, log]

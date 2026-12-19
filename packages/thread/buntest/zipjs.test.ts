@@ -85,9 +85,9 @@ describe('zipjs', () => {
     const extractedDirectory = await unZip(zipPath);
 
     expect(extractedDirectory).toBe(path.join(tempDirectory, 'archive'));
-    expect(readFile(path.join(extractedDirectory, 'source', 'root.txt'), 'utf-8')).resolves.toBe('root-content');
-    expect(readFile(path.join(extractedDirectory, 'source', 'nested', 'child.txt'), 'utf-8')).resolves.toBe('child-content');
-    expect(readFile(path.join(extractedDirectory, 'standalone.txt'), 'utf-8')).resolves.toBe('standalone-content');
+    await expect(readFile(path.join(extractedDirectory, 'source', 'root.txt'), 'utf-8')).resolves.toBe('root-content');
+    await expect(readFile(path.join(extractedDirectory, 'source', 'nested', 'child.txt'), 'utf-8')).resolves.toBe('child-content');
+    await expect(readFile(path.join(extractedDirectory, 'standalone.txt'), 'utf-8')).resolves.toBe('standalone-content');
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining(`Extracted 5 entries from ${zipPath} to ${extractedDirectory}.`));
   });
 
@@ -97,7 +97,7 @@ describe('zipjs', () => {
 
     await createArchive(zipPath, []);
 
-    expect(readZip(zipPath)).resolves.toEqual([]);
+    await expect(readZip(zipPath)).resolves.toEqual([]);
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining(`Zip ${zipPath} is empty.`));
   });
 
@@ -112,7 +112,7 @@ describe('zipjs', () => {
     await writeFile(path.join(firstDirectory, 'first.txt'), 'first-content');
     await writeFile(path.join(secondDirectory, 'second.txt'), 'second-content');
 
-    expect(createZip(zipPath, [firstDirectory, secondDirectory])).rejects.toThrow('File already exists');
+    await expect(createZip(zipPath, [firstDirectory, secondDirectory])).rejects.toThrow('File already exists');
     await createZip(zipPath, [firstDirectory, secondDirectory], ['first', 'second']);
 
     const content = await readZip(zipPath);
@@ -122,7 +122,7 @@ describe('zipjs', () => {
   test('rejects createZip when no sources are provided', async () => {
     const tempDirectory = await createTempDirectory();
 
-    expect(createZip(path.join(tempDirectory, 'empty.zip'), [])).rejects.toThrow('No files or directories provided to createZip.');
+    await expect(createZip(path.join(tempDirectory, 'empty.zip'), [])).rejects.toThrow('No files or directories provided to createZip.');
   });
 
   test('rejects zip entries that escape the destination directory and normalizes backslashes', async () => {
@@ -134,15 +134,15 @@ describe('zipjs', () => {
     await createArchive(safeZipPath, [{ filename: 'folder\\child.txt', content: 'windows-content' }]);
     await createArchive(traversalZipPath, [{ filename: '..\\escape.txt', content: 'escape-content' }]);
 
-    expect(unZip(safeZipPath, customDestination)).resolves.toBe(customDestination);
-    expect(readFile(path.join(customDestination, 'folder', 'child.txt'), 'utf-8')).resolves.toBe('windows-content');
+    await expect(unZip(safeZipPath, customDestination)).resolves.toBe(customDestination);
+    await expect(readFile(path.join(customDestination, 'folder', 'child.txt'), 'utf-8')).resolves.toBe('windows-content');
 
     // zip.js 2.15.0 rejects backslash traversal during getEntries(), before our destination guard.
-    expect(unZip(traversalZipPath, path.join(tempDirectory, 'traversal'))).rejects.toMatchObject({
+    await expect(unZip(traversalZipPath, path.join(tempDirectory, 'traversal'))).rejects.toMatchObject({
       message: ERR_UNSAFE_FILENAME,
       filename: '..\\escape.txt',
     });
-    expect(stat(path.join(tempDirectory, 'escape.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(path.join(tempDirectory, 'escape.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   test('should reject traversal when an unsafe filename reaches the destination guard', async () => {
@@ -156,8 +156,8 @@ describe('zipjs', () => {
       const entries = await reader.getEntries();
       const getEntriesSpy = vi.spyOn(ZipReader.prototype, 'getEntries').mockResolvedValueOnce(entries);
       try {
-        expect(unZip(zipPath, path.join(tempDirectory, 'destination'))).rejects.toThrow('Refusing to extract zip entry outside destination: ..\\escape.txt');
-        expect(stat(path.join(tempDirectory, 'escape.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+        await expect(unZip(zipPath, path.join(tempDirectory, 'destination'))).rejects.toThrow('Refusing to extract zip entry outside destination: ..\\escape.txt');
+        await expect(stat(path.join(tempDirectory, 'escape.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
       } finally {
         getEntriesSpy.mockRestore();
       }
@@ -178,7 +178,7 @@ describe('zipjs', () => {
     const statSpy = spyOn(fsPromises, 'stat').mockResolvedValue(unsupportedStats);
 
     try {
-      expect(createZip(path.join(tempDirectory, 'unsupported.zip'), [sourcePath])).rejects.toThrow(`Unsupported source path type: ${sourcePath}`);
+      await expect(createZip(path.join(tempDirectory, 'unsupported.zip'), [sourcePath])).rejects.toThrow(`Unsupported source path type: ${sourcePath}`);
     } finally {
       statSpy.mockRestore();
     }
@@ -192,6 +192,6 @@ describe('zipjs', () => {
 
     await execFileAsync('mkfifo', [fifoPath]);
 
-    expect(createZip(path.join(tempDirectory, 'fifo.zip'), [fifoPath])).rejects.toThrow(`Unsupported source path type: ${fifoPath}`);
+    await expect(createZip(path.join(tempDirectory, 'fifo.zip'), [fifoPath])).rejects.toThrow(`Unsupported source path type: ${fifoPath}`);
   });
 });

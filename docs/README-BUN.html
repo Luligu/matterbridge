@@ -270,6 +270,42 @@ Still present in <code>oven/bun:1.4.5-slim</code>. Tracked upstream by
 Fix pending in <a href="https://github.com/oven-sh/bun/pull/33481">oven-sh/bun#33481</a> (open), which
 reads <code>username</code>, <code>homedir</code> and <code>shell</code> from the passwd database like Node does.</li>
 </ul>
+<h2 id="changes-in-bun-150">Changes in Bun 1.5.0</h2>
+<p>Checked on Bun 1.5.0 with <code>@types/bun</code> 1.5.0. See the
+<a href="https://bun.com/blog/release-notes/bun-v1.5.0">Bun v1.5.0 release notes</a>.</p>
+<ul>
+<li><p><input checked="" disabled="" type="checkbox"> <strong><code>expect(promise).rejects</code> / <code>.resolves</code> must be awaited (breaking).</strong> Up to Bun 1.4.x the
+matcher settled the promise before the next line ran, so the Bun tests wrote
+<code>expect(promise).rejects.toThrow()</code> without <code>await</code>. Since Bun 1.5.0 these matchers are
+asynchronous, as in Vitest: without <code>await</code>, the assertions on the next lines (spies, logs,
+state) run before the promise settles, and the matcher completes after the test body. On Bun
+1.5.0 this failed 62 tests. <code>@types/bun</code> 1.5.0 types these matchers as <code>Promise&lt;void&gt;</code>, so
+oxlint <code>typescript/no-floating-promises</code> reported 452 places. All of them now use
+<code>await expect(promise).rejects…</code> in an <code>async</code> test, as required by
+<a href="./.agents/rules/testing.instructions.html">.agents/rules/testing.instructions.html</a>.</p>
+</li>
+<li><p><input checked="" disabled="" type="checkbox"> <strong><code>vi</code> covers the Vitest API.</strong> Bun&#39;s <code>vi</code> went from 15 to about 45 functions, all typed in
+<code>@types/bun</code> 1.5.0: <code>mocked</code>, <code>hoisted</code>, <code>doMock</code> / <code>doUnmock</code>, <code>importActual</code> / <code>importMock</code>,
+<code>resetModules</code>, <code>waitFor</code> / <code>waitUntil</code>, <code>stubEnv</code> / <code>stubGlobal</code>, <code>setSystemTime</code>, and the
+<code>*Async</code> fake-timer functions. <code>vi.mock</code> is hoisted above the imports, as in Vitest;
+<code>mock.module</code> is still not hoisted. <code>toHaveBeenCalledOnce</code> and
+<code>toHaveBeenCalledExactlyOnceWith</code> work and are typed.</p>
+</li>
+<li><p><input checked="" disabled="" type="checkbox"> <strong>The <code>ws</code> package client behaves as in Node.</strong> It is Bun&#39;s own implementation, separate from
+the global <code>WebSocket</code>, and reports a rejected upgrade with the <code>unexpected-response</code> event or
+the error <code>Unexpected server response: 401</code>. Up to Bun 1.4.2 it reported
+<code>Expected 101 status code</code> without the HTTP status. The global <code>WebSocket</code> fails a rejected
+upgrade with <code>Expected 101 status code: 401</code>.</p>
+</li>
+<li><p><input checked="" disabled="" type="checkbox"> <strong>Coverage.</strong> The full <code>npm run test:bun:coverage</code> run reports 99.91% lines and 99.90%
+functions (Bun 1.4.4: 99.88% and 99.97%). The files below 100% functions are
+<a href="./packages/core/src/behaviors/webRtcTransportProviderServer.ts">webRtcTransportProviderServer.ts</a>,
+<a href="./packages/core/src/behaviors/weriftSession.ts">weriftSession.ts</a> and
+<a href="./packages/core/src/matterbridgeEndpoint.ts">matterbridgeEndpoint.ts</a>; their uncovered lines
+are mostly blocks marked <code>v8 ignore</code> or not reachable in the tests, the same kind listed in
+<a href="#coverage-line-reporting-since-bun-144">Coverage line reporting since Bun 1.4.4</a>.</p>
+</li>
+</ul>
 <h2 id="fixed-in-bun-144">Fixed in Bun 1.4.4</h2>
 <ul>
 <li><p><input checked="" disabled="" type="checkbox"> <strong>The <code>ws</code> package client ignored top-level TLS options under Bun (up to 1.4.3).</strong> Under Node, the

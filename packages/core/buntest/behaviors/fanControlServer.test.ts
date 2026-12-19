@@ -105,7 +105,7 @@ describe('MatterbridgeFanControlServer', () => {
     noMedium.createDefaultFanControlClusterServer(FanMode.Off, FanModeSequence.OffLowHighAuto, 0, 0);
     noMedium.addRequiredClusterServers();
     expect(await addBridgedDevice(aggregator, noMedium, 0, 0, 0, 0)).toBeTruthy();
-    expect(noMedium.setAttribute(FanControl, 'fanMode', FanMode.Medium)).rejects.toThrow();
+    await expect(noMedium.setAttribute(FanControl, 'fanMode', FanMode.Medium)).rejects.toThrow();
     expect(read(noMedium, 'fanMode')).toEqual([FanMode.Off]);
 
     // With MultiSpeed, Off and Auto also zero and null the speeds.

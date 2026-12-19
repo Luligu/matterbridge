@@ -282,10 +282,10 @@ describe('MatterbridgeDoorLockServer', () => {
     for (const invalid of invalidIndexes) {
       const query = { ...index, ...invalid };
       expect(await get(query)).toEqual({ ...query, status: Status.InvalidCommand });
-      expect(set({ ...request, ...invalid })).rejects.toMatchObject({ code: Status.InvalidCommand });
-      expect(clear(query)).rejects.toMatchObject({ code: Status.InvalidCommand });
+      await expect(set({ ...request, ...invalid })).rejects.toMatchObject({ code: Status.InvalidCommand });
+      await expect(clear(query)).rejects.toMatchObject({ code: Status.InvalidCommand });
     }
-    for (const invalidTime of invalidTimes) expect(set({ ...request, ...invalidTime })).rejects.toMatchObject({ code: Status.InvalidCommand });
+    for (const invalidTime of invalidTimes) await expect(set({ ...request, ...invalidTime })).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(await get()).toEqual(found(request));
     // A set on a used index replaces it.
     await set({ ...request, ...replacementFields });
@@ -358,11 +358,11 @@ describe('MatterbridgeDoorLockServer', () => {
     // The same PIN on another index is Duplicate, another PIN on a used index is Occupied.
     const request = pinRequest(1, Buffer.from('1234'), 1);
     await lock.invokeBehaviorCommand(DoorLock, 'setCredential', request);
-    expect(lock.act(async (agent) => agent.get(server).setCredential(pinRequest(2, Buffer.from('1234'), 1)))).rejects.toMatchObject({
+    await expect(lock.act(async (agent) => agent.get(server).setCredential(pinRequest(2, Buffer.from('1234'), 1)))).rejects.toMatchObject({
       code: Status.Failure,
       clusterCode: DoorLock.StatusCode.Duplicate,
     });
-    expect(lock.act(async (agent) => agent.get(server).setCredential(pinRequest(1, Buffer.from('5678'), 1)))).rejects.toMatchObject({
+    await expect(lock.act(async (agent) => agent.get(server).setCredential(pinRequest(1, Buffer.from('5678'), 1)))).rejects.toMatchObject({
       code: Status.Failure,
       clusterCode: DoorLock.StatusCode.Occupied,
     });
@@ -379,7 +379,7 @@ describe('MatterbridgeDoorLockServer', () => {
     // Getters validate their index, and a plugin handler that answers GetUser takes over.
     const emitted: unknown[] = [];
     for (const command of ['getUser', 'clearUser', 'getCredentialStatus'] as const) lock.subscribeCommand(DoorLock, command, (data) => emitted.push(data.request));
-    expect(userOf(lock, server, 0)).rejects.toThrow('Invalid user index');
+    await expect(userOf(lock, server, 0)).rejects.toThrow('Invalid user index');
     const handlerResponse: DoorLock.GetUserResponse = {
       userIndex: 7,
       userName: 'Handler User',
@@ -394,7 +394,7 @@ describe('MatterbridgeDoorLockServer', () => {
     };
     lock.addCommandHandler('DoorLock.getUser', () => handlerResponse);
     expect(await userOf(lock, server, 7)).toEqual(handlerResponse);
-    expect(lock.invokeBehaviorCommand(DoorLock, 'clearUser', { userIndex: 0 })).rejects.toThrow('Invalid user index');
+    await expect(lock.invokeBehaviorCommand(DoorLock, 'clearUser', { userIndex: 0 })).rejects.toThrow('Invalid user index');
     expect(await statusOf(lock, server, CredentialType.Pin, 1)).toMatchObject({ credentialExists: false, userIndex: null });
     expect(emitted).toEqual([{ userIndex: 7 }, { credential: { credentialType: CredentialType.Pin, credentialIndex: 1 } }]);
   });

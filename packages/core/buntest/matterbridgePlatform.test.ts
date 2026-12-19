@@ -644,9 +644,9 @@ describe('Matterbridge platform', () => {
     const params = { pluginName: selectionPlatform.name, serialNumber: 'serial1', deviceName: 'Device 1' };
     try {
       for (const type of ['platform_select_device', 'platform_unselect_device'] as const) {
-        expect(matterbridgeServer.fetch({ type, src: 'matterbridge', dst: 'platform', params })).rejects.toThrow('select undefined not supported');
-        expect(matterbridgeServer.fetch({ type, src: 'matterbridge', dst: 'platform', params: { ...params, serialNumber: '' } })).rejects.toThrow('Wrong parameters');
-        expect(matterbridgeServer.fetch({ type, src: 'matterbridge', dst: 'platform', params: { ...params, deviceName: '' } })).rejects.toThrow('Wrong parameters');
+        await expect(matterbridgeServer.fetch({ type, src: 'matterbridge', dst: 'platform', params })).rejects.toThrow('select undefined not supported');
+        await expect(matterbridgeServer.fetch({ type, src: 'matterbridge', dst: 'platform', params: { ...params, serialNumber: '' } })).rejects.toThrow('Wrong parameters');
+        await expect(matterbridgeServer.fetch({ type, src: 'matterbridge', dst: 'platform', params: { ...params, deviceName: '' } })).rejects.toThrow('Wrong parameters');
         schemaSpy.mockClear();
         matterbridgeServer.request({ type, src: 'matterbridge', dst: 'platform', params: { ...params, pluginName: 'another-plugin' } });
         await flushAsync();
@@ -655,10 +655,10 @@ describe('Matterbridge platform', () => {
       expect(selectionPlatform.config.whiteList).toEqual(['other']);
       expect(selectionPlatform.config.blackList).toEqual([]);
       schemaSpy.mockRejectedValue('Schema unavailable');
-      expect(matterbridgeServer.fetch({ type: 'platform_select_device', src: 'matterbridge', dst: 'platform', params })).rejects.toThrow('Schema unavailable');
+      await expect(matterbridgeServer.fetch({ type: 'platform_select_device', src: 'matterbridge', dst: 'platform', params })).rejects.toThrow('Schema unavailable');
       schemaSpy.mockResolvedValue({ properties: { blackList: { selectFrom: 'serial' } } });
       selectionPlatform.config.postfix = {};
-      expect(matterbridgeServer.fetch({ type: 'platform_select_device', src: 'matterbridge', dst: 'platform', params })).rejects.toThrow('postfix must be a string');
+      await expect(matterbridgeServer.fetch({ type: 'platform_select_device', src: 'matterbridge', dst: 'platform', params })).rejects.toThrow('postfix must be a string');
       selectionPlatform.config.postfix = undefined;
       const response = await matterbridgeServer.fetch({ type: 'platform_select_device', src: 'matterbridge', dst: 'platform', params });
       expect(response.result.success).toBe(true);
@@ -1211,13 +1211,15 @@ describe('Matterbridge platform', () => {
         { pluginName: platform.name, number: device.number, serialNumber: '', uniqueId },
         { pluginName: platform.name, number: device.number, serialNumber, uniqueId: '' },
       ]) {
-        expect(matterbridgeServer.fetch({ type: 'platform_get_apiclusters', src: 'matterbridge', dst: 'platform', params })).rejects.toThrow('getApiCluster: no device found');
+        await expect(matterbridgeServer.fetch({ type: 'platform_get_apiclusters', src: 'matterbridge', dst: 'platform', params })).rejects.toThrow(
+          'getApiCluster: no device found',
+        );
       }
 
       device.uniqueId = undefined;
       try {
         expect(toApiClusters(device, platform.log)).toBeUndefined();
-        expect(
+        await expect(
           matterbridgeServer.fetch({
             type: 'platform_get_apiclusters',
             src: 'matterbridge',

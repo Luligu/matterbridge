@@ -35,13 +35,13 @@ describe('waiter()', () => {
 
   it('resolves immediately with true if check returns true', async () => {
     const check = vi.fn<() => boolean>().mockReturnValue(true);
-    expect(waiter('immediate', check as any)).resolves.toBe(true);
+    await expect(waiter('immediate', check as any)).resolves.toBe(true);
     expect(check).toHaveBeenCalledTimes(1);
   });
 
   it('resolves immediately with true if check returns true and logs when debug=true', async () => {
     const check = vi.fn<() => boolean>().mockReturnValue(true);
-    expect(waiter('immediate-debug', check as any, false, 5000, 500, true)).resolves.toBe(true);
+    await expect(waiter('immediate-debug', check as any, false, 5000, 500, true)).resolves.toBe(true);
     expect(check).toHaveBeenCalledTimes(1);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, 'Waiter "immediate-debug" already true');
   });
@@ -55,7 +55,7 @@ describe('waiter()', () => {
     expect(check).toHaveBeenCalledTimes(1);
     // advance one interval to trigger second check
     vi.advanceTimersByTime(100);
-    expect(promise).resolves.toBe(true);
+    await expect(promise).resolves.toBe(true);
     expect(check).toHaveBeenCalledTimes(2);
     expect(clearTimeout).toHaveBeenCalled();
     expect(clearInterval).toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe('waiter()', () => {
     expect(check).toHaveBeenCalledTimes(1);
     // advance one interval to trigger second check
     vi.advanceTimersByTime(100);
-    expect(promise).resolves.toBe(true);
+    await expect(promise).resolves.toBe(true);
     expect(check).toHaveBeenCalledTimes(2);
     expect(clearTimeout).toHaveBeenCalled();
     expect(clearInterval).toHaveBeenCalled();
@@ -82,7 +82,7 @@ describe('waiter()', () => {
     const check = vi.fn<() => boolean>().mockReturnValue(false);
     const promise = waiter('timeoutFalse', check, false, 500, 100);
     vi.advanceTimersByTime(500);
-    expect(promise).resolves.toBe(false);
+    await expect(promise).resolves.toBe(false);
     expect(clearTimeout).toHaveBeenCalled();
     expect(clearInterval).toHaveBeenCalled();
   });
@@ -91,7 +91,7 @@ describe('waiter()', () => {
     const check = vi.fn<() => boolean>().mockReturnValue(false);
     const promise = waiter('timeoutReject', check, true, 500, 100);
     vi.advanceTimersByTime(500);
-    expect(promise).rejects.toThrow('Waiter "timeoutReject" finished due to timeout');
+    await expect(promise).rejects.toThrow('Waiter "timeoutReject" finished due to timeout');
     expect(clearTimeout).toHaveBeenCalled();
     expect(clearInterval).toHaveBeenCalled();
   });
@@ -134,13 +134,13 @@ describe('wait()', () => {
   it('completes after the specified timeout', async () => {
     const promise = wait(500);
     vi.advanceTimersByTime(500);
-    expect(promise).resolves.toBeUndefined();
+    await expect(promise).resolves.toBeUndefined();
   });
 
   it('resolves without debug when debug=false', async () => {
     const promise = wait(300, 'test-op', false);
     vi.advanceTimersByTime(300);
-    expect(promise).resolves.toBeUndefined();
+    await expect(promise).resolves.toBeUndefined();
     expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, 'Wait "test-op" started...');
     expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, 'Wait "test-op" finished...');
   });
@@ -156,7 +156,7 @@ describe('wait()', () => {
   it('uses defaults when no args provided', async () => {
     const promise = wait();
     vi.advanceTimersByTime(1000);
-    expect(promise).resolves.toBeUndefined();
+    await expect(promise).resolves.toBeUndefined();
     expect(loggerLogSpy).not.toHaveBeenCalledWith(LogLevel.DEBUG, expect.stringContaining('Wait'));
   });
 });
@@ -178,7 +178,7 @@ describe('withTimeout()', () => {
 
     // Advance time to just before timeout
     vi.advanceTimersByTime(50);
-    expect(wrapped).resolves.toBe('done');
+    await expect(wrapped).resolves.toBe('done');
   });
 
   it('should rejects with timeout error if promise takes too long', async () => {
@@ -189,7 +189,7 @@ describe('withTimeout()', () => {
 
     // Advance time past the timeout
     vi.advanceTimersByTime(100);
-    expect(wrapped).rejects.toThrow('Operation timed out');
+    await expect(wrapped).rejects.toThrow('Operation timed out');
   });
 
   it('should not rejects with timeout error if promise takes too long', async () => {
@@ -200,7 +200,7 @@ describe('withTimeout()', () => {
 
     // Advance time past the timeout
     vi.advanceTimersByTime(100);
-    expect(wrapped).resolves.toBeUndefined();
+    await expect(wrapped).resolves.toBeUndefined();
   });
 
   it('should rejects with the original error if promise rejects before timeout', async () => {
@@ -211,7 +211,7 @@ describe('withTimeout()', () => {
     const wrapped = withTimeout(promise, 100);
 
     vi.advanceTimersByTime(50);
-    expect(wrapped).rejects.toBe(originalError);
+    await expect(wrapped).rejects.toBe(originalError);
   });
 
   it('should not rejects with the original error if promise rejects before timeout', async () => {
@@ -222,7 +222,7 @@ describe('withTimeout()', () => {
     const wrapped = withTimeout(promise, 100, false);
 
     vi.advanceTimersByTime(50);
-    expect(wrapped).resolves.toBeUndefined();
+    await expect(wrapped).resolves.toBeUndefined();
   });
 
   it('clears timer upon resolution to avoid leaks', async () => {
@@ -250,7 +250,7 @@ describe('withTimeout()', () => {
     const clearSpy = spyOn(global, 'clearTimeout');
 
     vi.advanceTimersByTime(50);
-    expect(wrapped).rejects.toThrow('fail');
+    await expect(wrapped).rejects.toThrow('fail');
 
     expect(clearSpy).toHaveBeenCalled();
     clearSpy.mockRestore();

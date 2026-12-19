@@ -204,12 +204,12 @@ describe('Matterbridge ' + NAME, () => {
 
     // Adding -1 violates the TimeToAdd constraint -> ConstraintError and cookTime unchanged
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'addMoreTime', { timeToAdd: -1 })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'addMoreTime', { timeToAdd: -1 })).rejects.toMatchObject({ code: Status.ConstraintError });
     expect((device as any).state['microwaveOvenControl'].cookTime).toBe(61);
 
     // CookTime + TimeToAdd above MaxCookTime -> ConstraintError and cookTime unchanged
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'addMoreTime', { timeToAdd: 3600 })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'addMoreTime', { timeToAdd: 3600 })).rejects.toMatchObject({ code: Status.ConstraintError });
     expect((device as any).state['microwaveOvenControl'].cookTime).toBe(61);
 
     // AddMoreTime also adds TimeToAdd to the Operational State CountdownTime when it is known
@@ -224,14 +224,14 @@ describe('Matterbridge ' + NAME, () => {
     const operationalState = (device as any).state['operationalState'].operationalState;
     await device.setAttribute('operationalState', 'operationalState', OperationalState.OperationalStateEnum.Error);
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'addMoreTime', { timeToAdd: 10 })).rejects.toMatchObject({ code: Status.InvalidInState });
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'addMoreTime', { timeToAdd: 10 })).rejects.toMatchObject({ code: Status.InvalidInState });
     expect((device as any).state['microwaveOvenControl'].cookTime).toBe(71);
 
     // SetCookingParameters while the Operational State is not Stopped -> InvalidInState and cookTime unchanged
     for (const state of [OperationalState.OperationalStateEnum.Error, OperationalState.OperationalStateEnum.Running, OperationalState.OperationalStateEnum.Paused]) {
       await device.setAttribute('operationalState', 'operationalState', state);
       vi.clearAllMocks();
-      expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookTime: 30 })).rejects.toMatchObject({ code: Status.InvalidInState });
+      await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookTime: 30 })).rejects.toMatchObject({ code: Status.InvalidInState });
       expect((device as any).state['microwaveOvenControl'].cookTime).toBe(71);
     }
     await device.setAttribute('operationalState', 'operationalState', operationalState);
@@ -287,28 +287,28 @@ describe('Matterbridge ' + NAME, () => {
 
     // Test setCookingParameters - cookMode not in SupportedModes -> ConstraintError
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookMode: 99 })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookMode: 99 })).rejects.toMatchObject({ code: Status.ConstraintError });
     expect((device as any).state['microwaveOvenMode'].currentMode).toBe(6);
 
     // Test setCookingParameters - invalid cookTime (<1) -> ConstraintError
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookMode: 7, cookTime: 0, powerSetting: 10 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookMode: 7, cookTime: 0, powerSetting: 10 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
     // Test setCookingParameters - cookTime > maxCookTime -> ConstraintError
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookTime: 5000 })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookTime: 5000 })).rejects.toMatchObject({ code: Status.ConstraintError });
 
     // Test setCookingParameters - invalid powerSetting (out of range) -> ConstraintError
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookMode: 3, cookTime: 45, powerSetting: 101 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { cookMode: 3, cookTime: 45, powerSetting: 101 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
     // Test setCookingParameters - invalid powerSetting (not aligned to PowerStep) -> ConstraintError
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { powerSetting: 15 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('microwaveOvenControl', 'setCookingParameters', { powerSetting: 15 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 

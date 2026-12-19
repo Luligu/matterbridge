@@ -43,14 +43,14 @@ describe('MatterbridgeChimeServer', () => {
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('playing chime sound with chimeId 0'));
     await play({ chimeId: 1 });
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('playing chime sound with chimeId 1'));
-    expect(play({ chimeId: 99 })).rejects.toThrow('chime sound 99 is not present in installedChimeSounds');
+    await expect(play({ chimeId: 99 })).rejects.toThrow('chime sound 99 is not present in installedChimeSounds');
     expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('playing chime sound with chimeId 99'));
 
     // SelectedChime accepts only an installed chimeId.
-    expect(device.setAttribute(ChimeCluster, 'selectedChime', 1, device.log)).resolves.toBe(true);
+    await expect(device.setAttribute(ChimeCluster, 'selectedChime', 1, device.log)).resolves.toBe(true);
     expect(device.getAttribute(ChimeCluster, 'selectedChime')).toBe(1);
     await device.setAttribute(ChimeCluster, 'selectedChime', 0, device.log);
-    expect(device.setAttribute(ChimeCluster, 'selectedChime', 99, device.log)).rejects.toThrow('chime sound 99 is not present in installedChimeSounds');
+    await expect(device.setAttribute(ChimeCluster, 'selectedChime', 99, device.log)).rejects.toThrow('chime sound 99 is not present in installedChimeSounds');
     expect(device.getAttribute(ChimeCluster, 'selectedChime')).toBe(0);
 
     // While disabled the command succeeds with no side effects and is not announced.

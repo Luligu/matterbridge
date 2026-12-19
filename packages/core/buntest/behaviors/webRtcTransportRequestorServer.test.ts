@@ -78,14 +78,14 @@ describe('MatterbridgeWebRtcTransportRequestorServer', () => {
       // Rejected by the inherited handler: not announced.
       listener.mockClear();
       handler.mockRejectedValueOnce(new Error('Rejected signaling'));
-      expect(invoke()).rejects.toThrow('Rejected signaling');
+      await expect(invoke()).rejects.toThrow('Rejected signaling');
       expect(listener).not.toHaveBeenCalled();
     } finally {
       handler.mockRestore();
     }
 
     // The real inherited handler rejects without a remote session: not announced either.
-    expect(device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request))).rejects.toThrow(
+    await expect(device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request))).rejects.toThrow(
       'This operation requires an authenticated remote session',
     );
     expect(listener).not.toHaveBeenCalled();

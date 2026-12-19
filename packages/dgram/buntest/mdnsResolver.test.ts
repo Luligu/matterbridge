@@ -269,27 +269,27 @@ describe('MdnsResolver', () => {
     expect(questions).toHaveLength(4);
   });
 
-  it('should reject invalid configuration or an invalid instance name', () => {
+  it('should reject invalid configuration or an invalid instance name', async () => {
     expect(() => new MdnsResolver({ enableIpv4: false, enableIpv6: false })).toThrow('must be enabled');
     expect(() => new MdnsResolver({ timeoutMs: 0 })).toThrow('invalid timeoutMs');
     expect(() => new MdnsResolver({ mdnsPort: 65536 })).toThrow('invalid mdnsPort');
-    expect(new MdnsResolver().resolve('_matter._tcp.local')).rejects.toThrow('expected a full DNS-SD instance name');
+    await expect(new MdnsResolver().resolve('_matter._tcp.local')).rejects.toThrow('expected a full DNS-SD instance name');
     expect(sockets).toHaveLength(0);
   });
 
-  it('should reject when no enabled socket can start', () => {
+  it('should reject when no enabled socket can start', async () => {
     spyOn(Mdns.prototype, 'start').mockImplementation(() => {
       throw new Error('bind failed');
     });
-    expect(new MdnsResolver().resolve(INSTANCE)).rejects.toThrow('bind failed');
+    await expect(new MdnsResolver().resolve(INSTANCE)).rejects.toThrow('bind failed');
   });
 
-  it('should reject with an Error when the sockets fail to start with a value that is not an Error', () => {
+  it('should reject with an Error when the sockets fail to start with a value that is not an Error', async () => {
     spyOn(Mdns.prototype, 'start').mockImplementation(() => {
       // oxlint-disable-next-line typescript/only-throw-error -- exercises the non-Error branch
       throw 'bind failed';
     });
-    expect(new MdnsResolver().resolve(INSTANCE)).rejects.toThrow('bind failed');
+    await expect(new MdnsResolver().resolve(INSTANCE)).rejects.toThrow('bind failed');
   });
 
   it('should reject at the deadline when no socket becomes ready', async () => {

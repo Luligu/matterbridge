@@ -60,7 +60,11 @@
     "registry.npmjs.org": true,
     "matterbridge.io": true,
     "www.rfc-editor.org": true,
-    "www.ietf.org": true
+    "www.ietf.org": true,
+    "hub.docker.com": true,
+    "auth.docker.io": true,
+    "registry-1.docker.io": true,
+    "production.cloudfront.docker.com": true
   },
   "chat.permissions.default": "autoApprove", // Automatically approve permissions by default.
   "chat.agent.sandbox.enabled": "on", // Run agent commands in the sandbox.

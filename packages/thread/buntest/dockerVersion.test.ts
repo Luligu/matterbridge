@@ -71,7 +71,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
     expect(tokenRequestOptions).toEqual({ headers: undefined, signal: expect.any(AbortSignal) });
   });
 
@@ -109,7 +109,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('3.5.5');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('3.5.5');
   });
 
   test('follows 307 redirect for config blob and drops Authorization on cross-host redirect', async () => {
@@ -154,7 +154,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('8.8.8');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('8.8.8');
     expect(redirectedOptions?.headers?.Authorization).toBeUndefined();
   });
 
@@ -190,7 +190,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge')).resolves.toBe('3.5.5');
+    await expect(getDockerVersion('luligu', 'matterbridge')).resolves.toBe('3.5.5');
   });
 
   test('returns undefined for 3xx response without Location header', async () => {
@@ -211,7 +211,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
     expect(resume).toHaveBeenCalled();
   });
 
@@ -279,7 +279,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('6.6.6');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('6.6.6');
     expect(typeof redirectedOptions?.headers?.Authorization).toBe('string');
   });
 
@@ -315,7 +315,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('9.9.9');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('9.9.9');
   });
 
   test('falls back to org.label-schema.version in config Labels', async () => {
@@ -350,7 +350,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('1.2.3');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('1.2.3');
   });
 
   test('falls back to org.label-schema.version in container_config Labels', async () => {
@@ -385,7 +385,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('7.7.7');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('7.7.7');
   });
 
   test('handles multi-arch manifest list (prefers linux/amd64)', async () => {
@@ -433,7 +433,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('4.4.4');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('4.4.4');
   });
 
   test('falls back to first manifest digest when linux/amd64 not present', async () => {
@@ -478,7 +478,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('5.5.5');
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBe('5.5.5');
   });
 
   test('returns undefined when manifest list has no manifests', async () => {
@@ -506,7 +506,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
   });
 
   test('returns undefined when manifest list has no digests', async () => {
@@ -537,7 +537,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
   });
 
   test('returns undefined when config digest is invalid', async () => {
@@ -565,7 +565,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
   });
 
   test('returns undefined when token is missing/invalid', async () => {
@@ -586,7 +586,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
   });
 
   test('returns undefined on non-2xx response (including missing statusCode)', async () => {
@@ -608,7 +608,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
     expect(resume).toHaveBeenCalled();
   });
 
@@ -638,7 +638,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
     expect(takeDockerVersionWarning()).toBe('Docker Hub rate limit reached while checking luligu/matterbridge:latest. Docker image version is unavailable.');
     expect(takeDockerVersionWarning()).toBeUndefined();
   });
@@ -659,7 +659,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
   });
 
   test('returns undefined when JSON.parse throws an Error', async () => {
@@ -684,7 +684,7 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
 
     // restore
 
@@ -702,7 +702,7 @@ describe('getDockerVersion', () => {
     });
 
     const promise = getDockerVersion('luligu', 'matterbridge', 'latest', 10);
-    expect(promise).resolves.toBeUndefined();
+    await expect(promise).resolves.toBeUndefined();
     expect(requestOptions?.signal).toBeInstanceOf(AbortSignal);
     expect(requestOptions?.signal?.aborted).toBe(true);
   });
@@ -728,7 +728,7 @@ describe('getDockerVersion', () => {
     });
 
     const promise = getDockerVersion('luligu', 'matterbridge', 'latest', 10);
-    expect(promise).resolves.toBeUndefined();
+    await expect(promise).resolves.toBeUndefined();
 
     const lateResponse = createStreamingJsonResponse(200, { token: 'token-1234567890' });
     responseCallback?.(lateResponse);
@@ -746,10 +746,10 @@ describe('getDockerVersion', () => {
       return request as any;
     });
 
-    expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('luligu', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
   });
 
   test('returns undefined on invalid args', async () => {
-    expect(getDockerVersion('', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
+    await expect(getDockerVersion('', 'matterbridge', 'latest', 5_000)).resolves.toBeUndefined();
   });
 });

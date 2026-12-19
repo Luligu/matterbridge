@@ -126,8 +126,8 @@ describe('MatterbridgeValveConfigurationAndControlServer', () => {
     valve.subscribeCommand(ValveConfigurationAndControl, 'open', () => emitted.push('open'));
     valve.subscribeCommand(ValveConfigurationAndControl, 'close', () => emitted.push('close'));
     await valve.setAttribute(ValveConfigurationAndControl.id, 'valveFault', { ...noFault, generalFault: true });
-    expect(open()).rejects.toMatchObject({ code: Status.Failure, clusterCode: 2 });
-    expect(close()).rejects.toMatchObject({ code: Status.Failure, clusterCode: 2 });
+    await expect(open()).rejects.toMatchObject({ code: Status.Failure, clusterCode: 2 });
+    await expect(close()).rejects.toMatchObject({ code: Status.Failure, clusterCode: 2 });
     expect(valveState(valve, ['currentState', 'targetState'])).toEqual({ currentState: ValveState.Transitioning, targetState: ValveState.Closed });
     await valve.setAttribute(ValveConfigurationAndControl.id, 'valveFault', noFault);
     expect(emitted).toEqual([]);
@@ -137,7 +137,7 @@ describe('MatterbridgeValveConfigurationAndControlServer', () => {
 
     // TargetLevel must be a multiple of LevelStep, except 100.
     await valve.setAttribute(ValveConfigurationAndControl.id, 'levelStep', 10);
-    expect(open({ targetLevel: 15 })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(open({ targetLevel: 15 })).rejects.toMatchObject({ code: Status.ConstraintError });
     await open({ targetLevel: 100 });
     expect(valve.getAttribute(ValveConfigurationAndControl.id, 'targetLevel')).toBe(100);
   });

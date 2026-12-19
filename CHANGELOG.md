@@ -43,8 +43,13 @@ If you like this project and find it useful, please consider giving it a star on
 - [matterbridge]: Bump `oxfmt` to v.0.83.0.
 - [matterbridge]: Bump `marked` to v.18.4.2.
 - [thread]: Bump `@zip.js/zip.js` to v.2.27.0.
-- [core]: Bump `ws` to v.8.23.3.
+- [core]: Bump `ws` to v.8.23.4.
 - [matterbridge]: Disable the oxlint 1.98 `no-unused-private-class-members` rule on 11 private members it now reports.
+- [matterbridge]: Bump `@types/bun` to v.1.5.0.
+- [bun]: Await the 452 `expect(...).rejects` / `.resolves` assertions in the Bun tests: Bun 1.5.0 no longer settles them before the next line.
+- [bun]: Add a "Changes in Bun 1.5.0" section to [README-BUN.md](./README-BUN.md): awaited `.rejects` / `.resolves`, the full `vi` API, the Node-like `ws` client and the coverage figures.
+- [agents]: Update the testing rule to v.1.0.9 (aligned with the mb-run template) with the Bun 1.5.0 differences from Vitest: `.rejects` / `.resolves` need `await`, `vi` now covers the Vitest API, `mock.module` also swaps the modules already imported, `mockReset` differs between `vi.fn` and `mock()`, coverage ignore comments do nothing, `vi.stubGlobal` cannot replace `Bun`, and `ws` behaves as in Node.
+- [agents]: Allow the Docker Hub hosts (`hub.docker.com`, `auth.docker.io`, `registry-1.docker.io`, `production.cloudfront.docker.com`) in the Claude settings (v.1.0.13), the Codex config (v.1.0.10) and the VS Code chat URL auto-approve list.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

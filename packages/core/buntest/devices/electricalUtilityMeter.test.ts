@@ -1217,14 +1217,14 @@ describe('Matterbridge ' + NAME, () => {
     const found = await commandTariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getTariffComponent({ tariffComponentId: 1 }));
     expect(plain(found)).toEqual({ label: 'Standard', dayEntryIds: [1], tariffComponent: tariffComponents[0] });
 
-    expect(commandTariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getTariffComponent({ tariffComponentId: 99 }))).rejects.toThrow(
+    await expect(commandTariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getTariffComponent({ tariffComponentId: 99 }))).rejects.toThrow(
       /no TariffComponent with id 99/,
     );
 
     const dayEntry = await commandTariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getDayEntry({ dayEntryId: 1 }));
     expect(plain(dayEntry)).toEqual({ dayEntry: dayEntries[0] });
 
-    expect(commandTariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getDayEntry({ dayEntryId: 99 }))).rejects.toThrow(/no DayEntry with id 99/);
+    await expect(commandTariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getDayEntry({ dayEntryId: 99 }))).rejects.toThrow(/no DayEntry with id 99/);
   });
 
   test('MatterbridgeCommodityTariffServer getTariffComponent falls back when no owning tariffPeriod exists', async () => {
@@ -1235,8 +1235,10 @@ describe('Matterbridge ' + NAME, () => {
   test('MatterbridgeCommodityTariffServer getTariffComponent/getDayEntry reject against an unscheduled tariff', async () => {
     // `tariff` (addElectricalEnergyTariff with default options) never had dayEntries/tariffComponents/tariffPeriods
     // set, so its CommodityTariff state has them as null — exercises the `?? []` fallback on a null state.
-    expect(tariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getTariffComponent({ tariffComponentId: 1 }))).rejects.toThrow(/no TariffComponent with id 1/);
-    expect(tariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getDayEntry({ dayEntryId: 1 }))).rejects.toThrow(/no DayEntry with id 1/);
+    await expect(tariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getTariffComponent({ tariffComponentId: 1 }))).rejects.toThrow(
+      /no TariffComponent with id 1/,
+    );
+    await expect(tariff.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getDayEntry({ dayEntryId: 1 }))).rejects.toThrow(/no DayEntry with id 1/);
   });
 
   test('should emit completed commodity commands after awaited plugin forwarding', async () => {
@@ -1288,10 +1290,10 @@ describe('Matterbridge ' + NAME, () => {
     expect(requests).toEqual([priceRequest, { tariffComponentId: 1 }, { dayEntryId: 1 }]);
     expect(order).toEqual(['forwarded:price', 'emitted:price', 'forwarded:getTariffComponent', 'emitted:getTariffComponent', 'forwarded:getDayEntry', 'emitted:getDayEntry']);
     order.length = 0;
-    expect(observed.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getTariffComponent({ tariffComponentId: 99 }))).rejects.toThrow(
+    await expect(observed.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getTariffComponent({ tariffComponentId: 99 }))).rejects.toThrow(
       /no TariffComponent with id 99/,
     );
-    expect(observed.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getDayEntry({ dayEntryId: 99 }))).rejects.toThrow(/no DayEntry with id 99/);
+    await expect(observed.act(async (agent) => agent.get(MatterbridgeCommodityTariffServer).getDayEntry({ dayEntryId: 99 }))).rejects.toThrow(/no DayEntry with id 99/);
     expect(order).toEqual(['forwarded:getTariffComponent', 'forwarded:getDayEntry']);
   });
 

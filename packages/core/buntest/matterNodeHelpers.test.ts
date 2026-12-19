@@ -913,7 +913,7 @@ describe('matterNodeHelpers', () => {
           },
         },
       }) as ServerNode;
-      expect(allowBasicCommissioning(commissioningNode, vi.fn())).rejects.toThrow('Busy');
+      await expect(allowBasicCommissioning(commissioningNode, vi.fn())).rejects.toThrow('Busy');
       expect(getServerNodeData(serverNode)).toMatchObject({ advertising: false, advertiseTime: 0 });
     });
   });

@@ -141,7 +141,7 @@ describe('Matterbridge matterjs', () => {
   test('createServerNodeContext fails for empty values', async () => {
     const matterStorageService = (matterbridge as any).matterStorageService;
     (matterbridge as any).matterStorageService = undefined;
-    expect((matterbridge as any).createServerNodeContext()).rejects.toThrow('No storage service initialized');
+    await expect((matterbridge as any).createServerNodeContext()).rejects.toThrow('No storage service initialized');
     (matterbridge as any).matterStorageService = matterStorageService;
   });
 

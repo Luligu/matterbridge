@@ -165,8 +165,13 @@
 <li>[matterbridge]: Bump <code>oxfmt</code> to v.0.83.0.</li>
 <li>[matterbridge]: Bump <code>marked</code> to v.18.4.2.</li>
 <li>[thread]: Bump <code>@zip.js/zip.js</code> to v.2.27.0.</li>
-<li>[core]: Bump <code>ws</code> to v.8.23.3.</li>
+<li>[core]: Bump <code>ws</code> to v.8.23.4.</li>
 <li>[matterbridge]: Disable the oxlint 1.98 <code>no-unused-private-class-members</code> rule on 11 private members it now reports.</li>
+<li>[matterbridge]: Bump <code>@types/bun</code> to v.1.5.0.</li>
+<li>[bun]: Await the 452 <code>expect(...).rejects</code> / <code>.resolves</code> assertions in the Bun tests: Bun 1.5.0 no longer settles them before the next line.</li>
+<li>[bun]: Add a &quot;Changes in Bun 1.5.0&quot; section to <a href="./README-BUN.html">README-BUN.html</a>: awaited <code>.rejects</code> / <code>.resolves</code>, the full <code>vi</code> API, the Node-like <code>ws</code> client and the coverage figures.</li>
+<li>[agents]: Update the testing rule to v.1.0.9 (aligned with the mb-run template) with the Bun 1.5.0 differences from Vitest: <code>.rejects</code> / <code>.resolves</code> need <code>await</code>, <code>vi</code> now covers the Vitest API, <code>mock.module</code> also swaps the modules already imported, <code>mockReset</code> differs between <code>vi.fn</code> and <code>mock()</code>, coverage ignore comments do nothing, <code>vi.stubGlobal</code> cannot replace <code>Bun</code>, and <code>ws</code> behaves as in Node.</li>
+<li>[agents]: Allow the Docker Hub hosts (<code>hub.docker.com</code>, <code>auth.docker.io</code>, <code>registry-1.docker.io</code>, <code>production.cloudfront.docker.com</code>) in the Claude settings (v.1.0.13), the Codex config (v.1.0.10) and the VS Code chat URL auto-approve list.</li>
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3118-2026-12-18">[3.11.8] - 2026-12-18</h2>

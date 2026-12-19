@@ -228,7 +228,7 @@ describe('MatterbridgeColorControlServer', () => {
     await light.setAttribute(OnOff, 'onOff', true);
     const calls = recordCommand(light, 'ColorControl.stepHue');
     const request = getStepHueRequest(StepMode.Up, 0, 3, false);
-    expect(light.invokeBehaviorCommand(ColorControl, 'stepHue', request)).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(light.invokeBehaviorCommand(ColorControl, 'stepHue', request)).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(calls).toEqual([{ cluster: 'colorControl', endpoint: light, request }]);
     expect([light.getAttribute(ColorControl, 'colorMode'), light.getAttribute(ColorControl, 'currentHue')]).toEqual([HS, 0]);
   });

@@ -589,7 +589,7 @@
   },
   "devDependencies": {
     "@matter/main": "0.18.2",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "cross-spawn": "8.0.0",

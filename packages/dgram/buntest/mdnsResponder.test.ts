@@ -1362,7 +1362,7 @@ describe('MdnsResponder', () => {
 
     it('should resolve start() when stopped before announcing and refuse to start twice', async () => {
       const advertiser = await startAdvertiser();
-      expect(advertiser.start()).rejects.toThrow('already started');
+      await expect(advertiser.start()).rejects.toThrow('already started');
       const stopping = advertiser.stop();
       vi.advanceTimersByTime(100);
       await stopping;

@@ -149,6 +149,42 @@ built and served. See the TODO list below for the known limitations.
       Fix pending in [oven-sh/bun#33481](https://github.com/oven-sh/bun/pull/33481) (open), which
       reads `username`, `homedir` and `shell` from the passwd database like Node does.
 
+## Changes in Bun 1.5.0
+
+Checked on Bun 1.5.0 with `@types/bun` 1.5.0. See the
+[Bun v1.5.0 release notes](https://bun.com/blog/release-notes/bun-v1.5.0).
+
+- [x] **`expect(promise).rejects` / `.resolves` must be awaited (breaking).** Up to Bun 1.4.x the
+      matcher settled the promise before the next line ran, so the Bun tests wrote
+      `expect(promise).rejects.toThrow()` without `await`. Since Bun 1.5.0 these matchers are
+      asynchronous, as in Vitest: without `await`, the assertions on the next lines (spies, logs,
+      state) run before the promise settles, and the matcher completes after the test body. On Bun
+      1.5.0 this failed 62 tests. `@types/bun` 1.5.0 types these matchers as `Promise<void>`, so
+      oxlint `typescript/no-floating-promises` reported 452 places. All of them now use
+      `await expect(promise).rejects…` in an `async` test, as required by
+      [.agents/rules/testing.instructions.md](./.agents/rules/testing.instructions.md).
+
+- [x] **`vi` covers the Vitest API.** Bun's `vi` went from 15 to about 45 functions, all typed in
+      `@types/bun` 1.5.0: `mocked`, `hoisted`, `doMock` / `doUnmock`, `importActual` / `importMock`,
+      `resetModules`, `waitFor` / `waitUntil`, `stubEnv` / `stubGlobal`, `setSystemTime`, and the
+      `*Async` fake-timer functions. `vi.mock` is hoisted above the imports, as in Vitest;
+      `mock.module` is still not hoisted. `toHaveBeenCalledOnce` and
+      `toHaveBeenCalledExactlyOnceWith` work and are typed.
+
+- [x] **The `ws` package client behaves as in Node.** It is Bun's own implementation, separate from
+      the global `WebSocket`, and reports a rejected upgrade with the `unexpected-response` event or
+      the error `Unexpected server response: 401`. Up to Bun 1.4.2 it reported
+      `Expected 101 status code` without the HTTP status. The global `WebSocket` fails a rejected
+      upgrade with `Expected 101 status code: 401`.
+
+- [x] **Coverage.** The full `npm run test:bun:coverage` run reports 99.91% lines and 99.90%
+      functions (Bun 1.4.4: 99.88% and 99.97%). The files below 100% functions are
+      [webRtcTransportProviderServer.ts](./packages/core/src/behaviors/webRtcTransportProviderServer.ts),
+      [weriftSession.ts](./packages/core/src/behaviors/weriftSession.ts) and
+      [matterbridgeEndpoint.ts](./packages/core/src/matterbridgeEndpoint.ts); their uncovered lines
+      are mostly blocks marked `v8 ignore` or not reachable in the tests, the same kind listed in
+      [Coverage line reporting since Bun 1.4.4](#coverage-line-reporting-since-bun-144).
+
 ## Fixed in Bun 1.4.4
 
 - [x] **The `ws` package client ignored top-level TLS options under Bun (up to 1.4.3).** Under Node, the

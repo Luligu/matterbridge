@@ -234,10 +234,10 @@ describe('Matterbridge ' + NAME, () => {
     expect((device as any).state['temperatureControl'].acceptedCommandList).toEqual([0]);
     expect((device as any).state['temperatureControl'].generatedCommandList).toEqual([]);
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperatureLevel: 100 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperatureLevel: 100 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(device.getAttribute(TemperatureControl.id, 'selectedTemperatureLevel')).toBe(1);
     vi.clearAllMocks();
     await device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperatureLevel: 2 });
@@ -289,14 +289,14 @@ describe('Matterbridge ' + NAME, () => {
     expect((device as any).state['temperatureControl'].acceptedCommandList).toEqual([0]);
     expect((device as any).state['temperatureControl'].generatedCommandList).toEqual([]);
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 3 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 3 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
     // 6500 is in range but not aligned to Step 1000 from MinTemperature 3000
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 6500 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 6500 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(device.getAttribute(TemperatureControl.id, 'temperatureSetpoint')).toBe(5500);
     vi.clearAllMocks();
     await device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 5000 });
@@ -317,7 +317,7 @@ describe('Matterbridge ' + NAME, () => {
     });
     expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
     await endpoint.setAttribute(LaundryDryerControls.id, 'selectedDrynessLevel', LaundryDryerControls.DrynessLevel.Max);
-    expect(endpoint.setAttribute(LaundryDryerControls.id, 'selectedDrynessLevel', LaundryDryerControls.DrynessLevel.Low)).rejects.toMatchObject({
+    await expect(endpoint.setAttribute(LaundryDryerControls.id, 'selectedDrynessLevel', LaundryDryerControls.DrynessLevel.Low)).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
     expect(endpoint.getAttribute(LaundryDryerControls.id, 'selectedDrynessLevel')).toBe(LaundryDryerControls.DrynessLevel.Max);

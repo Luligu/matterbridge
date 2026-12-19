@@ -170,9 +170,9 @@ describe('MatterbridgeTlsClientManagementServer', () => {
   });
 
   test('should fail every command with UnsupportedAccess when there is no accessing fabric', async () => {
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({})), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
-    expect(withClient((tls) => tls.findEndpoint({ endpointId: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
-    expect(withClient((tls) => tls.removeEndpoint({ endpointId: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({})), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withClient((tls) => tls.findEndpoint({ endpointId: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withClient((tls) => tls.removeEndpoint({ endpointId: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
   });
 
   test('should fail ProvisionEndpoint with InvalidTime before time synchronization', async () => {
@@ -181,12 +181,12 @@ describe('MatterbridgeTlsClientManagementServer', () => {
       agent.get(MatterbridgeTimeSynchronizationServer).internal.clockTimer?.stop();
     });
     await server.setStateOf(MatterbridgeTimeSynchronizationServer, { utcTime: null, granularity: TimeSynchronization.Granularity.NoTimeGranularity });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[0] })))).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[0] })))).rejects.toMatchObject({
       code: Status.Failure,
       clusterCode: TlsClientManagement.StatusCode.InvalidTime,
     });
     // Matter 1.6.1 Core § 14.4.6.1: ProvisionRootCertificate fails with InvalidInState before time synchronization
-    expect(
+    await expect(
       withBehavior(MatterbridgeTlsCertificateManagementServer, (tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: null }), FABRIC_1),
     ).rejects.toMatchObject({ code: Status.InvalidInState });
     await server.setStateOf(MatterbridgeTimeSynchronizationServer, { utcTime: BigInt(Date.now()) * 1000n, granularity: TimeSynchronization.Granularity.MillisecondsGranularity });
@@ -205,15 +205,15 @@ describe('MatterbridgeTlsClientManagementServer', () => {
     expect(await withClient((tls) => tls.findEndpoint({ endpointId: 0 }))).toMatchObject({ endpoint: { ...endpoint, port: 8443, ccdid: null } });
 
     // FindEndpoint
-    expect(withClient((tls) => tls.findEndpoint({ endpointId: 1 }))).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withClient((tls) => tls.findEndpoint({ endpointId: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withClient((tls) => tls.findEndpoint({ endpointId: MAX_TLS_ENDPOINT_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withClient((tls) => tls.findEndpoint({ endpointId: 1 }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withClient((tls) => tls.findEndpoint({ endpointId: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withClient((tls) => tls.findEndpoint({ endpointId: MAX_TLS_ENDPOINT_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
 
     // RemoveEndpoint
-    expect(withClient((tls) => tls.removeEndpoint({ endpointId: MAX_TLS_ENDPOINT_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withClient((tls) => tls.removeEndpoint({ endpointId: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withClient((tls) => tls.removeEndpoint({ endpointId: MAX_TLS_ENDPOINT_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withClient((tls) => tls.removeEndpoint({ endpointId: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
     await withClient((tls) => tls.removeEndpoint({ endpointId: 0 }));
-    expect(withClient((tls) => tls.removeEndpoint({ endpointId: 0 }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withClient((tls) => tls.removeEndpoint({ endpointId: 0 }))).rejects.toMatchObject({ code: Status.NotFound });
     expect(provisionedEndpoints()).toEqual([]);
   });
 
@@ -224,9 +224,9 @@ describe('MatterbridgeTlsClientManagementServer', () => {
     }
     // EndpointIDs are not reused right after a removal: they continue from the last one allocated
     expect(endpointIds).toEqual([1, 2, 3, 4, 5]);
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[0], port: 6 })))).rejects.toMatchObject({ code: Status.ResourceExhausted });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[0], port: 6 })))).rejects.toMatchObject({ code: Status.ResourceExhausted });
     // Matter 1.6.1 Core § 14.5.7.1: for a null EndpointID, ResourceExhausted comes before EndpointAlreadyInstalled
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[0], port: 1 })))).rejects.toMatchObject({ code: Status.ResourceExhausted });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[0], port: 1 })))).rejects.toMatchObject({ code: Status.ResourceExhausted });
     // The limit is per fabric, the EndpointIDs are unique on the node
     expect(await withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[1], port: 6 })), FABRIC_2)).toEqual({ endpointId: 6 });
     for (const endpointId of endpointIds) await withClient((tls) => tls.removeEndpoint({ endpointId }));
@@ -236,21 +236,21 @@ describe('MatterbridgeTlsClientManagementServer', () => {
   test('should reject bad ProvisionEndpoint arguments (TC-TLSCLIENT-3.3)', async () => {
     const [caid, otherCaid] = certificates.caid;
     const [ccdid, otherCcdid] = certificates.ccdid;
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, hostname: Buffer.from('a.b') })))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, hostname: Buffer.alloc(254, 0x61) })))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, port: 0 })))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: MAX_TLS_ENDPOINT_ID + 1 })))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, ccdid: MAX_TLS_ENDPOINT_ID + 1 })))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, endpointId: MAX_TLS_ENDPOINT_ID + 1 })))).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, hostname: Buffer.from('a.b') })))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, hostname: Buffer.alloc(254, 0x61) })))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, port: 0 })))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: MAX_TLS_ENDPOINT_ID + 1 })))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, ccdid: MAX_TLS_ENDPOINT_ID + 1 })))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, endpointId: MAX_TLS_ENDPOINT_ID + 1 })))).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
     // The certificates of another fabric are not found
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: otherCaid })))).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: otherCaid })))).rejects.toMatchObject({
       code: Status.Failure,
       clusterCode: TlsClientManagement.StatusCode.RootCertificateNotFound,
     });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, ccdid: otherCcdid })))).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, ccdid: otherCcdid })))).rejects.toMatchObject({
       code: Status.Failure,
       clusterCode: TlsClientManagement.StatusCode.ClientCertificateNotFound,
     });
@@ -258,11 +258,11 @@ describe('MatterbridgeTlsClientManagementServer', () => {
     // The same Hostname and Port of another TLS endpoint of the fabric is EndpointAlreadyInstalled
     const { endpointId } = await withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, ccdid })));
     const other = await withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, port: 8443 })));
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid })))).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid })))).rejects.toMatchObject({
       code: Status.Failure,
       clusterCode: TlsClientManagement.StatusCode.EndpointAlreadyInstalled,
     });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, endpointId: other.endpointId })))).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, endpointId: other.endpointId })))).rejects.toMatchObject({
       code: Status.Failure,
       clusterCode: TlsClientManagement.StatusCode.EndpointAlreadyInstalled,
     });
@@ -270,13 +270,13 @@ describe('MatterbridgeTlsClientManagementServer', () => {
     const third = await withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: otherCaid })), FABRIC_2);
 
     // Matter 1.6.1 Core § 14.5.7.1: for a non-null EndpointID, NotFound comes before EndpointAlreadyInstalled
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, endpointId: MAX_TLS_ENDPOINT_ID })))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, endpointId: MAX_TLS_ENDPOINT_ID })))).rejects.toMatchObject({ code: Status.NotFound });
 
     // Updating an unknown EndpointID, or the EndpointID of another fabric, is NotFound
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, port: 9443, endpointId: MAX_TLS_ENDPOINT_ID })))).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid, port: 9443, endpointId: MAX_TLS_ENDPOINT_ID })))).rejects.toMatchObject({
       code: Status.NotFound,
     });
-    expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: otherCaid, port: 9443, endpointId })), FABRIC_2)).rejects.toMatchObject({
+    await expect(withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: otherCaid, port: 9443, endpointId })), FABRIC_2)).rejects.toMatchObject({
       code: Status.NotFound,
     });
 
@@ -292,7 +292,7 @@ describe('MatterbridgeTlsClientManagementServer', () => {
     // A cluster using the TLS endpoint increments its ReferenceCount
     const endpoints = provisionedEndpoints();
     await server.setStateOf(MatterbridgeTlsClientManagementServer, { provisionedEndpoints: endpoints.map((endpoint) => ({ ...endpoint, referenceCount: 1 })) });
-    expect(withClient((tls) => tls.removeEndpoint({ endpointId }))).rejects.toMatchObject({ code: Status.InvalidInState });
+    await expect(withClient((tls) => tls.removeEndpoint({ endpointId }))).rejects.toMatchObject({ code: Status.InvalidInState });
 
     // An update keeps the ReferenceCount
     await withClient((tls) => tls.provisionEndpoint(provisionRequest({ caid: certificates.caid[0], port: 8443, endpointId })));

@@ -187,7 +187,7 @@ describe('WeriftWebRtcSession', () => {
     for (const line of absent) expect(sdp).not.toContain(line);
     // A second offer on the same session keeps the media and attaches no second test track.
     if (offerVideo) expect(await session.createOffer()).toContain('m=video');
-    expect(session.close()).resolves.toBeUndefined();
+    await expect(session.close()).resolves.toBeUndefined();
   });
 
   test.each([
@@ -206,10 +206,10 @@ describe('WeriftWebRtcSession', () => {
   test('a remote answer applies to a local offer, and remote ICE candidates are accepted after it', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false });
     const offer = await session.createOffer();
-    expect(session.applyAnswer(await remoteAnswer(offer))).resolves.toBeUndefined();
+    await expect(session.applyAnswer(await remoteAnswer(offer))).resolves.toBeUndefined();
     expect(session.peerConnection.signalingState).toBe('stable');
-    expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', null, 0)).resolves.toBeUndefined();
-    expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', '0', null)).resolves.toBeUndefined();
+    await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', null, 0)).resolves.toBeUndefined();
+    await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', '0', null)).resolves.toBeUndefined();
     await session.close();
   });
 

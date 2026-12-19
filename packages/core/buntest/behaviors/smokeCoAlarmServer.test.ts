@@ -37,7 +37,7 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
 
     // Matter 1.6.1 Application Cluster § 2.11.7.1: rejected with BUSY while a self-test is in progress, yet the plugin still saw it first.
     await smoke.setAttribute(SmokeCoAlarm.id, 'testInProgress', true);
-    expect(smoke.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest')).rejects.toMatchObject({ code: Status.Busy });
+    await expect(smoke.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest')).rejects.toMatchObject({ code: Status.Busy });
     expect(calls).toEqual([{ cluster: 'smokeCoAlarm', endpoint: smoke, request: {} }]);
     expect(smoke.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Testing);
     expect(emitted).toEqual([]);
@@ -243,6 +243,6 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
     }
 
     await device.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical);
-    expect(device.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest')).rejects.toMatchObject({ code: Status.Busy });
+    await expect(device.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest')).rejects.toMatchObject({ code: Status.Busy });
   });
 });

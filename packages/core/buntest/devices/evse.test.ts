@@ -560,7 +560,7 @@ describe('Matterbridge ' + NAME, () => {
       ],
     });
 
-    expect(
+    await expect(
       device.invokeBehaviorCommand(EnergyEvseServer.with(EnergyEvse.Feature.ChargingPreferences), 'setTargets', {
         chargingTargetSchedules: [
           { dayOfWeekForSequence: new EnergyEvse.TargetDayOfWeek(0x01), chargingTargets: [weekdayTarget] },
@@ -569,7 +569,7 @@ describe('Matterbridge ' + NAME, () => {
       }),
     ).rejects.toThrow('each day may occur in only one ChargingTargetSchedule');
 
-    expect(
+    await expect(
       device.act(async (agent) =>
         agent.get(MatterbridgeEnergyEvseServer).setTargets({
           chargingTargetSchedules: [
@@ -623,10 +623,10 @@ describe('Matterbridge ' + NAME, () => {
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.DEBUG, `MatterbridgeEnergyEvseServer: startDiagnostics called (endpoint ${device.id}.${device.number})`);
 
     // Matter 1.6.1 Application Cluster § 9.3.9.4.1: StartDiagnostics is only valid while charging is disabled.
-    expect(device.invokeBehaviorCommand(EnergyEvseServer, 'startDiagnostics')).rejects.toThrow('diagnostics can only start while charging is disabled');
+    await expect(device.invokeBehaviorCommand(EnergyEvseServer, 'startDiagnostics')).rejects.toThrow('diagnostics can only start while charging is disabled');
 
     // Matter 1.6.1 Application Cluster § 9.3.9.2.4: EnableCharging is rejected while diagnostics are active.
-    expect(
+    await expect(
       device.invokeBehaviorCommand(EnergyEvseServer, 'enableCharging', { chargingEnabledUntil: null, minimumChargeCurrent: 6_000, maximumChargeCurrent: 32_000 }),
     ).rejects.toThrow('cannot enable charging while an error or diagnostics are active');
 
@@ -838,11 +838,11 @@ describe('Matterbridge ' + NAME, () => {
     const rfid = vi.fn();
     (featureDevice.events as any).energyEvse.rfid.on(rfid);
 
-    expect(featureDevice.triggerRfidEvent(new Uint8Array(7))).resolves.toBeTruthy();
+    await expect(featureDevice.triggerRfidEvent(new Uint8Array(7))).resolves.toBeTruthy();
     expect(rfid).toHaveBeenCalledWith(expect.objectContaining({ uid: expect.anything() }), expect.anything());
 
     vi.clearAllMocks();
-    expect(featureDevice.triggerRfidEvent(new Uint8Array(5))).resolves.toBeFalsy();
+    await expect(featureDevice.triggerRfidEvent(new Uint8Array(5))).resolves.toBeFalsy();
     expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('invalid RFID uid length 5'));
     vi.clearAllMocks();
   });
@@ -850,7 +850,7 @@ describe('Matterbridge ' + NAME, () => {
   test('invoke MatterbridgeEnergyEvseServer enableDischarging rejected while diagnostics are active', async () => {
     await featureDevice.setAttribute('energyEvse', 'supplyState', EnergyEvse.SupplyState.Disabled);
     await featureDevice.invokeBehaviorCommand(EnergyEvseServer, 'startDiagnostics');
-    expect(
+    await expect(
       featureDevice.invokeBehaviorCommand(EnergyEvseServer.with(EnergyEvse.Feature.V2X), 'enableDischarging', { dischargingEnabledUntil: null, maximumDischargeCurrent: 16_000 }),
     ).rejects.toThrow('cannot enable discharging while an error or diagnostics are active');
     // Reset to a clean, fully-disabled baseline for the following tests.
@@ -861,10 +861,10 @@ describe('Matterbridge ' + NAME, () => {
     await featureDevice.setAttribute('energyEvse', 'faultState', EnergyEvse.FaultState.GroundFault);
     await featureDevice.setAttribute('energyEvse', 'supplyState', EnergyEvse.SupplyState.DisabledError);
 
-    expect(
+    await expect(
       featureDevice.invokeBehaviorCommand(EnergyEvseServer, 'enableCharging', { chargingEnabledUntil: null, minimumChargeCurrent: 6_000, maximumChargeCurrent: 32_000 }),
     ).rejects.toThrow('cannot enable charging while an error or diagnostics are active');
-    expect(
+    await expect(
       featureDevice.invokeBehaviorCommand(EnergyEvseServer.with(EnergyEvse.Feature.V2X), 'enableDischarging', { dischargingEnabledUntil: null, maximumDischargeCurrent: 16_000 }),
     ).rejects.toThrow('cannot enable discharging while an error or diagnostics are active');
     expect(featureDevice.getAttribute(EnergyEvse.id, 'supplyState')).toBe(EnergyEvse.SupplyState.DisabledError);
@@ -898,7 +898,7 @@ describe('Matterbridge ' + NAME, () => {
     vi.useFakeTimers();
     jest.setSystemTime(new Date(2026, 7, 27, 12, 0, 0));
     try {
-      expect(
+      await expect(
         featureDevice.invokeBehaviorCommand(EnergyEvseServer.with(EnergyEvse.Feature.ChargingPreferences), 'setTargets', {
           chargingTargetSchedules: [
             {
@@ -1121,7 +1121,7 @@ describe('Matterbridge ' + NAME, () => {
       ]),
     );
     order.length = 0;
-    expect(
+    await expect(
       observed.invokeBehaviorCommand(EnergyEvseServer, 'enableCharging', { chargingEnabledUntil: null, minimumChargeCurrent: 6_000, maximumChargeCurrent: 16_000 }),
     ).rejects.toThrow();
     expect(order).toEqual(['forwarded:enableCharging']);

@@ -307,14 +307,14 @@ describe('Matter discovery', () => {
     expect(announced).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1000);
     expect(stop).toHaveBeenCalledTimes(2);
-    expect(advertiser.start()).rejects.toThrow('already started or stopped');
+    await expect(advertiser.start()).rejects.toThrow('already started or stopped');
   });
 
   it('should stop all responders if one interface fails to start', async () => {
     spyOn(MdnsResponder.prototype, 'start').mockRejectedValue(new Error('bind failed'));
     const stop = spyOn(MdnsResponder.prototype, 'stop').mockResolvedValue();
     const advertiser = create({ mode: 'controller', port: 5541 });
-    expect(advertiser.start()).rejects.toThrow('bind failed');
+    await expect(advertiser.start()).rejects.toThrow('bind failed');
     expect(stop).toHaveBeenCalledTimes(2);
   });
 

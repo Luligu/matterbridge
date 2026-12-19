@@ -1,13 +1,24 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
-  "_comment": "Claude settings v.1.0.12",
+  "_comment": "Claude settings v.1.0.13",
   "sandbox": {
     "enabled": true,
     "autoAllowBashIfSandboxed": true,
     "excludedCommands": ["npm run test*", "npm run test:bun*", "bun run test*", "bun run test:bun*"],
     "network": {
       "allowLocalBinding": true,
-      "allowedDomains": ["api.github.com", "github.com", "registry.npmjs.org", "matterbridge.io", "www.rfc-editor.org", "www.ietf.org"]
+      "allowedDomains": [
+        "api.github.com",
+        "github.com",
+        "registry.npmjs.org",
+        "matterbridge.io",
+        "www.rfc-editor.org",
+        "www.ietf.org",
+        "hub.docker.com",
+        "auth.docker.io",
+        "registry-1.docker.io",
+        "production.cloudfront.docker.com"
+      ]
     }
   },
   "permissions": {

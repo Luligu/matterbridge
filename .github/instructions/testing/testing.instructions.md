@@ -1,5 +1,5 @@
 ---
-name: 'Testing Standards v.1.0.7'
+name: 'Testing Standards v.1.0.9'
 description: 'Testing standards for unit tests in the project'
 applyTo: '**/*.test.ts, **/*.spec.ts, **/test/**/*.ts, **/vitest/**/*.ts, **/buntest/**/*.ts'
 ---

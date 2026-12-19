@@ -126,8 +126,8 @@ describe('CommandHandler', () => {
     const namedHandler = new NamedHandler<LocalHandlers>();
     const payload = createOnOffCommandData('OnOff.toggle');
 
-    expect(commandHandler.executeHandler('OnOff.toggle', payload)).resolves.toBeUndefined();
-    expect(namedHandler.executeHandler('OnOff.toggle', payload)).resolves.toBeUndefined();
+    await expect(commandHandler.executeHandler('OnOff.toggle', payload)).resolves.toBeUndefined();
+    await expect(namedHandler.executeHandler('OnOff.toggle', payload)).resolves.toBeUndefined();
   });
 
   test('executeHandler returns the mapped command response when the handler provides one', async () => {
@@ -151,7 +151,7 @@ describe('CommandHandler', () => {
       return expectedResponse;
     });
 
-    expect(commandHandler.executeHandler('DoorLock.getUser', payload)).resolves.toEqual(expectedResponse);
+    await expect(commandHandler.executeHandler('DoorLock.getUser', payload)).resolves.toEqual(expectedResponse);
   });
 
   test('removeHandler matches NamedHandler semantics across command and handler combinations', async () => {
@@ -175,11 +175,11 @@ describe('CommandHandler', () => {
     expect(commandHandler.hasHandler('OnOff.on')).toBe(namedHandler.hasHandler('OnOff.on'));
     expect(commandHandler.hasHandler('OnOff.off')).toBe(namedHandler.hasHandler('OnOff.off'));
 
-    expect(commandHandler.executeHandler('OnOff.on', createOnOffCommandData('OnOff.on'))).resolves.toBeUndefined();
-    expect(namedHandler.executeHandler('OnOff.on', createOnOffCommandData('OnOff.on'))).resolves.toBeUndefined();
+    await expect(commandHandler.executeHandler('OnOff.on', createOnOffCommandData('OnOff.on'))).resolves.toBeUndefined();
+    await expect(namedHandler.executeHandler('OnOff.on', createOnOffCommandData('OnOff.on'))).resolves.toBeUndefined();
 
-    expect(commandHandler.executeHandler('OnOff.off', createOnOffCommandData('OnOff.off'))).resolves.toBeUndefined();
-    expect(namedHandler.executeHandler('OnOff.off', createOnOffCommandData('OnOff.off'))).resolves.toBeUndefined();
+    await expect(commandHandler.executeHandler('OnOff.off', createOnOffCommandData('OnOff.off'))).resolves.toBeUndefined();
+    await expect(namedHandler.executeHandler('OnOff.off', createOnOffCommandData('OnOff.off'))).resolves.toBeUndefined();
   });
 });
 

@@ -363,7 +363,7 @@ describe('Matterbridge ' + NAME, () => {
       latch: false,
     });
 
-    expect(gate.invokeBehaviorCommand('closureControl', 'ClosureControl.calibrate', {})).rejects.toMatchObject({ code: Status.InvalidInState });
+    await expect(gate.invokeBehaviorCommand('closureControl', 'ClosureControl.calibrate', {})).rejects.toMatchObject({ code: Status.InvalidInState });
 
     let calibrateForwarded = 0;
     gate.addCommandHandler('ClosureControl.calibrate', (data) => {
@@ -466,20 +466,20 @@ describe('Matterbridge ' + NAME, () => {
   test('reject moveTo with invalid field constraints', async () => {
     // General Interaction Model requirement: an out-of-range enum or wrong-typed field is rejected with
     // CONSTRAINT_ERROR ahead of any state-dependent check, regardless of the device's current MainState.
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {
         // oxlint-disable-next-line typescript/no-unsafe-enum-assignment
         position: 99 as ClosureControl.TargetPosition,
       }),
     ).rejects.toMatchObject({ code: Status.ConstraintError });
 
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {
         latch: 'yes' as unknown as boolean,
       }),
     ).rejects.toMatchObject({ code: Status.ConstraintError });
 
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {
         // oxlint-disable-next-line typescript/no-unsafe-enum-assignment
         speed: 99 as ThreeLevelAuto,
@@ -511,7 +511,7 @@ describe('Matterbridge ' + NAME, () => {
     });
     await device.setAttribute(ClosureControl.id, 'overallTargetState', null);
     // MoveTo requires at least one of position, latch, or speed (Matter 1.6.1 Application Cluster § 5.4.8.2, O.a+ choice conformance).
-    expect(device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(device.getMainState()).toBe(ClosureControl.MainState.Moving);
     expect(device.getAttribute(ClosureControl.id, 'overallTargetState')).toBeNull();
 
@@ -530,7 +530,7 @@ describe('Matterbridge ' + NAME, () => {
     });
     expect(device.getMainState()).toBe(ClosureControl.MainState.Moving);
 
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {
         position: ClosureControl.TargetPosition.MoveToFullyOpen,
       }),
@@ -597,7 +597,7 @@ describe('Matterbridge ' + NAME, () => {
       latch: true,
       speed: ThreeLevelAuto.Auto,
     });
-    expect(
+    await expect(
       device.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {
         position: ClosureControl.TargetPosition.MoveToFullyOpen,
       }),
@@ -876,21 +876,21 @@ describe('Matterbridge ' + NAME, () => {
     if (!liftPanel || !tiltPanel) return;
 
     // SetTarget requires at least one of position, latch, or speed (Matter 1.6.1 Application Cluster § 5.5.8.1, O.a+ choice conformance).
-    expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
 
     // percent100ths is constrained to 0-10000 (Matter 1.6.1 Application Cluster § 5.5.8.1.1).
-    expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 10001 })).rejects.toMatchObject({
+    await expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 10001 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
     // ThreeLevelAutoEnum only defines Auto, Low, Medium and High (Matter 1.6.1 Application Cluster § 5.5.8.1.3).
-    expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: 5 })).rejects.toMatchObject({
+    await expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: 5 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
     // The Lift panel defaults to a latched CurrentState, so a position change without an explicit latch: false
     // is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.1.4).
-    expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 3000 })).rejects.toMatchObject({
+    await expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 3000 })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
     await liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { position: 3000, latch: false });
@@ -898,7 +898,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // The Tilt panel's LatchControlModes only allows remote unlatching, so a latch: true request requires manual
     // intervention and is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.1.2).
-    expect(tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: true })).rejects.toMatchObject({
+    await expect(tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: true })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
     await tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { latch: false });
@@ -906,7 +906,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // While the associated ClosureControl MainState is Error, SetTarget is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.1.4).
     await venetianBlind.setAttribute(ClosureControl.id, 'mainState', ClosureControl.MainState.Error);
-    expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: ThreeLevelAuto.Low })).rejects.toMatchObject({
+    await expect(liftPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.setTarget', { speed: ThreeLevelAuto.Low })).rejects.toMatchObject({
       code: Status.InvalidInState,
     });
     await venetianBlind.setAttribute(ClosureControl.id, 'mainState', ClosureControl.MainState.Stopped);
@@ -928,7 +928,7 @@ describe('Matterbridge ' + NAME, () => {
 
     // While the associated ClosureControl MainState is Error, Step is rejected with INVALID_IN_STATE (Matter 1.6.1 Application Cluster § 5.5.8.2.4).
     await venetianBlind.setAttribute(ClosureControl.id, 'mainState', ClosureControl.MainState.Error);
-    expect(
+    await expect(
       tiltPanel.invokeBehaviorCommand('closureDimension', 'ClosureDimension.step', {
         direction: ClosureDimension.StepDirection.Increase,
         numberOfSteps: 1,
@@ -1038,7 +1038,7 @@ describe('Matterbridge ' + NAME, () => {
     expect(requests).toEqual([request, {}, {}]);
     expect(order).toEqual(['forwarded:moveTo', 'emitted:moveTo', 'forwarded:stop', 'emitted:stop', 'forwarded:calibrate', 'emitted:calibrate']);
     order.length = 0;
-    expect(observed.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {})).rejects.toMatchObject({
+    await expect(observed.invokeBehaviorCommand('closureControl', 'ClosureControl.moveTo', {})).rejects.toMatchObject({
       code: Status.InvalidCommand,
       message: `MatterbridgeClosureControlServer.moveTo: requires at least one of position, latch, or speed to be present (endpoint ${observed.maybeId}.${observed.maybeNumber}) (code ${Status.InvalidCommand})`,
     });
