@@ -18,6 +18,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { Environment } from '@matter/general';
+import { NetworkServer } from '@matter/node';
+import { DeviceCommissioner } from '@matter/protocol';
 import { FabricIndex } from '@matter/types/datatype';
 import { flushAsync } from '@matterbridge/test-utils';
 import { HOMEDIR, loggerLogSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
@@ -55,6 +57,7 @@ describe('Matterbridge matterjs', () => {
   });
 
   test('Matterbridge.loadInstance(true) -bridge mode', async () => {
+    const openWindow = vi.spyOn(DeviceCommissioner.prototype, 'allowBasicCommissioning');
     // Load Matterbridge instance and initialize it
     matterbridge = await Matterbridge.loadInstance(true);
 
@@ -77,7 +80,16 @@ describe('Matterbridge matterjs', () => {
     await new Promise((resolve) => {
       matterbridge.once('online', resolve);
     });
-    // await Promise.resolve();
+
+    // The online handler opens the window asynchronously. Wait for the last open before counting advertisements.
+    await openWindow.mock.results.at(-1)?.value;
+    openWindow.mockRestore();
+    const node = matterbridge.serverNode;
+    expect(node?.state.network.port).toBe(MATTER_PORT);
+    expect(node?.state.network.operationalPort).toBe(MATTER_PORT);
+    const advertiser = node?.behaviors.internalsOf(NetworkServer).runtime.mdnsAdvertiser;
+    expect(advertiser?.port).toBe(MATTER_PORT);
+    expect(advertiser?.filter((ad) => ad.isCommissioning())).toHaveLength(1);
 
     // Check the starts the matter storage
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `Starting matter node storage...`);

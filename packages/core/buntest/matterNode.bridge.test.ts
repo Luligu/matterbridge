@@ -13,6 +13,8 @@ const STRESS_TEST_ITERATIONS = 3;
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'bun:test';
 import path from 'node:path';
 
+import { NetworkServer } from '@matter/node';
+import { DeviceCommissioner } from '@matter/protocol';
 import { closeServerNodeStores, getSharedMatterbridge } from '@matterbridge/test-utils/buntest/matter';
 import { setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { BroadcastServer } from '@matterbridge/thread';
@@ -225,8 +227,18 @@ describe('MatterNode bridge', () => {
   }, 30000);
 
   test('Start MatterNode in bridge mode', async () => {
+    const openWindow = vi.spyOn(DeviceCommissioner.prototype, 'allowBasicCommissioning');
     await matter.start();
     expect(matter.matterStorageManager).toBeDefined();
+    // The online handler opens the window asynchronously. Wait for the last open before counting advertisements.
+    await openWindow.mock.results.at(-1)?.value;
+    openWindow.mockRestore();
+    const node = matter.serverNode;
+    expect(node?.state.network.port).toBe(MATTER_PORT);
+    expect(node?.state.network.operationalPort).toBe(MATTER_PORT);
+    const advertiser = node?.behaviors.internalsOf(NetworkServer).runtime.mdnsAdvertiser;
+    expect(advertiser?.port).toBe(MATTER_PORT);
+    expect(advertiser?.filter((ad) => ad.isCommissioning())).toHaveLength(1);
     expect(matter.serverNode).toBeDefined();
     expect(matter.serverNode?.lifecycle.isOnline).toBe(true);
     expect(matter.aggregatorNode).toBeDefined();

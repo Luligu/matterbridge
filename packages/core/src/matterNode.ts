@@ -3,7 +3,7 @@
  * @description This file contains the class MatterNode.
  * @author Luca Liguori
  * @created 2025-10-01
- * @version 1.1.4
+ * @version 1.1.5
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.
@@ -738,6 +738,8 @@ export class MatterNode extends EventEmitter<MatterEvents> {
 
       // Provide Commissioning relevant settings
       commissioning: {
+        // Open the window once in the online handler with our onClose callback to avoid duplicate mDNS advertisements.
+        enabled: false,
         passcode: validPasscode,
         discriminator: validDiscriminator,
       },
@@ -821,7 +823,6 @@ export class MatterNode extends EventEmitter<MatterEvents> {
       if (!serverNode.lifecycle.isCommissioned) {
         this.log.notice(`Server node for ${storeId} is not commissioned. Pair to commission ...`);
         setAdvertisingNode(storeId, Date.now());
-        // Restart the window matter.js opened before this handler, to track the node as advertising until the window closes
         fireAndForget(
           allowBasicCommissioning(serverNode, () => {
             this.log.notice(`Commissioning window for server node ${storeId} closed`);
