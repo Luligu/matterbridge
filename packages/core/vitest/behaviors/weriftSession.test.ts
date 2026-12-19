@@ -283,12 +283,27 @@ describe('WeriftWebRtcSession', () => {
   });
 
   describe('environment-to-options behavior compatibility', () => {
+    /**
+     * Builds the RTSP `-vf` filter that fits the camera into the given size keeping its aspect ratio, then pads to it.
+     *
+     * @param {string} size - The target size as "width:height".
+     * @returns {string} The ffmpeg video filter.
+     */
+    const fitFilter = (size: string): string => {
+      const [width, height] = size.split(':');
+      return `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
+    };
+
     it.each([
-      ['1280x720', '1280:720'],
       ['1920x1080', '1920:1080'],
-      ['auto', '640:480'],
-      [undefined, '640:480'],
-      ['4000x3000', '640:480'],
+      ['1280x960', '1280:960'],
+      ['1280x720', '1280:720'],
+      ['640x480', '640:480'],
+      ['640x360', '640:360'],
+      ['320x240', '320:240'],
+      ['auto', '640:360'],
+      [undefined, '640:360'],
+      ['4000x3000', '640:360'],
     ])('should use constructor resolution %s when creating an offer', async (resolution, expected) => {
       const session = new WeriftWebRtcSession(1, {
         ...options,
@@ -299,19 +314,22 @@ describe('WeriftWebRtcSession', () => {
       try {
         await session.createOffer();
         const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
-        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', `scale=${expected}`]);
+        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', fitFilter(expected)]);
       } finally {
         await session.close();
       }
     });
 
     it.each([
-      ['640x480', '640:480'],
-      ['1280x720', '1280:720'],
       ['1920x1080', '1920:1080'],
-      ['auto', '640:480'],
-      [undefined, '640:480'],
-      ['4000x3000', '640:480'],
+      ['1280x960', '1280:960'],
+      ['1280x720', '1280:720'],
+      ['640x480', '640:480'],
+      ['640x360', '640:360'],
+      ['320x240', '320:240'],
+      ['auto', '640:360'],
+      [undefined, '640:360'],
+      ['4000x3000', '640:360'],
     ])('should use constructor resolution %s when answering', async (configured, expected) => {
       options.videoSource = 'rtsp';
       options.videoSourceDevice = 'rtsp://camera.local/live';
@@ -321,7 +339,7 @@ describe('WeriftWebRtcSession', () => {
         await session.createAnswer(await createRemoteOfferSdp());
         const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
         expect(args.slice(args.indexOf('-i'), args.indexOf('-i') + 2)).toEqual(['-i', 'rtsp://camera.local/live']);
-        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', `scale=${expected}`]);
+        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', fitFilter(expected)]);
       } finally {
         await session.close();
       }
@@ -351,8 +369,10 @@ describe('WeriftWebRtcSession', () => {
     });
 
     it.each([
-      [undefined, undefined, 'testsrc=size=640x480:rate=30', '1000k'],
-      ['auto', undefined, 'testsrc=size=640x480:rate=30', '1000k'],
+      [undefined, undefined, 'testsrc=size=640x360:rate=30', '1000k'],
+      ['auto', undefined, 'testsrc=size=640x360:rate=30', '1000k'],
+      ['1280x960', 2000, 'testsrc=size=1280x960:rate=30', '2000k'],
+      ['320x240', 500, 'testsrc=size=320x240:rate=30', '500k'],
       ['1280x720', 2000, 'testsrc=size=1280x720:rate=30', '2000k'],
       ['1920x1080', 2500, 'testsrc=size=1920x1080:rate=30', '2500k'],
     ])('should size the synthetic pattern from videoResolution=%s and videoBitrate=%s', async (resolution, bitrate, input, expectedBitrate) => {
@@ -370,13 +390,13 @@ describe('WeriftWebRtcSession', () => {
     });
 
     it.each([
-      [undefined, 'testsrc=size=640x480:rate=30', '60'],
-      ['10', 'testsrc=size=640x480:rate=10', '20'],
-      [' 60 ', 'testsrc=size=640x480:rate=60', '120'],
-      ['0', 'testsrc=size=640x480:rate=30', '60'],
-      ['61', 'testsrc=size=640x480:rate=30', '60'],
-      ['12.5', 'testsrc=size=640x480:rate=30', '60'],
-      ['abc', 'testsrc=size=640x480:rate=30', '60'],
+      [undefined, 'testsrc=size=640x360:rate=30', '60'],
+      ['10', 'testsrc=size=640x360:rate=10', '20'],
+      [' 60 ', 'testsrc=size=640x360:rate=60', '120'],
+      ['0', 'testsrc=size=640x360:rate=30', '60'],
+      ['61', 'testsrc=size=640x360:rate=30', '60'],
+      ['12.5', 'testsrc=size=640x360:rate=30', '60'],
+      ['abc', 'testsrc=size=640x360:rate=30', '60'],
     ])('should set the synthetic pattern frame rate and keyframe interval from MATTERBRIDGE_TEST_VIDEO_FPS=%s', async (fps, input, keyFrameInterval) => {
       if (fps !== undefined) vi.stubEnv('MATTERBRIDGE_TEST_VIDEO_FPS', fps);
       const session = new WeriftWebRtcSession(1, { ...options });
@@ -397,7 +417,7 @@ describe('WeriftWebRtcSession', () => {
       try {
         await session.createOffer();
         const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
-        expect(args).not.toContain('testsrc=size=640x480:rate=10');
+        expect(args).not.toContain('testsrc=size=640x360:rate=10');
         expect(args.slice(args.indexOf('-g'), args.indexOf('-g') + 2)).toEqual(['-g', '20']);
       } finally {
         await session.close();
@@ -581,7 +601,7 @@ describe('WeriftWebRtcSession', () => {
       await session.close();
     });
 
-    it.each(['1280x720', '1920x1080'])('should attach a video track using the requested videoResolution=%s', async (resolution) => {
+    it.each(['1920x1080', '1280x960', '1280x720', '640x480', '640x360', '320x240'])('should attach a video track using the requested videoResolution=%s', async (resolution) => {
       options.videoSource = 'webcam';
       options.videoSourceDevice = '/dev/video0';
       options.videoResolution = resolution;
@@ -594,7 +614,7 @@ describe('WeriftWebRtcSession', () => {
       await session.close();
     });
 
-    it('should still attach a video track, falling back to 640x480, when videoResolution is not one of the supported resolutions', async () => {
+    it('should still attach a video track, falling back to 640x360, when videoResolution is not one of the supported resolutions', async () => {
       options.videoSource = 'webcam';
       options.videoSourceDevice = '/dev/video0';
       options.videoResolution = '4000x3000';

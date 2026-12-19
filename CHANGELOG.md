@@ -31,8 +31,27 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [3.11.9] - Dev branch
 
+### Added
+
+- [webrtc]: Support six video resolutions: 1920x1080, 1280x720 and 640x360 (16:9), 1280x960, 640x480 and 320x240 (4:3).
+- [camera]: Advertise all six H.264 resolutions in `RateDistortionTradeOffPoints`, largest first, on Camera, VideoDoorbell and FloodlightCamera.
+- [snapshot]: Advertise all six JPEG resolutions in `SnapshotCapabilities` on Camera, VideoDoorbell, FloodlightCamera and SnapshotCamera.
+
 ### Changed
 
+- [webrtc]: The fallback video resolution is 640x360 (was 640x480).
+- [webrtc]: In `auto` mode, select the largest advertised resolution matching the stream's codec, size and bitrate limits.
+- [webrtc]: Keep the automatic encoder bitrate within the allocation and at or above the selected mode's minimum.
+- [webrtc]: In `auto` mode, reject incompatible saved allocations with `DYNAMIC_CONSTRAINT_ERROR` before creating a session.
+- [webrtc]: Letterbox an RTSP camera into the resolution, keeping its aspect ratio (was stretched).
+- [snapshot]: Letterbox a snapshot into the requested resolution, keeping the source aspect ratio (was stretched).
+- [snapshot]: Preserve odd JPEG dimensions and report the actual image size after proportional fallback scaling.
+- [camera]: Calculate width and height bounds independently for the selected codec at startup and during WebRTC allocation.
+- [camera]: Lower the default `MinViewportResolution` from 640x360 to 320x240 for Camera, FloodlightCamera and VideoDoorbell.
+- [camera]: Use the fixed stream or source aspect ratio for digital PTZ, including when zooming out from the minimum viewport.
+- [tests]: Extend Vitest and Bun coverage for camera capabilities, WebRTC selection, snapshot scaling and digital PTZ.
+- [chip-test]: Update the WebRTC SFrame and deferred offer skip comments and the SFrame PICS note for Matter 1.6.1.
+- [docs]: Document camera resolution selection, persisted streams and dashboard behavior in the [camera guide](https://matterbridge.io/Camera.html).
 - [frontend]: Bump `@types/react` to v.19.3.4.
 - [frontend]: Bump `react-router` to v.8.5.5.
 - [frontend]: Bump `vite` to v.8.4.4.
@@ -48,6 +67,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [matterbridge]: Bump `@types/bun` to v.1.5.0.
 - [bun]: Await the 452 `expect(...).rejects` / `.resolves` assertions in the Bun tests: Bun 1.5.0 no longer settles them before the next line.
 - [bun]: Add a "Changes in Bun 1.5.0" section to [README-BUN.md](./README-BUN.md): awaited `.rejects` / `.resolves`, the full `vi` API, the Node-like `ws` client and the coverage figures.
+- [bun]: Add a "bun lint" section to [README-BUN.md](./README-BUN.md): why the Bun 1.5.0 built-in linter does not yet match oxlint with the same config, and how `bun fmt` and `bun check` compare with oxfmt and `tsc`.
 - [agents]: Update the testing rule to v.1.0.9 (aligned with the mb-run template) with the Bun 1.5.0 differences from Vitest: `.rejects` / `.resolves` need `await`, `vi` now covers the Vitest API, `mock.module` also swaps the modules already imported, `mockReset` differs between `vi.fn` and `mock()`, coverage ignore comments do nothing, `vi.stubGlobal` cannot replace `Bun`, and `ws` behaves as in Node.
 - [agents]: Allow the Docker Hub hosts (`hub.docker.com`, `auth.docker.io`, `registry-1.docker.io`, `production.cloudfront.docker.com`) in the Claude settings (v.1.0.13), the Codex config (v.1.0.10) and the VS Code chat URL auto-approve list.
 

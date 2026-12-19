@@ -134,7 +134,7 @@ describe('captureSnapshot', () => {
 
     expect(result.width).toBe(320);
     expect(result.downgraded).toBe(true);
-    expect(runFfmpeg).toHaveBeenLastCalledWith(expect.arrayContaining(['scale=320:-1']));
+    expect(runFfmpeg).toHaveBeenLastCalledWith(expect.arrayContaining(['scale=320:240:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=320:240:(ow-iw)/2:(oh-ih)/2']));
   });
 
   it('should reject when ffmpeg exits successfully without producing JPEG data', async () => {
@@ -176,19 +176,53 @@ describe('captureSnapshot', () => {
     const inputIndex = args.indexOf('-f');
     expect(args.slice(inputIndex, inputIndex + 4)).toEqual(['-f', 'lavfi', '-i', 'testsrc=size=1280x720']);
     expect(args).not.toContain('-ss');
-    expect(args).toContain('scale=1280:720');
+    expect(args).toContain('scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2');
   });
 
-  it('should generate the test pattern at the default lavfi size during the fallback pass', async () => {
+  it.each([
+    [641, 481],
+    [640, 481],
+    [641, 480],
+  ])('preserves odd JPEG dimensions %ix%i with full chroma before padding', async (width, height) => {
+    vi.mocked(runFfmpeg).mockImplementation(() => createFfmpegProcess(Buffer.alloc(100)));
+    expect(await captureSnapshot({ src: 'rtsp://camera/snapshot', width, height })).toMatchObject({ width, height, downgraded: false });
+    expect(runFfmpeg).toHaveBeenCalledWith(
+      expect.arrayContaining([`scale=${width}:${height}:force_original_aspect_ratio=decrease,format=yuv444p,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`]),
+    );
+  });
+
+  it('should letterbox an RTSP snapshot into the requested size instead of stretching it', async () => {
+    vi.mocked(runFfmpeg).mockImplementation(() => createFfmpegProcess(Buffer.alloc(100)));
+
+    const result = await captureSnapshot({ src: 'rtsp://camera/snapshot', width: 640, height: 480 });
+
+    expect(result).toMatchObject({ width: 640, height: 480, downgraded: false });
+    const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0];
+    if (!args) throw new Error('ffmpeg was not called');
+    expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual([
+      '-vf',
+      'scale=640:480:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=640:480:(ow-iw)/2:(oh-ih)/2',
+    ]);
+  });
+
+  it('should generate the test pattern at the scaled output size during the fallback pass', async () => {
     vi.mocked(runFfmpeg).mockImplementation(() => createFfmpegProcess(Buffer.alloc(101)));
     for (let i = 0; i < 6; i++) vi.mocked(runFfmpeg).mockImplementationOnce(() => createFfmpegProcess(Buffer.alloc(101)));
     vi.mocked(runFfmpeg).mockImplementationOnce(() => createFfmpegProcess(Buffer.alloc(100)));
 
     const result = await captureSnapshot({ src: TEST_SNAPSHOT_SOURCE, width: 1920, height: 1080, maxBytes: 100 });
 
-    expect(result).toMatchObject({ width: 640, height: -1, downgraded: true });
+    expect(result).toMatchObject({ width: 640, height: 360, downgraded: true });
     expect(runFfmpeg).toHaveBeenCalledTimes(7);
-    expect(runFfmpeg).toHaveBeenLastCalledWith(expect.arrayContaining(['-f', 'lavfi', '-i', 'testsrc', 'scale=640:-1']));
+    expect(runFfmpeg).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=size=640x360',
+        'scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=640:360:(ow-iw)/2:(oh-ih)/2',
+      ]),
+    );
   });
 
   it('should reject webcam capture on an unsupported platform', async () => {

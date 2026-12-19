@@ -235,7 +235,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
         'dptzSetViewport',
         { videoStreamId: 0, viewport: { x1: 1, y1: 10, x2: 1, y2: 10 } },
         Status.DynamicConstraintError,
-        'viewport 0x0 is smaller than the minimum viewport resolution 640x360',
+        'viewport 0x0 is smaller than the minimum viewport resolution 320x240',
       ],
       [
         'dptzSetViewport',
@@ -271,9 +271,10 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
       ],
       // The upper left corner moves to the nearest point that keeps the viewport on the sensor.
       ['dptzRelativeMove', { videoStreamId: 0, deltaX: -5000, deltaY: -5000 }, viewportOf(0, 0, 640, 360), undefined],
-      // A positive ZoomDelta shrinks the viewport down to MinViewportResolution, a negative one grows it up to the sensor.
-      ['dptzRelativeMove', { videoStreamId: 0, zoomDelta: 100 }, viewportOf(320, 180, 960, 540), undefined],
-      ['dptzRelativeMove', { videoStreamId: 0, zoomDelta: -100 }, viewportOf(0, 0, 1280, 720), undefined],
+      // A zoom out from the 320x240 minimum restores the 16:9 aspect ratio. A direct reset must work too.
+      ['dptzRelativeMove', { videoStreamId: 0, zoomDelta: 100 }, viewportOf(320, 180, 640, 420), undefined],
+      ['dptzRelativeMove', { videoStreamId: 0, zoomDelta: -100 }, viewportOf(160, 60, 800, 420), undefined],
+      ['dptzRelativeMove', { videoStreamId: 0, zoomDelta: 100 }, viewportOf(480, 240, 800, 480), undefined],
       // Rounding that widens or narrows the aspect ratio is clipped back.
       ['dptzSetViewport', { videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 1920, y2: 1080 } }, viewportOf(0, 0, 1920, 1080), undefined],
       ['dptzRelativeMove', { videoStreamId: 0, zoomDelta: -97 }, viewportOf(0, 0, 1920, 1080), undefined],
@@ -314,15 +315,17 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     const [first] = dptzStreams(camera);
     const set = async (videoStreamId: number, viewport: Viewport): Promise<unknown> => camera.invokeBehaviorCommand(PTZ, 'dptzSetViewport', { videoStreamId, viewport });
     await set(first.videoStreamId, { x1: 640, y1: 360, x2: 1280, y2: 720 });
-    await camera.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', videoStreamRequest(StreamUsage.Recording, { width: 1280, height: 720 }, 1_000_000));
+    const request = videoStreamRequest(StreamUsage.Recording, { width: 320, height: 240 }, 1_000_000);
+    request.maxResolution = request.minResolution;
+    await camera.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', request);
     const [kept, added] = dptzStreams(camera);
     expect(dptzStreams(camera)).toHaveLength(2);
     expect(kept).toEqual({ videoStreamId: first.videoStreamId, viewport: { x1: 640, y1: 360, x2: 1280, y2: 720 } });
     expect(added.viewport).toEqual({ x1: 0, y1: 0, x2: 1920, y2: 1080 });
-    await set(added.videoStreamId, { x1: 0, y1: 0, x2: 1280, y2: 720 });
+    await set(added.videoStreamId, { x1: 0, y1: 0, x2: 320, y2: 240 });
     expect(dptzStreams(camera)).toEqual([
       { videoStreamId: first.videoStreamId, viewport: { x1: 640, y1: 360, x2: 1280, y2: 720 } },
-      { videoStreamId: added.videoStreamId, viewport: { x1: 0, y1: 0, x2: 1280, y2: 720 } },
+      { videoStreamId: added.videoStreamId, viewport: { x1: 0, y1: 0, x2: 320, y2: 240 } },
     ]);
   });
 

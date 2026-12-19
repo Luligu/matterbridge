@@ -67,8 +67,8 @@ export interface WeriftOfferOptions {
    */
   videoSourceDevice?: string;
   /**
-   * Capture resolution for this session: 640x480, 1280x720, or 1920x1080. When unset, `auto`, or unsupported,
-   * the resolution falls back to 640x480.
+   * Capture resolution for this session: 1920x1080, 1280x720 or 640x360 (16:9), or 1280x960, 640x480 or 320x240
+   * (4:3). When unset, `auto`, or unsupported, the resolution falls back to 640x360.
    * Applies to the synthetic test pattern, webcam and RTSP sources.
    */
   videoResolution?: string;
@@ -108,8 +108,8 @@ export type WeriftOfferOverrides = Partial<WeriftOfferOptions>;
  * `webcam`, a real RTSP camera stream when the source is `rtsp`, or no injected track when the source is unset or
  * `none`. options.videoSourceDevice identifies the webcam device (e.g. /dev/video0 on Linux, an
  * avfoundation index on macOS, or a dshow device name on Windows) for `webcam`, or the RTSP url (e.g.
- * rtsp://user:password@host:554/path) for `rtsp`. The video resolution of every source defaults to 640x480 and can be
- * set to 1280x720 or 1920x1080 with options.videoResolution.
+ * rtsp://user:password@host:554/path) for `rtsp`. The video resolution of every source defaults to 640x360 and can be
+ * set to any of {@link WeriftWebRtcSession.SUPPORTED_VIDEO_RESOLUTIONS} with options.videoResolution.
  *
  * Similarly, the audio track can inject a synthetic test tone (e.g. for an Intercom's "Listen" live view) when
  * `options.audioSource=test`, capture from a local microphone when the source is `microphone`, or pull
@@ -388,15 +388,21 @@ export class WeriftWebRtcSession {
     return undefined;
   }
 
-  /** Webcam capture resolutions supported via options.videoResolution; falls back to the first entry. */
-  private static readonly SUPPORTED_VIDEO_RESOLUTIONS = ['640x480', '1280x720', '1920x1080'];
+  /**
+   * Capture/output resolutions supported via options.videoResolution, largest first: 16:9 (1920x1080, 1280x720,
+   * 640x360) and 4:3 (1280x960, 640x480, 320x240). Any other value falls back to {@link DEFAULT_VIDEO_RESOLUTION}.
+   */
+  static readonly SUPPORTED_VIDEO_RESOLUTIONS: readonly string[] = ['1920x1080', '1280x960', '1280x720', '640x480', '640x360', '320x240'];
+
+  /** Resolution used when options.videoResolution is unset, `auto`, or not one of {@link SUPPORTED_VIDEO_RESOLUTIONS}. */
+  static readonly DEFAULT_VIDEO_RESOLUTION = '640x360';
 
   /**
    * Default target encoder bitrate (kbps), used as the fallback when
    * options.videoBitrate is unset or invalid. Without an explicit -b:v, ffmpeg falls back to a generic
    * ~200kbps default that is far too low even at 640x480 and produces heavy blocking artifacts.
    */
-  private static readonly DEFAULT_BITRATE_KBPS = 1000;
+  static readonly DEFAULT_BITRATE_KBPS = 1000;
 
   /** Default frame rate of the synthetic test pattern, overridable with `MATTERBRIDGE_TEST_VIDEO_FPS`. */
   private static readonly DEFAULT_TEST_VIDEO_FPS = 30;
@@ -444,12 +450,12 @@ export class WeriftWebRtcSession {
 
   /**
    * Resolves the capture/output resolution to use. When options.videoResolution names a supported fixed
-   * resolution, that value is used. Unset, `auto`, or unsupported values fall back to 640x480.
+   * resolution, that value is used. Unset, `auto`, or unsupported values fall back to {@link DEFAULT_VIDEO_RESOLUTION}.
    *
    * @returns {string} The resolution to use, e.g. "1280x720".
    */
   private getConfiguredVideoResolution(): string {
-    const [defaultResolution] = WeriftWebRtcSession.SUPPORTED_VIDEO_RESOLUTIONS;
+    const defaultResolution = WeriftWebRtcSession.DEFAULT_VIDEO_RESOLUTION;
     const configured = this.options.videoResolution;
 
     if (configured && configured !== 'auto') {
@@ -491,11 +497,12 @@ export class WeriftWebRtcSession {
    * Uses the synthetic moving test pattern for `test`, or options.videoSourceDevice for `webcam`/`rtsp`
    * (the RTSP url for `rtsp`); yields no source (logging an error) if the device/url is missing or webcam capture
    * isn't supported on this platform, so a misconfigured camera is never silently replaced by the test pattern. The output resolution is resolved via
-   * {@link getConfiguredVideoResolution}: a fixed options.videoResolution (640x480, 1280x720, or
-   * 1920x1080) is used, while `auto` (or unset) falls back to 640x480. For `test` this sets the size of the generated
-   * pattern; for `webcam` it selects the capture resolution directly; for
-   * `rtsp` the camera streams at its own native resolution and is scaled to the resolved resolution with a `scale`
-   * filter. The encoder bitrate defaults to {@link DEFAULT_BITRATE_KBPS} and can be overridden with
+   * {@link getConfiguredVideoResolution}: a fixed options.videoResolution (one of
+   * {@link SUPPORTED_VIDEO_RESOLUTIONS}) is used, while `auto` (or unset) falls back to {@link DEFAULT_VIDEO_RESOLUTION}.
+   * For `test` this sets the size of the generated pattern; for `webcam` it selects the capture resolution directly;
+   * for `rtsp` the camera streams at its own native resolution and is scaled to fit the resolved resolution keeping
+   * its aspect ratio, then padded with black bars to the exact size (e.g. a 16:9 camera at 640x480 is letterboxed
+   * instead of stretched). The encoder bitrate defaults to {@link DEFAULT_BITRATE_KBPS} and can be overridden with
    * options.videoBitrate, regardless of resolution and source. The test pattern frame rate comes from
    * {@link getTestVideoFps}, with a keyframe every 2 seconds (`-g` = 2 × fps); the other sources keep a keyframe
    * every 20 frames.
@@ -525,7 +532,9 @@ export class WeriftWebRtcSession {
     if (videoSource === 'rtsp') {
       const description = `RTSP camera (${device}, ${resolution})`;
       this.log.debug(`RTSP capture params: url=${device}, resolution=${resolution}, description="${description}", bitrateKbps=${bitrateKbps}`);
-      return { args: ['-rtsp_transport', 'tcp', '-i', device, '-vf', `scale=${resolution.replace('x', ':')}`], description, bitrateKbps, keyFrameInterval: 20 };
+      const [width, height] = resolution.split('x');
+      const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
+      return { args: ['-rtsp_transport', 'tcp', '-i', device, '-vf', filter], description, bitrateKbps, keyFrameInterval: 20 };
     }
 
     const description = `local webcam (${device}, ${resolution})`;

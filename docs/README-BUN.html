@@ -306,6 +306,43 @@ are mostly blocks marked <code>v8 ignore</code> or not reachable in the tests, t
 <a href="#coverage-line-reporting-since-bun-144">Coverage line reporting since Bun 1.4.4</a>.</p>
 </li>
 </ul>
+<h2 id="bun-lint-checked-on-bun-150">bun lint (checked on Bun 1.5.0)</h2>
+<p>Bun 1.5.0 adds a built-in linter, <code>bun lint</code>. It is Bun&#39;s own implementation, not oxlint: it reads
+<a href="./.oxlintrc.json">.oxlintrc.json</a> and runs 357 of its rules natively, about 5 times faster than
+<code>npm run lint</code> (0.9 s against 4 s on the whole repository). Since <code>package.json</code> has a <code>lint</code>
+script, plain <code>bun lint</code> runs that script (oxlint): use <code>bun lint --no-script</code> to run the built-in
+linter. With the same config it does not report what oxlint reports, so it cannot replace oxlint yet:</p>
+<ul>
+<li><input disabled="" type="checkbox"> <strong>No <code>jsdoc</code> rules.</strong> The 13 <code>jsdoc/*</code> rules in the config do not exist in Bun, so the JSDoc
+requirements are not checked. Without <code>--allow-unsupported</code> this is an error (exit 2).</li>
+<li><input disabled="" type="checkbox"> <strong>58 disable comments look unused.</strong> <code>npm run lint</code> reports no warnings, while
+<code>bun lint --no-script --type-aware --allow-unsupported</code> reports 58
+<code>Unused oxlint-disable directive</code> warnings (exit 1): Bun does not find the problem those
+comments disable. Keep them, oxlint still needs them. The causes:<ul>
+<li><strong>Rules off in Bun.</strong> The config turns some rules on only through <code>categories</code> and <code>plugins</code>.
+Bun keeps these off: <code>typescript/no-unsafe-enum-assignment</code> (36 comments, such as
+<code>10 as VideoCodec</code> in the tests and <code>return value;</code> in <a href="./packages/dgram/src/mdns.ts">mdns.ts</a>),
+<code>react/memo-dependencies</code> and <code>react/set-state-in-effect</code> (3 comments in the frontend). Turned
+on by name with <code>--rule</code>, <code>no-unsafe-enum-assignment</code> reports the same lines as oxlint.</li>
+<li><strong><code>no-unused-private-class-members</code> is split in two.</strong> Oxlint&#39;s rule also checks TypeScript
+<code>private</code> members (11 comments, such as the <code>debug</code> and <code>diagnostic</code> fields). In Bun
+<code>eslint/no-unused-private-class-members</code> checks only <code>#private</code> members, and
+<code>typescript/no-unused-private-class-members</code>, which checks <code>private</code> members, is off.</li>
+<li><strong><code>typescript/no-meaningless-void-operator</code> is narrower.</strong> Bun reports <code>void</code> in front of a call
+that returns nothing, but not in front of a getter read such as <code>void behavior.state</code> (6
+comments in the tests), although its own <code>bun lint --explain</code> says it should.</li>
+<li><strong><code>promise/no-multiple-resolved</code> is smarter.</strong> Oxlint reports a <code>resolve</code> in a <code>try</code> and another
+in its <code>catch</code> (2 comments in <code>frontend.express.test.ts</code>). Bun sees that the <code>catch</code> runs only
+when <code>JSON.parse</code> throws before the first <code>resolve</code>, so the promise cannot resolve twice.</li>
+</ul>
+</li>
+<li><input disabled="" type="checkbox"> <strong>One unknown rule.</strong> Bun does not know <code>typescript/no-unsafe-class-instance-assignment</code>, which
+the config turns off, and warns that it has no effect.</li>
+</ul>
+<p><code>bun fmt</code> and <code>bun check</code> give the same results as the scripts: <code>bun fmt --check --no-script</code>
+reads <a href="./.oxfmtrc.json">.oxfmtrc.json</a>, checks the same 946 files and finds them all formatted, as
+oxfmt does; <code>bun check --no-script</code> follows the project references of <a href="./tsconfig.json">tsconfig.json</a>
+like <code>tsc -b</code> and reports no type errors in 940 files across 17 projects.</p>
 <h2 id="fixed-in-bun-144">Fixed in Bun 1.4.4</h2>
 <ul>
 <li><p><input checked="" disabled="" type="checkbox"> <strong>The <code>ws</code> package client ignored top-level TLS options under Bun (up to 1.4.3).</strong> Under Node, the

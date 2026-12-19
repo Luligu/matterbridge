@@ -464,15 +464,15 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
   }
 
   /**
-   * Returns the DPTZStreams entry for the given video stream id.
+   * Returns the current digital crop and the reference dimensions for the stream aspect ratio.
    * Matter 1.6.1 Application Cluster § 11.3.7.6.3, § 11.3.7.7.5: both digital commands share the step "If a VideoStreamID entry
    * does not exist in DPTZStreams: Fail the command with the status code NOT_FOUND, and end processing with no other side- effects."
    *
    * @param {number} videoStreamId - The video stream id carried by the command.
-   * @returns {CameraAvSettingsUserLevelManagement.Dptz} The matching DPTZStreams entry.
+   * @returns {{ viewport: Viewport; streamWidth: number; streamHeight: number }} The per-stream crop and stable reference dimensions.
    * @throws {StatusResponseError} With status NotFound if no entry exists for the given video stream id.
    */
-  private dptzStreamEntry(videoStreamId: number): CameraAvSettingsUserLevelManagement.Dptz {
+  private dptzStreamEntry(videoStreamId: number): { viewport: Viewport; streamWidth: number; streamHeight: number } {
     const entry = this.state.dptzStreams.find((stream) => stream.videoStreamId === videoStreamId);
     // Matter 1.6.1 Application Cluster § 11.3.7.6.3, § 11.3.7.7.5: Fail DPTZSetViewport and DPTZRelativeMove with NOT_FOUND if a VideoStreamID entry does not exist in DPTZStreams.
     if (entry === undefined) {
@@ -481,7 +481,18 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
         Status.NotFound,
       );
     }
-    return entry;
+    // A fixed allocation determines its own ratio. For a range, retain the source viewport that seeded
+    // DPTZStreams so reaching the 320x240 minimum cannot permanently turn a 16:9 stream into a 4:3 one.
+    const { allocatedVideoStreams, viewport } = this.agent.get(MatterbridgeCameraAvStreamManagementServer).state;
+    const fixed = allocatedVideoStreams.find(
+      (stream) =>
+        stream.videoStreamId === videoStreamId && stream.minResolution.width === stream.maxResolution.width && stream.minResolution.height === stream.maxResolution.height,
+    );
+    return {
+      viewport: entry.viewport,
+      streamWidth: fixed?.maxResolution.width ?? viewportWidth(viewport),
+      streamHeight: fixed?.maxResolution.height ?? viewportHeight(viewport),
+    };
   }
 
   /**
@@ -507,7 +518,7 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
     const device = this.endpoint.stateOf(MatterbridgeServer);
     const { videoStreamId, viewport } = request;
     // Matter 1.6.1 Application Cluster § 11.3.7.6.3: Fail DPTZSetViewport with NOT_FOUND if a VideoStreamID entry does not exist in DPTZStreams.
-    const entry = this.dptzStreamEntry(videoStreamId);
+    const { streamWidth, streamHeight } = this.dptzStreamEntry(videoStreamId);
     const { videoSensorParams, minViewportResolution } = this.agent.get(MatterbridgeCameraAvStreamManagementServer).state;
     const width = viewportWidth(viewport);
     const height = viewportHeight(viewport);
@@ -531,9 +542,9 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
       );
     }
     // Matter 1.6.1 Application Cluster § 11.3.7.6.2: "The aspect ratio of the viewport SHALL match the aspect ratio of the stream requested." § 11.3.7.6.3 lists only NOT_FOUND and DYNAMIC_CONSTRAINT_ERROR as failures, so a viewport failing this rule is also outside the defined allowed range.
-    if (!sameAspectRatio(width, height, viewportWidth(entry.viewport), viewportHeight(entry.viewport))) {
+    if (!sameAspectRatio(width, height, streamWidth, streamHeight)) {
       throw new StatusResponseError(
-        `MatterbridgeCameraAvSettingsUserLevelManagementServer: viewport ${width}x${height} does not match the aspect ratio of video stream ${videoStreamId} (${viewportWidth(entry.viewport)}x${viewportHeight(entry.viewport)}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+        `MatterbridgeCameraAvSettingsUserLevelManagementServer: viewport ${width}x${height} does not match the aspect ratio of video stream ${videoStreamId} (${streamWidth}x${streamHeight}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
         Status.DynamicConstraintError,
       );
     }
@@ -558,10 +569,9 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
     const device = this.endpoint.stateOf(MatterbridgeServer);
     const { videoStreamId, deltaX, deltaY, zoomDelta } = request;
     // Matter 1.6.1 Application Cluster § 11.3.7.7.5: Fail DPTZRelativeMove with NOT_FOUND if a VideoStreamID entry does not exist in DPTZStreams.
-    const entry = this.dptzStreamEntry(videoStreamId);
+    const { viewport: current, streamWidth, streamHeight } = this.dptzStreamEntry(videoStreamId);
     const { videoSensorParams, minViewportResolution } = this.agent.get(MatterbridgeCameraAvStreamManagementServer).state;
     const { sensorWidth, sensorHeight } = videoSensorParams;
-    const current = entry.viewport;
     // Matter 1.6.1 Application Cluster § 11.3.7.7.5: Add DeltaX to the X1 and X2 fields, and DeltaY to the Y1 and Y2 fields, of the viewport bounding rectangle.
     let x1 = current.x1 + (deltaX ?? 0);
     let y1 = current.y1 + (deltaY ?? 0);
@@ -577,8 +587,6 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
       height = scaledHeight;
     }
     // Matter 1.6.1 Application Cluster § 11.3.7.7.5: If the aspect ratio following application of the delta values does not match the aspect ratio of the video stream, clip the viewport to the aspect ratio of the video stream while maintaining the upper left location.
-    const streamWidth = viewportWidth(current);
-    const streamHeight = viewportHeight(current);
     if (!sameAspectRatio(width, height, streamWidth, streamHeight)) {
       const clippedHeight = Math.round((width * streamHeight) / streamWidth);
       if (clippedHeight <= height) height = clippedHeight;

@@ -225,7 +225,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
         snapshotStreamId: 0,
         imageCodec: AV.ImageCodec.Jpeg,
         frameRate: 10,
-        minResolution: { width: 640, height: 480 },
+        minResolution: { width: 320, height: 240 },
         maxResolution: { width: 1920, height: 1080 },
         quality: 90,
         referenceCount: 0,
@@ -403,9 +403,9 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
       loggerErrorSpy.mockClear();
     }
 
-    // A downgraded capture reports the derived height.
+    // A downgraded capture reports the encoded height.
     await setVideoSource({ videoSource: 'test' });
-    captureSnapshot.mockResolvedValue({ ...fullHd, width: 640, height: -1, quality: 31, downgraded: true });
+    captureSnapshot.mockResolvedValue({ ...fullHd, width: 640, height: 360, quality: 31, downgraded: true });
     expect((await capture()).resolution).toEqual({ width: 640, height: 360 });
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('captured snapshot 13B at 640x360, quality 31 (downgraded)'));
     // A failed capture, an Error or not, is FAILURE.

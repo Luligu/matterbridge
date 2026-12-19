@@ -57,6 +57,67 @@ const AUDIO_CODECS = numericEnumValues(CameraAvStreamManagement.AudioCodec);
 const VIDEO_CODECS = numericEnumValues(CameraAvStreamManagement.VideoCodec);
 
 /**
+ * Builds a stream for the codec of the highest-pixel-count point. The dimensions are independent bounds
+ * (Matter 1.6.1 Application Cluster § 11.2.6.11.6–7), so the tallest mode need not be the widest one.
+ *
+ * @param {readonly CameraAvStreamManagement.RateDistortionTradeOffPoints[]} points - Nonempty list of advertised encoder modes.
+ * @param {StreamUsage} streamUsage - Requested stream usage.
+ * @param {number} maxFrameRate - Sensor frame rate limit.
+ * @returns {CameraAvStreamManagement.VideoStreamAllocateRequest} Default allocation parameters for the selected codec.
+ */
+export function defaultVideoStreamRequest(
+  points: readonly CameraAvStreamManagement.RateDistortionTradeOffPoints[],
+  streamUsage: StreamUsage,
+  maxFrameRate: number,
+): Readonly<CameraAvStreamManagement.VideoStreamAllocateRequest> {
+  let largest = points[0];
+  for (const point of points) {
+    if (point.resolution.width * point.resolution.height > largest.resolution.width * largest.resolution.height) largest = point;
+  }
+  const { codec, minBitRate } = largest;
+  const { width, height } = largest.resolution;
+  const minResolution = { width, height };
+  const maxResolution = { width, height };
+  for (const { codec: candidate, resolution } of points) {
+    if (candidate !== codec) continue;
+    minResolution.width = Math.min(minResolution.width, resolution.width);
+    minResolution.height = Math.min(minResolution.height, resolution.height);
+    maxResolution.width = Math.max(maxResolution.width, resolution.width);
+    maxResolution.height = Math.max(maxResolution.height, resolution.height);
+  }
+  // § 11.2.6.8 defines only a bitrate floor. Keep the existing 4x headroom for variable bitrate encoding.
+  return {
+    streamUsage,
+    videoCodec: codec,
+    minFrameRate: 1,
+    maxFrameRate,
+    minResolution,
+    maxResolution,
+    minBitRate,
+    maxBitRate: minBitRate * 4,
+    keyFrameInterval: 4000,
+  };
+}
+
+/**
+ * Checks the codec, both dimensions and bitrate floor of an encoder mode against the stream's limits.
+ *
+ * @param {CameraAvStreamManagement.RateDistortionTradeOffPoints} point - Advertised encoder mode (§ 11.2.6.8).
+ * @param {CameraAvStreamManagement.VideoStreamAllocateRequest} stream - Requested or allocated stream (§ 11.2.8.4).
+ * @returns {boolean} Whether the mode can satisfy this stream.
+ */
+export function matchesVideoStream(point: CameraAvStreamManagement.RateDistortionTradeOffPoints, stream: CameraAvStreamManagement.VideoStreamAllocateRequest): boolean {
+  return (
+    point.codec === stream.videoCodec &&
+    point.resolution.width >= stream.minResolution.width &&
+    point.resolution.width <= stream.maxResolution.width &&
+    point.resolution.height >= stream.minResolution.height &&
+    point.resolution.height <= stream.maxResolution.height &&
+    point.minBitRate <= stream.maxBitRate
+  );
+}
+
+/**
  * Snapshot capture source configured directly on the CameraAvStreamManagement cluster (see
  * MatterbridgeCameraAvStreamManagementServer.State), for devices without a WebRtcTransportProvider cluster to derive
  * it from: the synthetic ffmpeg test pattern (`test`), a local capture device (`webcam`), or an RTSP stream (`rtsp`).
@@ -130,28 +191,10 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
 
     if (this.features.video && this.state.allocatedVideoStreams.length === 0 && this.state.rateDistortionTradeOffPoints.length > 0 && this.state.streamUsagePriorities.length > 0) {
       const { rateDistortionTradeOffPoints } = this.state;
-      // Pick the highest-resolution trade-off point rather than just the first one, so the default stream
-      // represents the camera's top resolution regardless of how many lower-resolution entries precede it.
-      let largestTradeOffPoint = rateDistortionTradeOffPoints[0];
-      for (const point of rateDistortionTradeOffPoints) {
-        if (point.resolution.width * point.resolution.height > largestTradeOffPoint.resolution.width * largestTradeOffPoint.resolution.height) largestTradeOffPoint = point;
-      }
-      const { codec, resolution, minBitRate } = largestTradeOffPoint;
       this.state.allocatedVideoStreams = [
         {
           videoStreamId: 0,
-          streamUsage: this.state.streamUsagePriorities[0],
-          videoCodec: codec,
-          minFrameRate: 1,
-          maxFrameRate: this.state.videoSensorParams.maxFps,
-          minResolution: this.state.minViewportResolution,
-          maxResolution: resolution,
-          minBitRate,
-          // RateDistortionTradeOffPointsStruct (Matter 1.6.1 Application Cluster § 11.2.6.9) only carries a floor MinBitRate, no
-          // matching max — MaxBitRate must be synthesized. 4x is a typical H.264 VBR peak-to-floor ratio for
-          // camera streams; MaxBitRate === MinBitRate would leave the stream no room to vary at all.
-          maxBitRate: minBitRate * 4,
-          keyFrameInterval: 4000,
+          ...defaultVideoStreamRequest(rateDistortionTradeOffPoints, this.state.streamUsagePriorities[0], this.state.videoSensorParams.maxFps),
           // Disabled until Watermark/OnScreenDisplay and their modify commands are supported.
           // ...(this.features.watermark ? { watermarkEnabled: false } : {}),
           // ...(this.features.onScreenDisplay ? { osdEnabled: false } : {}),
@@ -186,8 +229,7 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
       // Span the full supported resolution range (smallest to largest capability) rather than a single fixed point, so
       // that a real client's request for any of the device's own advertised snapshotCapabilities entries (not just the
       // smallest one) dedup-matches this default stream in snapshotStreamAllocate (Matter 1.6.1 Application Cluster § 11.2.8.8.8) instead of
-      // spawning an unwanted duplicate allocation. Mirrors how the video default stream spans minViewportResolution to
-      // its top rateDistortionTradeOffPoints resolution, above.
+      // spawning an unwanted duplicate allocation.
       let smallestCapability = snapshotCapabilities[0];
       let largestCapability = snapshotCapabilities[0];
       for (const capability of snapshotCapabilities) {
@@ -308,15 +350,7 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
         Status.ConstraintError,
       );
     }
-    const matchesTradeOffPoint = this.state.rateDistortionTradeOffPoints.some(
-      (point) =>
-        point.codec === request.videoCodec &&
-        point.resolution.width >= request.minResolution.width &&
-        point.resolution.width <= request.maxResolution.width &&
-        point.resolution.height >= request.minResolution.height &&
-        point.resolution.height <= request.maxResolution.height &&
-        point.minBitRate <= request.maxBitRate,
-    );
+    const matchesTradeOffPoint = this.state.rateDistortionTradeOffPoints.some((point) => matchesVideoStream(point, request));
     // Matter 1.6.1 Application Cluster § 11.2.8.4.12: Fail VideoStreamAllocate with DYNAMIC_CONSTRAINT_ERROR if an unsupported codec, frame rate, resolution or bit rate is requested.
     if (!matchesTradeOffPoint || request.maxFrameRate > this.state.videoSensorParams.maxFps) {
       throw new StatusResponseError(
@@ -730,7 +764,8 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
       device.log.error(message);
       throw new StatusResponseError(message, Status.Failure);
     }
-    const resolution = { width: captured.width, height: captured.height === -1 ? Math.round((captured.width * height) / width) : captured.height };
+    // Matter 1.6.1 Application Cluster § 11.2.8.14.3 requires the dimensions of the supplied JPEG.
+    const resolution = { width: captured.width, height: captured.height };
     device.log.info(
       `MatterbridgeCameraAvStreamManagementServer: captured snapshot ${captured.byteLength}B at ${resolution.width}x${resolution.height}, quality ${captured.quality}${captured.downgraded ? ' (downgraded)' : ''} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );

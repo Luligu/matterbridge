@@ -360,7 +360,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
         snapshotStreamId: 0,
         imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg,
         frameRate: 10,
-        minResolution: { width: 640, height: 480 },
+        minResolution: { width: 320, height: 240 },
         maxResolution: { width: 1920, height: 1080 },
         quality: 90,
         referenceCount: 0,
@@ -948,9 +948,9 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
       loggerErrorSpy.mockClear();
     });
 
-    it('should report the derived height of a downgraded capture', async () => {
+    it('should report the encoded height of a downgraded capture', async () => {
       await setVideoSource({ videoSource: 'test' });
-      vi.mocked(captureSnapshot).mockResolvedValue({ data: captured, byteLength: captured.length, width: 640, height: -1, quality: 31, downgraded: true });
+      vi.mocked(captureSnapshot).mockResolvedValue({ data: captured, byteLength: captured.length, width: 640, height: 360, quality: 31, downgraded: true });
 
       const response = await capture();
 

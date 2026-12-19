@@ -248,31 +248,49 @@ describe('WeriftWebRtcSession', () => {
   describe('encoder arguments from the options and the environment', () => {
     const rtsp = { videoSource: 'rtsp', videoSourceDevice: 'rtsp://camera.local/live' } as const;
 
+    /**
+     * Builds the RTSP `-vf` filter that fits the camera into the given size keeping its aspect ratio, then pads to it.
+     *
+     * @param {string} size - The target size as "width:height".
+     * @returns {string} The ffmpeg video filter.
+     */
+    const fitFilter = (size: string): string => {
+      const [width, height] = size.split(':');
+      return `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
+    };
+
     test.each([
-      ['1280x720', '1280:720'],
       ['1920x1080', '1920:1080'],
-      ['auto', '640:480'],
-      [undefined, '640:480'],
-      ['4000x3000', '640:480'],
+      ['1280x960', '1280:960'],
+      ['1280x720', '1280:720'],
+      ['640x480', '640:480'],
+      ['640x360', '640:360'],
+      ['320x240', '320:240'],
+      ['auto', '640:360'],
+      [undefined, '640:360'],
+      ['4000x3000', '640:360'],
     ])('an RTSP offer with videoResolution %s scales to %s', async (videoResolution, expected) => {
       await withSession({ ...options, ...rtsp, videoResolution }, async (session) => {
         await session.createOffer();
-        expect(valueOf(lastArgs(), '-vf')).toBe(`scale=${expected}`);
+        expect(valueOf(lastArgs(), '-vf')).toBe(fitFilter(expected));
       });
     });
 
     test.each([
-      ['640x480', '640:480'],
-      ['1280x720', '1280:720'],
       ['1920x1080', '1920:1080'],
-      ['auto', '640:480'],
-      [undefined, '640:480'],
-      ['4000x3000', '640:480'],
+      ['1280x960', '1280:960'],
+      ['1280x720', '1280:720'],
+      ['640x480', '640:480'],
+      ['640x360', '640:360'],
+      ['320x240', '320:240'],
+      ['auto', '640:360'],
+      [undefined, '640:360'],
+      ['4000x3000', '640:360'],
     ])('an RTSP answer with videoResolution %s reads the url and scales to %s', async (videoResolution, expected) => {
       await withSession({ ...options, ...rtsp, videoResolution }, async (session) => {
         await session.createAnswer(await remoteOffer('video'));
         expect(valueOf(lastArgs(), '-i')).toBe('rtsp://camera.local/live');
-        expect(valueOf(lastArgs(), '-vf')).toBe(`scale=${expected}`);
+        expect(valueOf(lastArgs(), '-vf')).toBe(fitFilter(expected));
       });
     });
 
@@ -291,8 +309,10 @@ describe('WeriftWebRtcSession', () => {
     });
 
     test.each([
-      [undefined, undefined, 'testsrc=size=640x480:rate=30', '1000k'],
-      ['auto', undefined, 'testsrc=size=640x480:rate=30', '1000k'],
+      [undefined, undefined, 'testsrc=size=640x360:rate=30', '1000k'],
+      ['auto', undefined, 'testsrc=size=640x360:rate=30', '1000k'],
+      ['1280x960', 2000, 'testsrc=size=1280x960:rate=30', '2000k'],
+      ['320x240', 500, 'testsrc=size=320x240:rate=30', '500k'],
       ['1280x720', 2000, 'testsrc=size=1280x720:rate=30', '2000k'],
       ['1920x1080', 2500, 'testsrc=size=1920x1080:rate=30', '2500k'],
     ])('the test pattern with videoResolution %s and videoBitrate %s', async (videoResolution, videoBitrate, input, bitrate) => {
@@ -304,13 +324,13 @@ describe('WeriftWebRtcSession', () => {
     });
 
     test.each([
-      [undefined, 'testsrc=size=640x480:rate=30', '60'],
-      ['10', 'testsrc=size=640x480:rate=10', '20'],
-      [' 60 ', 'testsrc=size=640x480:rate=60', '120'],
-      ['0', 'testsrc=size=640x480:rate=30', '60'],
-      ['61', 'testsrc=size=640x480:rate=30', '60'],
-      ['12.5', 'testsrc=size=640x480:rate=30', '60'],
-      ['abc', 'testsrc=size=640x480:rate=30', '60'],
+      [undefined, 'testsrc=size=640x360:rate=30', '60'],
+      ['10', 'testsrc=size=640x360:rate=10', '20'],
+      [' 60 ', 'testsrc=size=640x360:rate=60', '120'],
+      ['0', 'testsrc=size=640x360:rate=30', '60'],
+      ['61', 'testsrc=size=640x360:rate=30', '60'],
+      ['12.5', 'testsrc=size=640x360:rate=30', '60'],
+      ['abc', 'testsrc=size=640x360:rate=30', '60'],
     ])('MATTERBRIDGE_TEST_VIDEO_FPS %p sets the test pattern rate and a keyframe every two seconds', async (fps, input, keyFrameInterval) => {
       await withEnv({ MATTERBRIDGE_TEST_VIDEO_FPS: fps }, async () => {
         await withSession({ ...options }, async (session) => {
@@ -325,7 +345,7 @@ describe('WeriftWebRtcSession', () => {
       await withEnv({ MATTERBRIDGE_TEST_VIDEO_FPS: '10' }, async () => {
         await withSession({ ...options, ...rtsp }, async (session) => {
           await session.createOffer();
-          expect(lastArgs()).not.toContain('testsrc=size=640x480:rate=10');
+          expect(lastArgs()).not.toContain('testsrc=size=640x360:rate=10');
           expect(valueOf(lastArgs(), '-g')).toBe('20');
         });
       });
@@ -402,7 +422,10 @@ describe('WeriftWebRtcSession', () => {
       ['rtsp without a url', { videoSource: 'rtsp' }, 'offer', false, 'options.videoSource=rtsp requires options.videoSourceDevice to be set; not injecting a video track'],
       ['webcam 1280x720', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '1280x720' }, 'offer', true, undefined],
       ['webcam 1920x1080', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '1920x1080' }, 'offer', true, undefined],
-      ['webcam with an unsupported resolution (640x480)', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '4000x3000' }, 'offer', true, undefined],
+      ['webcam 1280x960', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '1280x960' }, 'offer', true, undefined],
+      ['webcam 640x360', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '640x360' }, 'offer', true, undefined],
+      ['webcam 320x240', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '320x240' }, 'offer', true, undefined],
+      ['webcam with an unsupported resolution (640x360)', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '4000x3000' }, 'offer', true, undefined],
       ['webcam answer 1280x720', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '1280x720' }, 'answer', true, undefined],
       ['webcam answer 640x480', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: '640x480' }, 'answer', true, undefined],
       ['webcam answer auto', { videoSource: 'webcam', videoSourceDevice: '/dev/video0', videoResolution: 'auto' }, 'answer', true, undefined],

@@ -400,7 +400,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     // Matter 1.6.1 Application Cluster § 11.3.7.6.3: outside the defined allowed range is DYNAMIC_CONSTRAINT_ERROR (0x8b), not CONSTRAINT_ERROR.
     await expect(
       device.invokeBehaviorCommand(CameraAvSettingsUserLevelManagement, 'dptzSetViewport', { videoStreamId: 0, viewport: { x1: 1, y1: 10, x2: 1, y2: 10 } }),
-    ).rejects.toMatchObject({ code: Status.DynamicConstraintError, message: expect.stringContaining('viewport 0x0 is smaller than the minimum viewport resolution 640x360') });
+    ).rejects.toMatchObject({ code: Status.DynamicConstraintError, message: expect.stringContaining('viewport 0x0 is smaller than the minimum viewport resolution 320x240') });
   });
 
   it('should reject a viewport that does not fit the sensor', async () => {
@@ -476,14 +476,21 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     // The 640x360 rectangle scales to 0x0 anchored at the centre of the old one, (320, 180), and is grown back to the minimum from there.
     await expect(device.invokeBehaviorCommand(CameraAvSettingsUserLevelManagement, 'dptzRelativeMove', { videoStreamId: 0, zoomDelta: 100 })).resolves.toBeUndefined();
 
-    expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([{ videoStreamId: 0, viewport: { x1: 320, y1: 180, x2: 960, y2: 540 } }]);
+    expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([{ videoStreamId: 0, viewport: { x1: 320, y1: 180, x2: 640, y2: 420 } }]);
   });
 
-  it('should clamp an enlarging zoom to the sensor size', async () => {
-    // Matter 1.6.1 Application Cluster § 11.3.7.7.4: a negative ZoomDelta makes the viewport larger; the result tops out at the sensor size.
+  it('should restore the 16:9 aspect ratio when zooming out from the 320x240 minimum', async () => {
+    // § 11.3.7.7.5 doubles the crop about its centre to 640x480, then clips it to 640x360 at the same upper left.
     await expect(device.invokeBehaviorCommand(CameraAvSettingsUserLevelManagement, 'dptzRelativeMove', { videoStreamId: 0, zoomDelta: -100 })).resolves.toBeUndefined();
 
-    expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([{ videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 1280, y2: 720 } }]);
+    expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([{ videoStreamId: 0, viewport: { x1: 160, y1: 60, x2: 800, y2: 420 } }]);
+  });
+
+  it('should accept a full 16:9 viewport immediately after reaching the 4:3 minimum', async () => {
+    await device.invokeBehaviorCommand(CameraAvSettingsUserLevelManagement, 'dptzRelativeMove', { videoStreamId: 0, zoomDelta: 100 });
+    const viewport = { x1: 0, y1: 0, x2: 1920, y2: 1080 };
+    await expect(device.invokeBehaviorCommand(CameraAvSettingsUserLevelManagement, 'dptzSetViewport', { videoStreamId: 0, viewport })).resolves.toBeUndefined();
+    expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([{ videoStreamId: 0, viewport }]);
   });
 
   it('should clip a zoom whose rounding widened the aspect ratio', async () => {
@@ -577,8 +584,8 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
         videoCodec: CameraAvStreamManagement.VideoCodec.H264,
         minFrameRate: 15,
         maxFrameRate: 30,
-        minResolution: { width: 1280, height: 720 },
-        maxResolution: { width: 1920, height: 1080 },
+        minResolution: { width: 320, height: 240 },
+        maxResolution: { width: 320, height: 240 },
         minBitRate: 1_000_000,
         maxBitRate: 2_000_000,
         keyFrameInterval: 2000,
@@ -592,18 +599,18 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     expect(streams[1].viewport).toEqual({ x1: 0, y1: 0, x2: 1920, y2: 1080 });
   });
 
-  it('should set the viewport of one stream without touching the others', async () => {
+  it('should accept a 320x240 viewport on a fixed 4:3 stream without changing the 16:9 stream', async () => {
     const [first, second] = twoStreamDevice.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams') ?? [];
     await expect(
       twoStreamDevice.invokeBehaviorCommand(CameraAvSettingsUserLevelManagement, 'dptzSetViewport', {
         videoStreamId: second.videoStreamId,
-        viewport: { x1: 0, y1: 0, x2: 1280, y2: 720 },
+        viewport: { x1: 0, y1: 0, x2: 320, y2: 240 },
       }),
     ).resolves.toBeUndefined();
 
     expect(twoStreamDevice.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([
       { videoStreamId: first.videoStreamId, viewport: { x1: 640, y1: 360, x2: 1280, y2: 720 } },
-      { videoStreamId: second.videoStreamId, viewport: { x1: 0, y1: 0, x2: 1280, y2: 720 } },
+      { videoStreamId: second.videoStreamId, viewport: { x1: 0, y1: 0, x2: 320, y2: 240 } },
     ]);
   });
 

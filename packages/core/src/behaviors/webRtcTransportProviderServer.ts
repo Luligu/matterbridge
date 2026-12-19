@@ -34,7 +34,7 @@ import { Status, StreamUsage } from '@matter/types/globals';
 
 import type { MatterbridgeEndpoint } from '../matterbridgeEndpoint.js';
 import { protectPrototype } from '../protectPrototypes.js';
-import { MatterbridgeCameraAvStreamManagementServer } from './cameraAvStreamManagementServer.js';
+import { defaultVideoStreamRequest, matchesVideoStream, MatterbridgeCameraAvStreamManagementServer } from './cameraAvStreamManagementServer.js';
 import { MatterbridgeServer } from './matterbridgeServer.js';
 import { type WeriftOfferOptions, WeriftWebRtcSession } from './weriftSession.js';
 
@@ -337,27 +337,31 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
   }
 
   /**
-   * Resolves the webcam capture resolution matching the client's requested video stream, from the endpoint's
-   * CameraAvStreamManagement allocatedVideoStreams state, so a real client's stream/resolution selection (e.g. a
-   * quality picker in its UI, which allocates a video stream with a given maxResolution before soliciting/providing
-   * an offer) is reflected in the injected webcam capture.
+   * Selects the largest advertised encoder mode supported by Werift within the first allocated stream's
+   * limits (Matter 1.6.1 Application Cluster §§ 11.2.6.8 and 11.2.6.11). A fixed plugin resolution takes precedence.
    *
-   * This only fills the gap: an explicit resolution configured in
-   * {@link MatterbridgeWebRtcTransportProviderServer.State.weriftOfferOptions} takes precedence, and the allocated
-   * stream is consulted only when that is unset. When no allocated stream matches either, this returns undefined and
-   * the werift session falls back to its own default resolution.
-   *
-   * @param {number[]} [videoStreams] - The resolved videoStreams ids for the request (see {@link #resolveStreamLists}).
-   * @returns {string | undefined} The "widthxheight" resolution of the first matching allocated video stream, or undefined if none is found.
+   * @param {readonly number[]} [videoStreams] - Resolved video stream identifiers for the session.
+   * @returns {Partial<WeriftOfferOptions>} Session overrides for the capture resolution and target bitrate in kbps.
+   * @throws {StatusResponseError} If no encoder mode can satisfy a known allocation.
    */
-  #resolveVideoResolution(videoStreams?: readonly number[]): string | undefined {
+  #resolveVideoOptions(videoStreams?: readonly number[]): Partial<WeriftOfferOptions> {
+    const { videoResolution, videoBitrate } = this.state.weriftOfferOptions;
     const videoStreamId = videoStreams?.[0];
-    if (videoStreamId === undefined) return undefined;
-    if (!this.endpoint.behaviors.has(MatterbridgeCameraAvStreamManagementServer)) return undefined;
-    const { allocatedVideoStreams } = this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer);
+    if (videoStreamId === undefined || (videoResolution && videoResolution !== 'auto') || !this.endpoint.behaviors.has(MatterbridgeCameraAvStreamManagementServer)) return {};
+    const { allocatedVideoStreams, rateDistortionTradeOffPoints } = this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer);
     const stream = allocatedVideoStreams.find((allocatedStream) => allocatedStream.videoStreamId === videoStreamId);
-    if (!stream) return undefined;
-    return `${stream.maxResolution.width}x${stream.maxResolution.height}`;
+    if (!stream) return {};
+    // The supported modes are ordered by decreasing pixel count, independently of the camera's point order.
+    for (const resolution of WeriftWebRtcSession.SUPPORTED_VIDEO_RESOLUTIONS) {
+      const point = rateDistortionTradeOffPoints.find(
+        (candidate) => `${candidate.resolution.width}x${candidate.resolution.height}` === resolution && matchesVideoStream(candidate, stream),
+      );
+      if (!point) continue;
+      const target = videoBitrate !== undefined && Number.isFinite(videoBitrate) && videoBitrate > 0 ? videoBitrate : WeriftWebRtcSession.DEFAULT_BITRATE_KBPS;
+      const bitrate = Math.min(stream.maxBitRate, Math.max(stream.minBitRate, point.minBitRate, target * 1000));
+      return { videoResolution: resolution, videoBitrate: bitrate / 1000 };
+    }
+    throw new StatusResponseError(`No supported resolution for allocated video stream ${videoStreamId}`, Status.DynamicConstraintError);
   }
 
   /**
@@ -415,29 +419,8 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
 
     let videoStreamId = this.#selectExistingVideoStreamId(streamUsage);
     if (videoStreamId === undefined && state.rateDistortionTradeOffPoints.length > 0) {
-      // Pick the highest-resolution trade-off point rather than just the first one, so an auto-assigned
-      // stream represents the camera's top resolution regardless of how many lower-resolution entries
-      // precede it (see the equivalent default-stream selection in cameraAvStreamManagementServer.ts#initialize).
-      let largestTradeOffPoint = state.rateDistortionTradeOffPoints[0];
-      for (const point of state.rateDistortionTradeOffPoints) {
-        if (point.resolution.width * point.resolution.height > largestTradeOffPoint.resolution.width * largestTradeOffPoint.resolution.height) largestTradeOffPoint = point;
-      }
-      const { codec, resolution, minBitRate } = largestTradeOffPoint;
-      ({ videoStreamId } = await this.endpoint.act((agent) =>
-        agent.get(MatterbridgeCameraAvStreamManagementServer).videoStreamAllocate({
-          streamUsage,
-          videoCodec: codec,
-          minFrameRate: 1,
-          maxFrameRate: state.videoSensorParams.maxFps,
-          minResolution: state.minViewportResolution,
-          maxResolution: resolution,
-          minBitRate,
-          // See the equivalent comment in cameraAvStreamManagementServer.ts#initialize: RateDistortionTradeOffPointsStruct
-          // only carries a floor MinBitRate, no matching max, so MaxBitRate is synthesized with typical VBR headroom.
-          maxBitRate: minBitRate * 4,
-          keyFrameInterval: 4000,
-        }),
-      ));
+      const request = defaultVideoStreamRequest(state.rateDistortionTradeOffPoints, streamUsage, state.videoSensorParams.maxFps);
+      ({ videoStreamId } = await this.endpoint.act((agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).videoStreamAllocate(request)));
     }
 
     let audioStreamId = this.#selectExistingAudioStreamId(streamUsage);
@@ -713,6 +696,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       );
     }
     const device = this.endpoint.stateOf(MatterbridgeServer);
+    const videoOptions = this.#resolveVideoOptions(videoStreams);
     // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Create a new WebRTCSessionID for the session.
     const webRtcSessionId = this.#allocateWebRtcSessionId();
     const { peerNodeId, fabricIndex } = this.#getPeerInfo();
@@ -757,7 +741,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     const sdp = await webRtcPeer.createOffer({
       offerVideo: !!videoStreams?.length,
       offerAudio: !!audioStreams?.length,
-      videoResolution: this.state.weriftOfferOptions.videoResolution ?? this.#resolveVideoResolution(videoStreams),
+      ...videoOptions,
     });
 
     /* v8 ignore next 6 -- requires a real connectable peer node, which this project's vitest harness has no
@@ -801,6 +785,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    */
   override async provideOffer(request: WebRtcTransportProvider.ProvideOfferRequest): Promise<WebRtcTransportProvider.ProvideOfferResponse> {
     const device = this.endpoint.stateOf(MatterbridgeServer);
+    let videoOptions: Partial<WeriftOfferOptions>;
     let webRtcSessionId = request.webRtcSessionId;
     if (webRtcSessionId === null) {
       // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Fail with INVALID_COMMAND if the VideoStreams or AudioStreams fields are present together with the deprecated VideoStreamID or AudioStreamID fields.
@@ -832,6 +817,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
           Status.ConstraintError,
         );
       }
+      videoOptions = this.#resolveVideoOptions(videoStreams);
       // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Create a new WebRTCSessionID when the command carries a null WebRTCSessionID.
       webRtcSessionId = this.#allocateWebRtcSessionId();
       const { peerNodeId, fabricIndex } = this.#getPeerInfo();
@@ -869,11 +855,15 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Increment ReferenceCount only when creating a new session.
       this.#updateStreamReferenceCounts(videoStreams, audioStreams, 1);
       // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Respond with NOT_FOUND if a non-null WebRTCSessionID does not match a value in CurrentSessions.
-    } else if (!this.state.currentSessions.some((session) => session.id === webRtcSessionId)) {
-      throw new StatusResponseError(
-        `MatterbridgeWebRtcTransportProviderServer.provideOffer: webRTC session ${webRtcSessionId} is not present in currentSessions (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
-        Status.NotFound,
-      );
+    } else {
+      const existing = this.state.currentSessions.find((session) => session.id === webRtcSessionId);
+      if (!existing) {
+        throw new StatusResponseError(
+          `MatterbridgeWebRtcTransportProviderServer.provideOffer: webRTC session ${webRtcSessionId} is not present in currentSessions (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+          Status.NotFound,
+        );
+      }
+      videoOptions = this.#resolveVideoOptions(existing.videoStreams);
     }
     device.log.info(
       `MatterbridgeWebRtcTransportProviderServer.provideOffer: received an SDP offer for session ${webRtcSessionId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -891,7 +881,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     const sdp = await webRtcPeer.createAnswer(request.sdp, {
       offerVideo: !!session.videoStreams?.length,
       offerAudio: !!session.audioStreams?.length,
-      videoResolution: this.state.weriftOfferOptions.videoResolution ?? this.#resolveVideoResolution(session.videoStreams),
+      ...videoOptions,
     });
 
     const requestorEndpoint = await this.#resolvePeerRequestorEndpoint(session.peerNodeId, session.fabricIndex, session.peerEndpointId);

@@ -3993,7 +3993,7 @@
       "endpoint": 1601,
       "args": ["--PICS /root/webrtc-transport-provider.pics"],
       "skip": true,
-      "comment": "Tests SFrame end-to-end encryption, which is not in Matter 1.6.0: WebRTC_Provider.xml defines only feature bit 0 (METADATA). The test asserts DynamicConstraintError for an unsupported cipher suite, but the SFrameConfig field does not exist in this revision, so the command succeeds. Gated on WEBRTCP.S.F02 in its pics_TC_* list, which is metadata only and does not auto-skip."
+      "comment": "Matter 1.6.1 §11.5.4 and WebRTC_Provider.xml define only feature bit 0 (METADATA). SolicitOffer (§11.5.6.1) has no SFrameConfig field, so the camera cannot validate the cipher suite or key length as this test expects. Listing WEBRTCP.S.F02 in pics_TC_* does not automatically skip the test."
     },
     {
       "name": "WebRtcTransportProvider ProvideOffer SFrame configuration handling on Camera",
@@ -4001,7 +4001,7 @@
       "endpoint": 1601,
       "args": ["--PICS /root/webrtc-transport-provider.pics"],
       "skip": true,
-      "comment": "Tests SFrame end-to-end encryption, which is not in Matter 1.6.0: WebRTC_Provider.xml defines only feature bit 0 (METADATA). See TC_WEBRTCP_2_24.py."
+      "comment": "Matter 1.6.1 §11.5.4 defines only feature bit 0 (METADATA). ProvideOffer (§11.5.6.3) has no SFrameConfig field. The same WEBRTCP.S.F02 limitation applies as in TC_WEBRTCP_2_24.py."
     },
     {
       "name": "WebRtcTransportProvider delayed processing of SolicitOffer on release 1.5.1 or later on Camera",
@@ -4009,7 +4009,7 @@
       "endpoint": 1601,
       "args": ["--PICS /root/webrtc-transport-provider.pics"],
       "skip": true,
-      "comment": "The test is buggy. It sends SolicitOffer with explicit videoStreams/audioStreams and then asserts deferredOffer is TRUE unconditionally. Matter 1.6.0 §11.5.6.1 sets DeferredOffer TRUE only \"If in standby mode\", and FALSE otherwise; §11.5.6.2.2 then requires the stream ids to be non-null when it is FALSE. A Matterbridge camera is never in standby, so returning FALSE here is spec-correct and the assert can never hold."
+      "comment": "The test always expects DeferredOffer to be TRUE. Matter 1.6.1 §11.5.6.1.10 requires TRUE in standby and FALSE otherwise. The Matterbridge camera stays awake and returns FALSE."
     },
     {
       "name": "WebRtcTransportProvider immediate processing of SolicitOffer on release 1.5.1 or later on Camera",

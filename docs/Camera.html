@@ -358,24 +358,65 @@ they rely only on the outbound direction, which stays allowed under Public.</p>
 different: <code>CaptureSnapshot</code> carries its own <code>RequestedResolution</code>.</p>
 <p>For each WebRTC session, Matterbridge resolves the video resolution in this order:</p>
 <ol>
-<li>A fixed <code>weriftOfferOptions.videoResolution</code> set by the plugin (<code>640x480</code>, <code>1280x720</code> or <code>1920x1080</code>).</li>
-<li>When the plugin leaves it unset, the <code>MaxResolution</code> of the allocated video stream referenced by the offer. The
-matterbridge-camera and matterbridge-webcam plugins leave it unset for their <code>auto</code> setting; a literal <code>&#39;auto&#39;</code>
-value skips the allocated stream and falls to step 3.</li>
-<li>Otherwise <code>640x480</code>. A resolution other than the three supported ones also falls back to <code>640x480</code>, with a warning.</li>
+<li>A fixed <code>weriftOfferOptions.videoResolution</code> set by the plugin, one of the supported resolutions below.</li>
+<li>With <code>auto</code> or no setting, Matterbridge selects the largest supported mode advertised for the allocated stream&#39;s
+codec. Both dimensions must fall within the stream&#39;s bounds and the mode&#39;s minimum bitrate must fit the stream&#39;s
+maximum bitrate (Matter 1.6.1 Application Cluster §§ 11.2.6.8 and 11.2.6.11). For example, with the default camera,
+a stream up to 1280x960 capped at 500 kbps uses 1280x720. The 1280x960 mode requires at least 700 kbps.
+An incompatible persisted allocation fails with <code>DYNAMIC_CONSTRAINT_ERROR</code> before a new session is created.</li>
+<li>When no allocation is available, the session defaults to 640x360. An unsupported fixed setting also uses this
+default and logs a warning.</li>
 </ol>
-<p>It applies to every video source (<code>test</code>, <code>webcam</code> and <code>rtsp</code>). The encoder bitrate always comes from
-<code>weriftOfferOptions.videoBitrate</code> (the plugin <code>videoBitrate</code> setting, default 1000 kbps), not from the allocated stream.
-Snapshots use the <code>RequestedResolution</code> of <code>CaptureSnapshot</code>, downgraded if needed to keep the JPEG within 64000 bytes.</p>
-<p>At startup Matterbridge allocates a default video, audio and snapshot stream (id 0) for a camera that has none, at its
-largest supported resolution (for example 1920x1080), because some controllers never allocate streams. The allocated
-streams are persisted, so they are restored at the next start.</p>
+<p>The supported resolutions:</p>
+<table>
+<thead>
+<tr>
+<th>16:9</th>
+<th>4:3</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>1920x1080</code></td>
+<td><code>1280x960</code></td>
+</tr>
+<tr>
+<td><code>1280x720</code></td>
+<td><code>640x480</code></td>
+</tr>
+<tr>
+<td><code>640x360</code></td>
+<td><code>320x240</code></td>
+</tr>
+</tbody></table>
+<p>It applies to every video source (<code>test</code>, <code>webcam</code> and <code>rtsp</code>). The <code>test</code> pattern is generated at that size and
+<code>webcam</code> captures at it, so the webcam must offer that mode. An <code>rtsp</code> camera streams at its own size and is scaled to
+fit, keeping its aspect ratio, with black bars filling the rest: a 16:9 camera at a 4:3 resolution is letterboxed, not
+stretched. The plugin&#39;s <code>videoBitrate</code> sets the target in kbps (default 1000). For automatic resolution selection,
+Matterbridge keeps that target within the allocated bitrate range and the selected mode&#39;s minimum bitrate.</p>
+<p>Snapshots use the <code>RequestedResolution</code> of <code>CaptureSnapshot</code> and preserve the source aspect ratio with padding.
+Odd dimensions use full chroma before padding to keep the exact image size. If the JPEG exceeds 64000 bytes at
+the lowest quality, the fallback caps the width at 640 pixels and scales the requested height proportionally.
+<code>CaptureSnapshotResponse.Resolution</code> reports the output dimensions on both passes (§ 11.2.8.14.3).</p>
+<p>The default cameras (Camera, VideoDoorbell and FloodlightCamera) advertise one H.264 <code>RateDistortionTradeOffPoints</code>
+entry per supported resolution, largest first, and one <code>SnapshotCapabilities</code> entry per supported resolution. The order
+matters for the CHIP AVSM tests: they allocate from <code>MinViewportResolution</code> to the sensor size with the first entry&#39;s
+<code>MinBitRate</code>, so the first entry must lie in that range.</p>
+<p>Camera, VideoDoorbell and FloodlightCamera default to a 320x240 <code>MinViewportResolution</code>. This is the minimum
+sensor crop for digital zoom (Matter 1.6.1 Application Cluster § 11.2.7.5). The matter.js server dashboard also
+uses it to filter the live resolution menu, so all six default modes are available. Plugins can override
+<code>minViewportResolution</code> independently of the encoded video resolutions. Digital PTZ uses a fixed allocation&#39;s
+aspect ratio or, for a range, the original source viewport&#39;s aspect ratio when zooming back out.</p>
+<p>At startup Matterbridge allocates a default video, audio and snapshot stream (id 0) for a camera that has none, because
+some controllers never allocate streams. The video stream uses the codec of the mode with the most pixels.
+Its width and height bounds are calculated independently across that codec&#39;s modes (320x240 to 1920x1080 by
+default). The snapshot stream spans the advertised <code>SnapshotCapabilities</code>. The allocated streams are persisted, so they are restored at the next start: a
+stream allocated by an older version keeps its old range until it is deallocated.</p>
 <p>A controller that does not allocate its own stream ends up on the default stream 0 in one of two ways:</p>
 <ul>
 <li>It references stream 0 in <code>ProvideOffer</code>/<code>SolicitOffer</code> (the matter.js server does, see below).</li>
 <li>It sends no stream fields at all (Home Assistant, SmartThings). Unless <code>MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1</code>,
 Matterbridge then reuses an allocated stream with the same stream usage, or the first allocated one. It allocates a new
-one, at the largest supported resolution, only when none exists.</li>
+one, with the same range as the default stream 0, only when none exists.</li>
 </ul>
 <p>The plugin <code>videoResolution</code> setting decides what happens next:</p>
 <table>
@@ -388,38 +429,26 @@ one, at the largest supported resolution, only when none exists.</li>
 </thead>
 <tbody><tr>
 <td><code>auto</code></td>
-<td><code>MaxResolution</code> of stream 0 (1920x1080)</td>
-<td>Stream 0 referenced but missing: <code>640x480</code>. No stream fields: a new stream is allocated at the largest supported resolution (1920x1080).</td>
+<td>The largest supported resolution fitting stream 0 (1920x1080)</td>
+<td>Stream 0 referenced but missing: <code>640x360</code>. No stream fields: a new stream is allocated up to the largest supported resolution (1920x1080).</td>
 </tr>
 <tr>
-<td><code>640x480</code></td>
-<td><code>640x480</code></td>
-<td><code>640x480</code></td>
-</tr>
-<tr>
-<td><code>1280x720</code></td>
-<td><code>1280x720</code></td>
-<td><code>1280x720</code></td>
-</tr>
-<tr>
-<td><code>1920x1080</code></td>
-<td><code>1920x1080</code></td>
-<td><code>1920x1080</code></td>
+<td>A supported resolution</td>
+<td>That resolution</td>
+<td>That resolution</td>
 </tr>
 </tbody></table>
 <p>A fixed resolution always overrides the stream, whatever the controller asks for. With <code>auto</code> the stream follows the
-allocated stream, which is the controller&#39;s own stream only if the controller really allocated one and references it.
-The bitrate is the plugin <code>videoBitrate</code> in every case.</p>
-<p>The three resolutions come from Home Assistant: the matter.js server dashboard uses the same list
-(<code>HA_DEFAULT_RESOLUTIONS</code>) when a camera advertises no <code>RateDistortionTradeOffPoints</code>. Matter itself does not require
-any specific resolution; a camera advertises its own. Note that <code>640x480</code> is 4:3 while the other two are 16:9.</p>
+allocated stream, which is the controller&#39;s own stream only if the controller really allocated one and references it.</p>
+<p>Matter itself does not require any specific resolution; a camera advertises its own. The matter.js server dashboard
+falls back to 1920x1080, 1280x720 and 640x480 (<code>HA_DEFAULT_RESOLUTIONS</code>) when a camera advertises no
+<code>RateDistortionTradeOffPoints</code>.</p>
 <p>Observed with the matter.js server dashboard (OHF Matter Server 1.4.0): before allocating, the live view looks in
 <code>AllocatedVideoStreams</code> for a stream that covers the request (existing <code>MinResolution</code> ≤ wanted minimum and existing
-<code>MaxResolution</code> ≥ wanted maximum) and reuses it. Stream 0 spans from the minimum viewport resolution to 1920x1080, so it
-covers every quality choice. Picking 1280x720 therefore reuses stream 0 without sending <code>VideoStreamAllocate</code>, and with
-<code>auto</code> the stream is 1920x1080. A fixed <code>videoResolution</code> in the plugin config is the reliable way to choose the stream
-resolution with this controller. Its snapshot quality choice is separate: it goes in the <code>RequestedResolution</code> of
-<code>CaptureSnapshot</code>.</p>
+<code>MaxResolution</code> ≥ wanted maximum) and reuses it. Stream 0 spans 320x240 to 1920x1080, so it covers every quality choice.
+Picking 1280x720 therefore reuses stream 0 without sending <code>VideoStreamAllocate</code>, and with <code>auto</code> the stream is
+1920x1080. A fixed <code>videoResolution</code> in the plugin config is the reliable way to choose the stream resolution with this
+controller. Its snapshot quality choice is separate: it goes in the <code>RequestedResolution</code> of <code>CaptureSnapshot</code>.</p>
 <p>Two environment variables control this behavior, mainly for testing:</p>
 <table>
 <thead>

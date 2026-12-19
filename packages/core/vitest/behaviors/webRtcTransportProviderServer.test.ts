@@ -106,8 +106,22 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     // MatterbridgeCameraAvStreamManagementServer#initialize), so #autoAssignStreams()'s own "create a new stream"
     // fallback is normally never reached (there's always something to select instead). Deallocate everything first
     // to exercise that fallback explicitly.
-    const endpoint = new Camera('WebRtc Auto Create', 'WEBRTC-AUTO-CREATE');
+    const endpoint = new Camera('WebRtc Auto Create', 'WEBRTC-AUTO-CREATE', {
+      rateDistortionTradeOffPoints: [
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1024, height: 768 }, minBitRate: 300_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.Hevc, resolution: { width: 320, height: 240 }, minBitRate: 100_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
+      ],
+    });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    const bounds = {
+      videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+      minResolution: { width: 1024, height: 720 },
+      maxResolution: { width: 1280, height: 768 },
+      minBitRate: 500_000,
+      maxBitRate: 2_000_000,
+    };
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining(bounds)]);
     await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
     await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
     await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
@@ -117,6 +131,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     const response = await endpoint.act(async (agent) =>
       agent.get(MatterbridgeWebRtcTransportProviderServer).solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
     );
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining(bounds)]);
     expect(response.webRtcSessionId).toBe(0);
 
     clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
@@ -614,6 +629,89 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       await device.setStateOf(MatterbridgeWebRtcTransportProviderServer, { weriftOfferOptions: originalOptions });
     }
   });
+
+  it('rejects an incompatible persisted allocation without creating a session or taking a reference', async () => {
+    const endpoint = new Camera('Unavailable Video Mode', 'UNAVAILABLE-VIDEO-MODE', {
+      rateDistortionTradeOffPoints: [
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.Hevc, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
+      ],
+    });
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    const [stream] = endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams;
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, {
+      allocatedVideoStreams: [{ ...stream, videoCodec: CameraAvStreamManagement.VideoCodec.H264, minResolution: { width: 800, height: 600 } }],
+    });
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), videoStreams: [0] }),
+    ).rejects.toThrow('No supported resolution for allocated video stream 0');
+    expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+    expect(endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams[0].referenceCount).toBe(0);
+  });
+
+  it.each([
+    [{ width: 1920, height: 1080 }, '1920x1080', 2_000_000],
+    [{ width: 1280, height: 960 }, '1280x960', 2_000_000],
+    [{ width: 1024, height: 768 }, '640x480', 2_000_000],
+    [{ width: 640, height: 360 }, '640x360', 2_000_000],
+    [{ width: 320, height: 240 }, '320x240', 2_000_000],
+    [{ width: 1280, height: 960 }, '1280x720', 500_000],
+  ])(
+    'should capture the webcam at the largest supported resolution fitting the allocated stream maxResolution %o (%s) when videoResolution is auto',
+    async (maxResolution, expected, maxBitRate) => {
+      const originalOptions = device.stateOf(MatterbridgeWebRtcTransportProviderServer).weriftOfferOptions;
+      // A copy: the state list is a live view, so restoring the list itself would keep the injected stream.
+      const originalStreams = device.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams.map((stream) => ({ ...stream }));
+      const videoStreamId = 100;
+      await device.setStateOf(MatterbridgeWebRtcTransportProviderServer, {
+        weriftOfferOptions: { ...originalOptions, videoSource: 'webcam', videoSourceDevice: 'test-webcam-device', videoResolution: 'auto', videoBitrate: 800 },
+      });
+      await device.setStateOf(MatterbridgeCameraAvStreamManagementServer, {
+        allocatedVideoStreams: [
+          ...originalStreams,
+          {
+            videoStreamId,
+            streamUsage: StreamUsage.LiveView,
+            videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+            minFrameRate: 15,
+            maxFrameRate: 30,
+            minResolution: { width: 160, height: 120 },
+            maxResolution,
+            minBitRate: 150_000,
+            maxBitRate,
+            keyFrameInterval: 4000,
+            referenceCount: 0,
+          },
+        ],
+      });
+
+      try {
+        await expect(
+          device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+            streamUsage: StreamUsage.LiveView,
+            originatingEndpointId: EndpointNumber(1),
+            videoStreams: [videoStreamId],
+          }),
+        ).resolves.toBeUndefined();
+
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`local webcam (test-webcam-device, ${expected})`));
+        const expectedBitrate = expected === '1920x1080' ? 1000 : Math.min(800, maxBitRate / 1000);
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`bitrateKbps=${expectedBitrate}`));
+        clearExpectedWarnings(
+          'No injectable video codec available on negotiated transceivers',
+          'Cannot inject video stream: missing dependency ffmpeg',
+          'ffmpeg could not be resolved on this host',
+        );
+
+        const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
+        const webRtcSessionId = currentSessions[currentSessions.length - 1].id;
+        await device.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
+      } finally {
+        await device.setStateOf(MatterbridgeCameraAvStreamManagementServer, { allocatedVideoStreams: originalStreams });
+        await device.setStateOf(MatterbridgeWebRtcTransportProviderServer, { weriftOfferOptions: originalOptions });
+      }
+    },
+  );
 
   it('should still solicit an offer when the requested video stream id has no matching allocated stream', async () => {
     await expect(

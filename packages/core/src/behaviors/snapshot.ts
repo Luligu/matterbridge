@@ -72,7 +72,7 @@ export interface SnapshotResult {
   byteLength: number;
   /** The width of the captured image, in pixels. */
   width: number;
-  /** The height of the captured image, in pixels, or -1 when derived from the aspect ratio. */
+  /** The height of the captured image, in pixels. */
   height: number;
   /** The ffmpeg `-q:v` quality value used for this capture. */
   quality: number;
@@ -123,16 +123,17 @@ export async function captureSnapshot(request: SnapshotRequest): Promise<Snapsho
 
   // Pass 2: last resort — cap at 640 wide without upscaling, preserving aspect ratio
   const fallbackWidth = Math.min(width, FALLBACK_WIDTH);
+  const fallbackHeight = Math.max(1, Math.round((fallbackWidth * height) / width));
   log.debug(`Pass 2: falling back to ${fallbackWidth}px wide at qualities [${QUALITIES.join(', ')}]`);
   for (const q of QUALITIES) {
     log.debug(`Pass 2: grabbing ${fallbackWidth}px wide at quality ${q}`);
-    const buf = await grab(src, fallbackWidth, -1, q);
+    const buf = await grab(src, fallbackWidth, fallbackHeight, q, true);
     log.debug(`Pass 2: grabbed ${buf.length}B at quality ${q} (maxBytes=${maxBytes})`);
     last = buf;
     lastQuality = q;
     if (buf.length <= maxBytes) {
       log.warn(`Snapshot downgraded to ${fallbackWidth}px to fit ${maxBytes}B (requested ${width}x${height})`);
-      return { data: buf, byteLength: buf.length, width: fallbackWidth, height: -1, quality: q, downgraded: true };
+      return { data: buf, byteLength: buf.length, width: fallbackWidth, height: fallbackHeight, quality: q, downgraded: true };
     }
   }
 
@@ -144,10 +145,7 @@ export async function captureSnapshot(request: SnapshotRequest): Promise<Snapsho
  * {@link TEST_SNAPSHOT_SOURCE}, RTSP when `src` is an `rtsp://` url, otherwise a local webcam device, using the
  * platform-appropriate ffmpeg input format.
  *
- * The test pattern is generated directly at the requested size (so the later `scale` in grab() is a no-op and the
- * frame matches the `testsrc` the WebRTC session streams for `options.videoSource=test`); when height is -1 (the
- * Pass 2 downgrade fallback) it's generated at lavfi's default 320x240 and `scale=WIDTH:-1` preserves that 4:3
- * aspect, mirroring how a webcam's default mode is handled below.
+ * The test pattern is generated at the output size on both passes.
  *
  * Webcam captures discard the first {@link WEBCAM_WARMUP_SECONDS} of frames via `-ss` (which, for a live/non-seekable
  * input, makes ffmpeg decode-and-drop frames until that timestamp rather than seek): grabbing the very first frame
@@ -155,26 +153,21 @@ export async function captureSnapshot(request: SnapshotRequest): Promise<Snapsho
  *
  * @param {string} src - The camera source: an `rtsp://` url, a local webcam device name/path, or {@link TEST_SNAPSHOT_SOURCE}.
  * @param {number} width - The requested capture width, in pixels.
- * @param {number} height - The requested capture height, in pixels, or -1 when derived from the aspect ratio (see below).
+ * @param {number} height - The requested capture height, in pixels.
+ * @param {boolean} fallback - Use the default webcam input mode on the fallback pass.
  * @returns {string[]} The ffmpeg input arguments.
  * @throws {Error} If `src` is a webcam device and webcam capture isn't supported on this platform.
  */
-function buildInputArgs(src: string, width: number, height: number): string[] {
+function buildInputArgs(src: string, width: number, height: number, fallback: boolean): string[] {
   if (src === TEST_SNAPSHOT_SOURCE) {
-    const size = height === -1 ? '' : `=size=${width}x${height}`;
-    return ['-f', 'lavfi', '-i', `testsrc${size}`];
+    return ['-f', 'lavfi', '-i', `testsrc=size=${width}x${height}`];
   }
   if (src.startsWith('rtsp://')) {
     return ['-rtsp_transport', 'tcp', '-i', src];
   }
   const warmup = ['-ss', String(WEBCAM_WARMUP_SECONDS)];
-  // Without an explicit -video_size, dshow/v4l2/avfoundation open the device at its own default mode (often the
-  // widest native one, e.g. 16:9), and the -vf scale=W:H in grab() below would then force-stretch that frame to
-  // the requested W:H box, distorting the aspect ratio (a 16:9 frame squashed into a 4:3 640x480 box, for example).
-  // Requesting the exact size here makes the device itself open in that native mode when it has one, so the later
-  // scale is a no-op. height === -1 (the Pass 2 downgrade fallback) has no fixed target size to request, so it's
-  // left out and the device's default mode is used instead, with -vf scale=WIDTH:-1 preserving whatever aspect that is.
-  const videoSize = height === -1 ? [] : ['-video_size', `${width}x${height}`];
+  // On the fallback pass the webcam may not support the calculated size. Scale its native mode instead.
+  const videoSize = fallback ? [] : ['-video_size', `${width}x${height}`];
   switch (process.platform) {
     case 'linux':
       return ['-f', 'v4l2', ...videoSize, '-i', src, ...warmup];
@@ -192,20 +185,24 @@ function buildInputArgs(src: string, width: number, height: number): string[] {
  *
  * @param {string} src - The camera source: an `rtsp://` url, a local webcam device name/path, or {@link TEST_SNAPSHOT_SOURCE}.
  * @param {number} width - The requested capture width, in pixels.
- * @param {number} height - The requested capture height, in pixels, or -1 to derive it from the aspect ratio.
+ * @param {number} height - The requested capture height, in pixels.
  * @param {number} q - The ffmpeg `-q:v` quality value (lower is higher quality, larger output).
+ * @param {boolean} [fallback] - Use the default webcam input mode on the fallback pass.
  * @returns {Promise<Buffer>} The captured JPEG image data.
  * @throws {Error} If ffmpeg could not be resolved, capture times out, or webcam capture isn't supported on this platform.
  */
-async function grab(src: string, width: number, height: number, q: number): Promise<Buffer> {
+async function grab(src: string, width: number, height: number, q: number, fallback = false): Promise<Buffer> {
   if (!hasFfmpeg()) {
     log.warn('Cannot capture snapshot: missing dependency ffmpeg');
     throw new Error('Cannot capture snapshot: missing dependency ffmpeg');
   }
 
   return new Promise((resolve, reject) => {
-    const scaleExpr = height === -1 ? `scale=${width}:-1` : `scale=${width}:${height}`;
-    const args = ['-y', ...buildInputArgs(src, width, height), '-frames:v', '1', '-vf', scaleExpr, '-q:v', String(q), '-f', 'mjpeg', 'pipe:1'];
+    // FFmpeg pad rounds the canvas down to the chroma grid. Use full chroma for odd JPEG dimensions
+    // so the actual image matches CaptureSnapshotResponse.Resolution (§ 11.2.8.14.3) on both passes.
+    const chroma = width % 2 || height % 2 ? ',format=yuv444p' : ':force_divisible_by=2';
+    const scaleExpr = `scale=${width}:${height}:force_original_aspect_ratio=decrease${chroma},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
+    const args = ['-y', ...buildInputArgs(src, width, height, fallback), '-frames:v', '1', '-vf', scaleExpr, '-q:v', String(q), '-f', 'mjpeg', 'pipe:1'];
 
     const proc = runFfmpeg(args);
     const chunks: Buffer[] = [];
