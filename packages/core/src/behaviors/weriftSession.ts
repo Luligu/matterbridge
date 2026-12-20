@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-14
- * @version 1.0.0
+ * @version 1.1.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -98,6 +98,47 @@ export interface WeriftOfferOptions {
 export type WeriftOfferOverrides = Partial<WeriftOfferOptions>;
 
 /**
+ * Why a {@link WeriftWebRtcSession} closed itself, without an EndSession or a closeAllSessions from the provider:
+ * - `dtlsClosed`: a DTLS transport reached `closed` on its own (the peer tore the connection down, e.g. a controller
+ *   that closes its view without sending EndSession).
+ * - `dtlsFailed`: a DTLS transport reached `failed` on its own.
+ * - `iceFailed`: an established session lost ICE connectivity and did not recover within the grace period.
+ * - `answerTimeout`: the offer/answer exchange did not complete within the connect timeout (e.g. a solicited Offer
+ *   that was never answered with ProvideAnswer).
+ * - `connectTimeout`: the offer/answer exchange completed but the peer connection never reached `connected` within
+ *   the connect timeout (e.g. ICE stuck in `checking`).
+ */
+export type WeriftSessionCloseReason = 'dtlsClosed' | 'dtlsFailed' | 'iceFailed' | 'answerTimeout' | 'connectTimeout';
+
+/** Optional lifecycle hooks of a {@link WeriftWebRtcSession}. */
+export interface WeriftSessionHooks {
+  /**
+   * Called once when the session closes itself (see {@link WeriftSessionCloseReason}), so the owner can release
+   * whatever it holds for the session. Called right after the close has started, except for `dtlsClosed`, which is
+   * notified only after {@link dtlsCloseGraceMs}. Not called for a close() made by the owner, including one made
+   * within that grace period (e.g. on the EndSession a controller sends right after closing its own connection).
+   */
+  onSelfClose?: (session: WeriftWebRtcSession, reason: WeriftSessionCloseReason) => void;
+  /**
+   * Milliseconds to wait, after a `dtlsClosed` self-close, before calling {@link onSelfClose}. The peer connection
+   * closes at once; only the notification waits, leaving a controller that hangs up properly the time to send its
+   * own EndSession. Defaults to {@link WeriftWebRtcSession.DEFAULT_DTLS_CLOSE_GRACE_MS}.
+   */
+  dtlsCloseGraceMs?: number;
+  /**
+   * Milliseconds to allow an established session to recover from ICE failure before closing it.
+   * Defaults to {@link WeriftWebRtcSession.DEFAULT_ICE_FAILURE_GRACE_MS}.
+   */
+  iceFailureGraceMs?: number;
+  /**
+   * Milliseconds, counted from the first local description (createOffer or createAnswer), within which the peer
+   * connection must reach `connected`; otherwise the session closes itself. Defaults to
+   * {@link WeriftWebRtcSession.DEFAULT_CONNECT_TIMEOUT_MS}.
+   */
+  connectTimeoutMs?: number;
+}
+
+/**
  * Wraps a werift RTCPeerConnection for a single WebRtcTransportProvider session (see
  * MatterbridgeWebRtcTransportProviderServer in ../behaviors/webRtcTransportProviderServer.ts), so the session's SDP
  * offer/answer and ICE candidates are handled by a real WebRTC peer connection instead of being just recorded.
@@ -163,19 +204,39 @@ export class WeriftWebRtcSession {
    */
   private diagnosticsInterval?: NodeJS.Timeout;
 
-  /**
-   * How often {@link logDiagnosticsSnapshot} runs while a session is alive. Purely observational for now, so a
-   * conservative interval keeps the log readable while we gather real-world state transitions (e.g. whether a
-   * controller-abandoned session's ICE/DTLS/connection state settles into something detectable, and whether it ever
-   * recovers from `disconnected` on its own) before any auto-close behavior is designed.
-   */
+  /** How often {@link logDiagnosticsSnapshot} runs while a session is alive. */
   private static readonly DIAGNOSTICS_INTERVAL_MS = 10_000;
+
+  /** The default of {@link WeriftSessionHooks.connectTimeoutMs}. */
+  static readonly DEFAULT_CONNECT_TIMEOUT_MS = 30_000;
+
+  /** The default of {@link WeriftSessionHooks.dtlsCloseGraceMs}. */
+  static readonly DEFAULT_DTLS_CLOSE_GRACE_MS = 5_000;
+
+  /** The default of {@link WeriftSessionHooks.iceFailureGraceMs}. */
+  static readonly DEFAULT_ICE_FAILURE_GRACE_MS = 5_000;
+
+  /** Pending close after an established ICE connection fails. Cancelled on recovery or close. */
+  private iceFailureTimeout?: NodeJS.Timeout;
+
+  /** Pending `dtlsClosed` notification armed by {@link selfClose}, cancelled by a later close() from the owner. */
+  private dtlsCloseNotification?: NodeJS.Timeout;
+
+  /** The lifecycle hooks given to the constructor. */
+  private readonly hooks: WeriftSessionHooks;
+
+  /**
+   * Connect timer armed by {@link armConnectTimeout} with the first local description, and cleared once the peer
+   * connection reaches `connected` or the session closes.
+   */
+  private connectTimeout?: NodeJS.Timeout;
+
+  /** Set once the peer connection has reached `connected`, so a later renegotiation does not arm the connect timer again. */
+  private connected = false;
 
   /**
    * The nominated candidate-pair and outbound-rtp packet counters from the previous {@link logDiagnosticsSnapshot}
    * tick, so it can report deltas (packets actually moved since the last tick) instead of only cumulative totals.
-   * Unlike iceConnectionState, these counters come straight off werift's ICE `CandidatePair`/RTP sender objects and
-   * are not affected by the one-shot RFC 7675 consent-check bug documented on {@link logDiagnosticsSnapshot}.
    */
   private lastDiagnosticsCounters?: { candidatePairPacketsSent: number; candidatePairPacketsReceived: number; outboundRtpPacketsSent: number };
 
@@ -239,9 +300,11 @@ export class WeriftWebRtcSession {
    *
    * @param {number} webRtcSessionId - The WebRtcTransportProvider session identifier this instance backs, used as this session's log name.
    * @param {WeriftOfferOptions} options - The media negotiation and source options to store for this session.
+   * @param {WeriftSessionHooks} [hooks] - Optional lifecycle hooks: the self-close notification and the connect timeout.
    */
-  constructor(webRtcSessionId: number, options: WeriftOfferOptions) {
+  constructor(webRtcSessionId: number, options: WeriftOfferOptions, hooks: WeriftSessionHooks = {}) {
     this.webRtcSessionId = webRtcSessionId;
+    this.hooks = hooks;
     // Cloned so the per-session overrides applied by applyOptionOverrides never write back into the caller's object,
     // which is the endpoint's (immutable outside a transaction) behavior state.
     this.options = { ...options };
@@ -268,7 +331,18 @@ export class WeriftWebRtcSession {
     // Log progress while ICE tests candidate pairs and establishes connectivity.
     this.peerConnection.iceConnectionStateChange.subscribe((state) => {
       this.log.info(`ICE connection state: ${state}`);
+      // Consent can expire while DTLS stays connected. A transient 'disconnected' can still recover on its own.
+      if (state === 'failed' && this.connected && !this.closing && !this.iceFailureTimeout) {
+        const graceMs = this.hooks.iceFailureGraceMs ?? WeriftWebRtcSession.DEFAULT_ICE_FAILURE_GRACE_MS;
+        this.log.debug(`Waiting ${graceMs}ms for ICE to recover on session ${this.webRtcSessionId}`);
+        this.iceFailureTimeout = setTimeout(() => {
+          this.log.info(`Closing session ${this.webRtcSessionId}: ICE did not recover within ${graceMs}ms`);
+          this.selfClose('iceFailed');
+        }, graceMs).unref();
+      }
       if (state === 'connected' || state === 'completed') {
+        clearTimeout(this.iceFailureTimeout);
+        this.iceFailureTimeout = undefined;
         for (const transport of this.peerConnection.iceTransports) {
           const pair = transport.connection.nominated;
           // v8 ignore start -- unreachable
@@ -287,6 +361,13 @@ export class WeriftWebRtcSession {
     // Log the aggregate peer connection state, including ICE and secure transports.
     this.peerConnection.connectionStateChange.subscribe((state) => {
       this.log.info(`Peer connection state: ${state}`);
+      // connectionState, not iceConnectionState: werift can report a spurious early `completed` ICE state before any
+      // candidate pair was checked, while connectionState reaches `connected` only once ICE and DTLS are both up.
+      if (state === 'connected') {
+        this.connected = true;
+        clearTimeout(this.connectTimeout);
+        this.connectTimeout = undefined;
+      }
     });
     this.log.debug(`Created RTCPeerConnection with codecs: audio=[OPUS, PCMU], video=[H264, VP8] for session ${webRtcSessionId}`);
 
@@ -988,6 +1069,7 @@ export class WeriftWebRtcSession {
     const sdp = this.peerConnection.localDescription!.sdp;
     this.log.info(`Created local SDP offer (${this.summarizeSdp(sdp)})`);
     this.logDtlsTransportStateChanges();
+    this.armConnectTimeout();
     return sdp;
   }
 
@@ -1039,6 +1121,7 @@ export class WeriftWebRtcSession {
     const sdp = this.peerConnection.localDescription!.sdp;
     this.log.info(`Created local SDP answer (${this.summarizeSdp(sdp)})`);
     this.logDtlsTransportStateChanges();
+    this.armConnectTimeout();
     return sdp;
   }
 
@@ -1113,9 +1196,8 @@ export class WeriftWebRtcSession {
    *
    * This matters because a DTLS transport reaching `closed`/`failed` looks like a real, one-way teardown signal from
    * the peer (see the `dtls.onClose`/`onError` handlers in werift/lib/webrtc/src/transport/dtls.js), unlike
-   * iceConnectionState's `disconnected` (see {@link logDiagnosticsSnapshot}'s doc comment), which can latch on a
-   * single missed keepalive on an otherwise healthy, actively-streaming session and must never trigger a close by
-   * itself. Unlike iceConnectionState, peerConnection.connectionState never reflects a closed DTLS transport either,
+   * iceConnectionState's `disconnected`, which can recover and must never trigger a close by itself.
+   * The aggregate peerConnection.connectionState does not reflect a closed DTLS transport either,
    * so without this dedicated subscription an abandoned session (e.g. a controller that never sends EndSession)
    * would otherwise stay open — peer connection, ffmpeg generators and all — until the whole platform shuts down.
    * A transport werift replaces or retires during a negotiation (see {@link descriptionOperations}) is ignored.
@@ -1135,25 +1217,79 @@ export class WeriftWebRtcSession {
             return;
           }
           this.log.info(`Closing session ${this.webRtcSessionId}: DTLS transport reached ${state}`);
-          fireAndForget(this.close(), this.log, `Failed to auto-close session ${this.webRtcSessionId} after DTLS transport reached ${state}`);
+          this.selfClose(state === 'closed' ? 'dtlsClosed' : 'dtlsFailed');
         }
       });
     }
   }
 
   /**
-   * Logs a snapshot of every state this session's werift peer connection exposes: the aggregate connection and
-   * signaling states, the per-transport ICE and DTLS states, and real packet-flow counters from getStats(). Purely
-   * observational (see {@link diagnosticsInterval}) — nothing here reacts to the state, it just makes it visible in
-   * the log so a controller-abandoned session (no EndSession ever sent) can be characterized before any auto-close
-   * logic is designed.
+   * Arms the connect timer once, with the first local description: if the peer connection has not reached
+   * `connected` when it fires, the session closes itself with `answerTimeout` (the offer/answer exchange never
+   * completed) or `connectTimeout` (it completed, but ICE/DTLS never connected). A no-op when the timer is already
+   * armed, the session already connected once or the session is closing. Unref'd, so it never keeps the process alive.
    *
-   * iceConnectionState/iceTransportStates alone are not a reliable liveness signal here: werift's RFC 7675
-   * consent-check loop (see werift/lib/ice/src/ice.js's queryConsent) latches the ICE transport at `disconnected`
-   * after a single missed keepalive and never retries, so a perfectly healthy, actively-streaming session can show
-   * `disconnected` forever. The nominated candidate-pair and outbound-rtp packet counters below come from a
-   * different code path (werift's ICE `CandidatePair`/RTP sender objects, incremented on every actual UDP
-   * send/receive) and are unaffected by that bug, so their deltas are a genuine "is data still moving" signal.
+   * @returns {void}
+   */
+  private armConnectTimeout(): void {
+    if (this.connectTimeout || this.connected || this.closing) return;
+    const timeoutMs = this.hooks.connectTimeoutMs ?? WeriftWebRtcSession.DEFAULT_CONNECT_TIMEOUT_MS;
+    this.connectTimeout = setTimeout(() => {
+      // Reaching `connected` and close() both clear this timer, so here the session is still open and not connected.
+      this.connectTimeout = undefined;
+      const answered = this.peerConnection.signalingState === 'stable' && this.peerConnection.remoteDescription !== undefined;
+      this.log.info(
+        `Closing session ${this.webRtcSessionId}: ${answered ? 'peer connection not connected' : 'offer/answer exchange not completed'} within ${timeoutMs}ms ` +
+          `(connectionState=${this.peerConnection.connectionState}, iceConnectionState=${this.peerConnection.iceConnectionState}, signalingState=${this.peerConnection.signalingState})`,
+      );
+      this.selfClose(answered ? 'connectTimeout' : 'answerTimeout');
+    }, timeoutMs).unref();
+  }
+
+  /**
+   * Closes this session on its own initiative and notifies the owner through {@link WeriftSessionHooks.onSelfClose}.
+   * close() sets {@link closing} synchronously, before its first await, so the session is already marked closing when
+   * the hook runs. For `dtlsClosed` the notification waits {@link WeriftSessionHooks.dtlsCloseGraceMs} (unref'd, so it
+   * never keeps the process alive): a controller that closes its connection and then sends EndSession ends the session
+   * through the owner's close(), which cancels it, so the owner never releases the session twice or races the
+   * EndSession.
+   *
+   * @param {WeriftSessionCloseReason} reason - Why the session closes itself.
+   * @returns {void}
+   */
+  private selfClose(reason: WeriftSessionCloseReason): void {
+    fireAndForget(this.close(), this.log, `Failed to auto-close session ${this.webRtcSessionId} (${reason})`);
+    if (reason === 'dtlsClosed') {
+      const graceMs = this.hooks.dtlsCloseGraceMs ?? WeriftWebRtcSession.DEFAULT_DTLS_CLOSE_GRACE_MS;
+      this.log.debug(`Waiting ${graceMs}ms for the controller to end session ${this.webRtcSessionId} before releasing it`);
+      this.dtlsCloseNotification = setTimeout(() => {
+        this.dtlsCloseNotification = undefined;
+        this.notifySelfClose(reason);
+      }, graceMs).unref();
+      return;
+    }
+    this.notifySelfClose(reason);
+  }
+
+  /**
+   * Calls {@link WeriftSessionHooks.onSelfClose}, logging an error it throws instead of letting it propagate into
+   * werift's event dispatch or a timer.
+   *
+   * @param {WeriftSessionCloseReason} reason - Why the session closed itself.
+   * @returns {void}
+   */
+  private notifySelfClose(reason: WeriftSessionCloseReason): void {
+    try {
+      this.hooks.onSelfClose?.(this, reason);
+    } catch (error) {
+      this.log.error(`Self-close hook failed for session ${this.webRtcSessionId} (${reason}): ${getErrorMessage(error)}`);
+    }
+  }
+
+  /**
+   * Logs a snapshot of every state this session's werift peer connection exposes: the aggregate connection and
+   * signaling states, the per-transport ICE and DTLS states, and packet-flow counters from getStats().
+   * The counters help diagnose transient ICE disconnections. Only transport events and timers trigger cleanup.
    *
    * @returns {Promise<void>} Resolves once the snapshot has been logged.
    */
@@ -1199,16 +1335,24 @@ export class WeriftWebRtcSession {
   }
 
   /**
-   * Closes the underlying peer connection. A no-op if this session is already closing/closed — see {@link closing}.
+   * Closes the underlying peer connection. A no-op if this session is already closing/closed — see {@link closing} —
+   * except that it always cancels a pending `dtlsClosed` notification (see {@link selfClose}): the owner closing the
+   * session itself has already released it.
    *
    * @returns {Promise<void>} Resolves once the peer connection is closed.
    */
   async close(): Promise<void> {
+    clearTimeout(this.dtlsCloseNotification);
+    this.dtlsCloseNotification = undefined;
     if (this.closing) return;
     this.closing = true;
     this.log.debug('Closing RTCPeerConnection');
     clearInterval(this.diagnosticsInterval);
     this.diagnosticsInterval = undefined;
+    clearTimeout(this.connectTimeout);
+    this.connectTimeout = undefined;
+    clearTimeout(this.iceFailureTimeout);
+    this.iceFailureTimeout = undefined;
     await this.peerConnection.close();
     this.cleanupTestVideoArtifacts();
     this.cleanupTestAudioArtifacts();

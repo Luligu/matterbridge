@@ -369,6 +369,42 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     }
   });
 
+  test('initialize recomputes the stale reference counts of the restored streams, even when self-allocation is skipped (Matter 1.6.1 § 11.2.6.11.13)', async () => {
+    const camera = new Camera('Camera Stale References', 'CAMERA-STALE-REFERENCES');
+    expect(await addBridgedDevice(aggregator, camera, 0, 0, 0, 0)).toBeTruthy();
+
+    // Counts persisted while three sessions were still open, as storage restores them after a restart.
+    const restored = camera.stateOf(MatterbridgeCameraAvStreamManagementServer);
+    await camera.setStateOf(MatterbridgeCameraAvStreamManagementServer, {
+      allocatedVideoStreams: restored.allocatedVideoStreams.map((stream) => ({ ...stream, referenceCount: 3 })),
+      allocatedAudioStreams: restored.allocatedAudioStreams.map((stream) => ({ ...stream, referenceCount: 3 })),
+      allocatedSnapshotStreams: restored.allocatedSnapshotStreams.map((stream) => ({ ...stream, referenceCount: 1 })),
+    });
+    const stale = { video: streams(camera, 'allocatedVideoStreams'), audio: streams(camera, 'allocatedAudioStreams'), snapshot: streams(camera, 'allocatedSnapshotStreams') };
+    expect([stale.video.length, stale.audio.length, stale.snapshot.length]).toEqual([1, 1, 1]);
+    await expect(camera.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 0 })).rejects.toThrow('video stream 0 is in use');
+
+    const originalSkip = process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT;
+    process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT = '1';
+    try {
+      // Run the startup path over the restored state, then again over counts that are already 0.
+      for (let restart = 0; restart < 2; restart++) {
+        await camera.act((agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).initialize());
+
+        // Only the counts change: the streams themselves are kept.
+        expect(streams(camera, 'allocatedVideoStreams')).toEqual(stale.video.map((stream) => ({ ...stream, referenceCount: 0 })));
+        expect(streams(camera, 'allocatedAudioStreams')).toEqual(stale.audio.map((stream) => ({ ...stream, referenceCount: 0 })));
+        expect(streams(camera, 'allocatedSnapshotStreams')).toEqual(stale.snapshot.map((stream) => ({ ...stream, referenceCount: 0 })));
+      }
+    } finally {
+      if (originalSkip === undefined) delete process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT;
+      else process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT = originalSkip;
+    }
+    await expect(camera.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 0 })).resolves.toBeUndefined();
+    await expect(camera.invokeBehaviorCommand(AV, 'audioStreamDeallocate', { audioStreamId: 0 })).resolves.toBeUndefined();
+    await expect(camera.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: 0 })).resolves.toBeUndefined();
+  });
+
   test('captureSnapshot reads the WebRtcTransportProvider video source', async () => {
     const camera = new Camera('Camera Snapshot Source', 'CAMERA-SNAPSHOT-SOURCE', {
       weriftOfferOptions: { offerVideo: true, offerAudio: false, videoSource: 'test', audioSource: 'none' },

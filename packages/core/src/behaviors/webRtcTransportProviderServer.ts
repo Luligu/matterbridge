@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-13
- * @version 2.0.1
+ * @version 2.0.2
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -36,7 +36,7 @@ import type { MatterbridgeEndpoint } from '../matterbridgeEndpoint.js';
 import { protectPrototype } from '../protectPrototypes.js';
 import { defaultVideoStreamRequest, matchesVideoStream, MatterbridgeCameraAvStreamManagementServer } from './cameraAvStreamManagementServer.js';
 import { MatterbridgeServer } from './matterbridgeServer.js';
-import { type WeriftOfferOptions, WeriftWebRtcSession } from './weriftSession.js';
+import { type WeriftOfferOptions, type WeriftSessionCloseReason, WeriftWebRtcSession } from './weriftSession.js';
 
 /**
  * Delay before firing a deferred Offer/Answer invoke on the peer's WebRtcTransportRequestor (see
@@ -66,6 +66,15 @@ const MAX_WEB_RTC_SESSION_ID = 0xfffe;
  * it rather than accepting unbounded sessions.
  */
 const MAX_CONCURRENT_SESSIONS = 5;
+
+/** Matter 1.6.1 Application Cluster § 11.4.5.2. Loss of an established media path is a media timeout. */
+const SELF_CLOSE_END_REASONS = {
+  dtlsClosed: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup,
+  dtlsFailed: WebRtcTransportDefinitions.WebRtcEndReason.IceFailed,
+  answerTimeout: WebRtcTransportDefinitions.WebRtcEndReason.InviteTimeout,
+  connectTimeout: WebRtcTransportDefinitions.WebRtcEndReason.IceFailed,
+  iceFailed: WebRtcTransportDefinitions.WebRtcEndReason.MediaTimeout,
+} satisfies Record<WeriftSessionCloseReason, WebRtcTransportDefinitions.WebRtcEndReason>;
 
 /**
  * Allocates a WebRTC session identifier according to the Matter specification.
@@ -647,6 +656,95 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
   }
 
   /**
+   * Creates the werift peer connection backing a session, wired to {@link #releaseSelfClosedSession} so a session that
+   * closes itself (DTLS teardown, loss of ICE connectivity or a connection timeout) is also released here. After a
+   * DTLS close the werift session notifies only once its grace period has passed without an EndSession (see
+   * `WeriftSessionHooks.dtlsCloseGraceMs`).
+   *
+   * The hook runs outside any transaction, long after this ephemeral behavior instance is gone, so it captures the
+   * endpoint and reaches a fresh agent through endpoint.act() to change state.
+   *
+   * @param {number} webRtcSessionId - The session the peer connection backs.
+   * @returns {WeriftWebRtcSession} The new werift session.
+   */
+  #createWebRtcPeer(webRtcSessionId: number): WeriftWebRtcSession {
+    const endpoint = this.endpoint;
+    const device = endpoint.stateOf(MatterbridgeServer);
+    const endpointLabel = `${endpoint.maybeId}.${endpoint.maybeNumber}`;
+    return new WeriftWebRtcSession(webRtcSessionId, this.state.weriftOfferOptions, {
+      onSelfClose: (webRtcPeer, reason): void => {
+        const release = async (): Promise<void> =>
+          endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).#releaseSelfClosedSession(webRtcSessionId, webRtcPeer, reason));
+        release().catch((error: unknown) => {
+          device.log.error(
+            `MatterbridgeWebRtcTransportProviderServer: failed to release self-closed webRTC session ${webRtcSessionId} (${reason}): ${error instanceof Error ? error.message : String(error)} (endpoint ${endpointLabel})`,
+          );
+        });
+      },
+    });
+  }
+
+  /**
+   * Waits for any concurrent offer or cleanup to commit before reading sessions or changing the non-transactional
+   * peer maps. Lock both behaviors together so the session list and its stream references stay in sync.
+   *
+   * @returns {void | PromiseLike<void>} Resolves when the transaction holds the required locks.
+   */
+  #lockSessionState(): void | PromiseLike<void> {
+    const av = this.agent.maybeGet(MatterbridgeCameraAvStreamManagementServer);
+    return this.context.transaction.lock(this, ...(av ? [av] : []));
+  }
+
+  /**
+   * Releases a session whose werift peer connection closed itself (see {@link WeriftSessionCloseReason}), as
+   * EndSession would: decrements the stream reference counts, removes the session from currentSessions and from
+   * `internal`, then invokes End on the peer's WebRtcTransportRequestor, since Matter 1.6.1 Application Cluster
+   * § 11.4.3.1 requires the camera to send End when it ends the session. A no-op when the session was already ended
+   * (EndSession or closeAllSessions) or its id now belongs to another peer connection.
+   *
+   * @param {number} webRtcSessionId - The session to release.
+   * @param {WeriftWebRtcSession} webRtcPeer - The werift session that closed itself.
+   * @param {WeriftSessionCloseReason} reason - Why the werift session closed itself.
+   * @returns {Promise<void>} Resolves once the session has been released and the End invoke scheduled.
+   */
+  async #releaseSelfClosedSession(webRtcSessionId: number, webRtcPeer: WeriftWebRtcSession, reason: WeriftSessionCloseReason): Promise<void> {
+    await this.#lockSessionState();
+    // The controller may have ended this session while we waited.
+    if (this.internal.sessions.get(webRtcSessionId) !== webRtcPeer) return;
+    const session = this.state.currentSessions.find((session) => session.id === webRtcSessionId);
+    if (session) {
+      // Matter 1.6.1 Application Cluster § 11.5.6.7.3 also requires this cleanup when the provider detects a media timeout.
+      this.#updateStreamReferenceCounts(session.videoStreams, session.audioStreams, -1);
+      this.state.currentSessions = this.state.currentSessions.filter((session) => session.id !== webRtcSessionId);
+    }
+    this.internal.sessions.delete(webRtcSessionId);
+    this.internal.trickledSessions.delete(webRtcSessionId);
+    if (!session) return;
+    const endReason = SELF_CLOSE_END_REASONS[reason];
+    const device = this.endpoint.stateOf(MatterbridgeServer);
+    device.log.info(
+      `MatterbridgeWebRtcTransportProviderServer: released self-closed webRTC session ${webRtcSessionId} (${reason}, end reason ${endReason}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+    );
+    const requestorEndpoint = await this.#resolvePeerRequestorEndpoint(session.peerNodeId, session.fabricIndex, session.peerEndpointId);
+    /* v8 ignore next 18 -- requires a real connectable peer node, which this project's vitest harness has no
+     * infrastructure to set up (no remote peer test helpers exist). */
+    if (requestorEndpoint) {
+      const endpointLabel = `${this.endpoint.maybeId}.${this.endpoint.maybeNumber}`;
+      this.#invokeDeferred(async () => {
+        try {
+          await requestorEndpoint.commandsOf(WebRtcTransportRequestorClient).end({ webRtcSessionId, reason: endReason });
+        } catch (error) {
+          // A controller that already dropped the session (e.g. one that ended it after the grace period) answers NOT_FOUND: nothing is left to end.
+          if (!StatusResponseError.is(error, Status.NotFound)) throw error;
+          device.log.info(
+            `MatterbridgeWebRtcTransportProviderServer: the peer had already ended webRTC session ${webRtcSessionId} (End answered NOT_FOUND) (endpoint ${endpointLabel})`,
+          );
+        }
+      }, `End (${reason}) for session ${webRtcSessionId}`);
+    }
+  }
+
+  /**
    * Handles the SolicitOffer command.
    * Creates a real werift peer connection for the new session (see {@link WeriftWebRtcSession}) and, if a
    * WebRtcTransportRequestor is bound to this endpoint, invokes Offer on it with the SDP offer generated by that
@@ -732,7 +830,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
 
     // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Increment ReferenceCount on each used video and audio stream.
     this.#updateStreamReferenceCounts(videoStreams, audioStreams, 1);
-    const webRtcPeer = new WeriftWebRtcSession(webRtcSessionId, this.state.weriftOfferOptions);
+    const webRtcPeer = this.#createWebRtcPeer(webRtcSessionId);
     this.internal.sessions.set(webRtcSessionId, webRtcPeer);
     // The media kinds are per request, not per configuration: only the streams the client actually asked for (or that
     // were auto-assigned for it above) get a sendonly transceiver, so the offer never advertises media the client did
@@ -874,7 +972,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
 
     // oxlint-disable-next-line typescript/no-non-null-assertion -- the session was just created or found above.
     const session = this.state.currentSessions.find((s) => s.id === webRtcSessionId)!;
-    const webRtcPeer = this.internal.sessions.get(webRtcSessionId) ?? new WeriftWebRtcSession(webRtcSessionId, this.state.weriftOfferOptions);
+    const webRtcPeer = this.internal.sessions.get(webRtcSessionId) ?? this.#createWebRtcPeer(webRtcSessionId);
     this.internal.sessions.set(webRtcSessionId, webRtcPeer);
     // The remote offer drives which transceivers exist here, so the kinds are recorded on the session rather than used
     // to add transceivers; the capture resolution is applied the same way as in #solicitOffer above.
@@ -1055,6 +1153,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @throws {StatusResponseError} With status NotFound if webRtcSessionId is not present in currentSessions.
    */
   override async endSession(request: WebRtcTransportProvider.EndSessionRequest): Promise<void> {
+    await this.#lockSessionState();
     const device = this.endpoint.stateOf(MatterbridgeServer);
     const session = this.state.currentSessions.find((session) => session.id === request.webRtcSessionId);
     // Matter 1.6.1 Application Cluster § 11.5.6.7.3: Fail EndSession with NOT_FOUND if WebRTCSessionID does not match a value in CurrentSessions.
@@ -1089,6 +1188,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @returns {Promise<void>} Resolves once every session of this endpoint has been closed.
    */
   async closeAllSessions(): Promise<void> {
+    await this.#lockSessionState();
     const device = this.endpoint.stateOf(MatterbridgeServer);
     for (const session of this.state.currentSessions) this.#updateStreamReferenceCounts(session.videoStreams, session.audioStreams, -1);
     this.state.currentSessions = [];

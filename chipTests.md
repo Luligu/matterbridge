@@ -587,6 +587,10 @@ by the persistence tests; other capabilities are discovered from the live endpoi
 SDK CI mode disables interactive snapshot image verification in `TC_AVSM_2_10` (and
 that upstream mode also tolerates snapshot capture command errors).
 
+`TC_AVSM_2_1` sets `resetBefore` so Camera and AVSM runs start with empty stream lists even when
+the container still holds allocations from a previous run. The snapshot, audio and video allocation
+tests (`TC_AVSM_2_2`, `TC_AVSM_2_5` and `TC_AVSM_2_7`) each expect an empty list.
+
 `TC_AVSM_2_7` uses `--int-arg minFrameRate:20` to keep its resource-exhaustion
 check within the camera's 60 fps maximum. The default produces a 65 fps request,
 which correctly returns `DynamicConstraintError` before checking available resources.

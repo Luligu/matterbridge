@@ -725,4 +725,160 @@ describe('WeriftWebRtcSession', () => {
       await unused.close();
     });
   });
+
+  describe('self-close notification and connect timeout', () => {
+    type TimerState = { iceFailureTimeout?: NodeJS.Timeout; connectTimeout?: NodeJS.Timeout; dtlsCloseNotification?: NodeJS.Timeout; armConnectTimeout(): void; closing: boolean };
+    const timer = (session: InstanceType<typeof WeriftWebRtcSession>): TimerState => session as unknown as TimerState;
+
+    test('should close once when ICE fails after connecting and does not recover within the grace period', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 50 });
+      const close = spyOn(session, 'close');
+      const pc = session.peerConnection;
+      pc.iceConnectionStateChange.execute('failed');
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+      pc.connectionStateChange.execute('connected');
+      pc.iceConnectionStateChange.execute('disconnected');
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+
+      pc.iceConnectionStateChange.execute('failed');
+      const pending = timer(session).iceFailureTimeout;
+      expect(pending?.hasRef()).toBe(false);
+      pc.iceConnectionStateChange.execute('failed');
+      expect(timer(session).iceFailureTimeout).toBe(pending);
+      expect(close).not.toHaveBeenCalled();
+
+      await waitFor(() => onSelfClose.mock.calls.length === 1);
+      expect(onSelfClose).toHaveBeenCalledWith(session, 'iceFailed');
+      await close.mock.results[0]?.value;
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+    });
+
+    test('should cancel pending ICE failure on recovery or owner close', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose });
+      const pc = session.peerConnection;
+      pc.connectionStateChange.execute('connected');
+      for (const recovery of ['connected', 'completed'] as const) {
+        pc.iceConnectionStateChange.execute('failed');
+        expect(timer(session).iceFailureTimeout).toBeDefined();
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Waiting 5000ms for ICE to recover on session 1'));
+        pc.iceConnectionStateChange.execute(recovery);
+        expect(timer(session).iceFailureTimeout).toBeUndefined();
+      }
+      pc.iceConnectionStateChange.execute('failed');
+      await session.close();
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+      expect(onSelfClose).not.toHaveBeenCalled();
+    });
+
+    test('a DTLS transport reaching failed on its own notifies onSelfClose with dtlsFailed at once', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose });
+      const close = spyOn(session, 'close');
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      session.peerConnection.connectionStateChange.execute('connected');
+      session.peerConnection.iceConnectionStateChange.execute('failed');
+      expect(timer(session).iceFailureTimeout).toBeDefined();
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('failed');
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+      expect(onSelfClose).toHaveBeenCalledTimes(1);
+      expect(onSelfClose).toHaveBeenCalledWith(session, 'dtlsFailed');
+      expect(timer(session).closing).toBe(true);
+      expect(timer(session).dtlsCloseNotification).toBeUndefined();
+      await close.mock.results[0]?.value;
+      expect(timer(session).connectTimeout).toBeUndefined();
+    });
+
+    test('a DTLS transport reaching closed on its own closes at once and notifies dtlsClosed after the grace period', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 50 });
+      const close = spyOn(session, 'close');
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(timer(session).closing).toBe(true);
+      expect(onSelfClose).not.toHaveBeenCalled();
+      expect(timer(session).dtlsCloseNotification?.hasRef()).toBe(false);
+      await waitFor(() => onSelfClose.mock.calls.length === 1);
+      expect(onSelfClose).toHaveBeenCalledWith(session, 'dtlsClosed');
+      expect(timer(session).dtlsCloseNotification).toBeUndefined();
+    });
+
+    test('an owner close within the DTLS close grace period cancels the notification', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose });
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`Waiting ${WeriftWebRtcSession.DEFAULT_DTLS_CLOSE_GRACE_MS}ms for the controller to end session 1`));
+      expect(timer(session).dtlsCloseNotification).toBeDefined();
+      await session.close();
+      expect(timer(session).dtlsCloseNotification).toBeUndefined();
+      expect(onSelfClose).not.toHaveBeenCalled();
+    });
+
+    test('an owner close stops the unref-ed connect timer without notifying onSelfClose', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose });
+      await session.createOffer();
+      expect(timer(session).connectTimeout?.hasRef()).toBe(false);
+      await session.close();
+      expect(timer(session).connectTimeout).toBeUndefined();
+      expect(onSelfClose).not.toHaveBeenCalled();
+      timer(session).armConnectTimeout();
+      expect(timer(session).connectTimeout).toBeUndefined();
+    });
+
+    test('an unanswered offer closes with answerTimeout, an answered one that never connects with connectTimeout', async () => {
+      const unanswered = vi.fn();
+      const offering = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose: unanswered, connectTimeoutMs: 50 });
+      await offering.createOffer();
+      await waitFor(() => unanswered.mock.calls.length === 1);
+      expect(unanswered).toHaveBeenCalledWith(offering, 'answerTimeout');
+
+      const notConnected = vi.fn();
+      const answering = new WeriftWebRtcSession(2, { ...options }, { onSelfClose: notConnected, connectTimeoutMs: 1_000 });
+      await answering.createAnswer(await remoteOffer('video'));
+      await waitFor(() => notConnected.mock.calls.length === 1, 5_000);
+      expect(notConnected).toHaveBeenCalledWith(answering, 'connectTimeout');
+    });
+
+    test('a connected session clears the connect timer and does not arm it again on a renegotiation', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, connectTimeoutMs: 50 });
+      await session.createOffer();
+      expect(timer(session).connectTimeout).toBeDefined();
+      session.peerConnection.connectionStateChange.execute('connected');
+      expect(timer(session).connectTimeout).toBeUndefined();
+      await session.createOffer();
+      expect(timer(session).connectTimeout).toBeUndefined();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(onSelfClose).not.toHaveBeenCalled();
+      await session.close();
+    });
+
+    test('an error thrown by onSelfClose is logged and the session still closes', async () => {
+      const session = new WeriftWebRtcSession(
+        1,
+        { ...options, offerAudio: false },
+        {
+          onSelfClose: (): never => {
+            throw new Error('hook failed');
+          },
+        },
+      );
+      const close = spyOn(session, 'close');
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('failed');
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Self-close hook failed for session 1 (dtlsFailed): hook failed'));
+      await close.mock.results[0]?.value;
+      expect(close).toHaveBeenCalledTimes(1);
+      loggerErrorSpy.mockClear();
+    });
+  });
 });

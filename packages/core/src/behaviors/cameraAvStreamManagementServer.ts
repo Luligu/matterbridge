@@ -168,6 +168,28 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
   }
 
   /**
+   * Recomputes the ReferenceCount of the allocated streams restored from storage, as Matter 1.6.1 Application Cluster
+   * § 11.2.6.11.13 (video), § 11.2.6.12.8 (audio) and § 11.2.6.13.7 (snapshot) require: "The node SHALL recompute this
+   * field to reflect the correct value at runtime (e.g., when restored from a persisted value after a reboot)". The
+   * allocated streams are non-volatile, but the WebRTC sessions that reference them (CurrentSessions) are not, so no
+   * stream is in use at startup and every count is reset to 0. Without this, a count persisted while a session was
+   * still open (e.g. one the controller abandoned without EndSession) survives the restart, and the stream can never
+   * be deallocated (VideoStreamDeallocate / AudioStreamDeallocate / SnapshotStreamDeallocate fail with INVALID_IN_STATE).
+   * The counts are updated in place, as MatterbridgeWebRtcTransportProviderServer does, and only where they are stale.
+   */
+  #resetReferenceCounts(): void {
+    if (this.features.video) {
+      for (const stream of this.state.allocatedVideoStreams) if (stream.referenceCount > 0) stream.referenceCount = 0;
+    }
+    if (this.features.audio) {
+      for (const stream of this.state.allocatedAudioStreams) if (stream.referenceCount > 0) stream.referenceCount = 0;
+    }
+    if (this.features.snapshot) {
+      for (const stream of this.state.allocatedSnapshotStreams) if (stream.referenceCount > 0) stream.referenceCount = 0;
+    }
+  }
+
+  /**
    * Self-allocates a default video/audio/snapshot stream for any feature this endpoint supports that has none
    * allocated yet, so `AllocatedVideoStreams`/`AllocatedAudioStreams`/`AllocatedSnapshotStreams` are never
    * unexpectedly empty for a client that assumes the Matter 1.6.1 Application Cluster § 11.2.1.1 "Stream Lifecycle" recommendation
@@ -185,8 +207,13 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
    * entirely (calling a command on this same behavior from within its own `initialize()`, before construction
    * finishes, is not safe) and instead constructs the same struct shape those handlers build, directly. Skipped
    * entirely when {@link #isAutoAllocateSkipped} is true.
+   *
+   * Before that, and regardless of {@link #isAutoAllocateSkipped}, recomputes the ReferenceCount of every restored
+   * stream (see {@link #resetReferenceCounts}).
    */
   override initialize(): void {
+    this.#resetReferenceCounts();
+
     if (this.#isAutoAllocateSkipped()) return;
 
     if (this.features.video && this.state.allocatedVideoStreams.length === 0 && this.state.rateDistortionTradeOffPoints.length > 0 && this.state.streamUsagePriorities.length > 0) {

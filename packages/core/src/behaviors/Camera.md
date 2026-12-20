@@ -303,6 +303,12 @@ Its width and height bounds are calculated independently across that codec's mod
 default). The snapshot stream spans the advertised `SnapshotCapabilities`. The allocated streams are persisted, so they are restored at the next start: a
 stream allocated by an older version keeps its old range until it is deallocated.
 
+The WebRTC sessions using a stream are not persisted, so at startup Matterbridge resets the `ReferenceCount` of every
+restored stream to 0, as the spec requires (Matter 1.6.1 § 11.2.6.11.13 for video, § 11.2.6.12.8 for audio and
+§ 11.2.6.13.7 for snapshot). Without this reset, a count saved while sessions were still open would last through
+the restart, and the controller could never deallocate that stream (`INVALID_IN_STATE`). This happens even when
+`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` skips the default allocation.
+
 A controller that does not allocate its own stream ends up on the default stream 0 in one of two ways:
 
 - It references stream 0 in `ProvideOffer`/`SolicitOffer` (the matter.js server does, see below).
@@ -374,10 +380,44 @@ Matterbridge is running, restart Matterbridge before trying again. Installing it
 normally and then sends no RTP, logging `Cannot inject video stream: missing dependency ffmpeg`. A rebuilt container
 starts from its image, so an ffmpeg installed by hand in the previous container is gone.
 
+## Sessions ended by the camera
+
+Some controllers (SmartThings, for example) close the live view without sending `EndSession`. The camera then ends the
+session itself, as Matter 1.6.1 Application Cluster § 11.4.3.1 requires: it closes the peer connection and its ffmpeg
+processes, removes the session from `CurrentSessions`, releases its references on the allocated streams and invokes
+`End` on the controller's WebRtcTransportRequestor. This happens when:
+
+| Event                                                                    | `End` reason    |
+| ------------------------------------------------------------------------ | --------------- |
+| The controller closes the DTLS transport                                 | `UserHangup`    |
+| A DTLS transport fails                                                   | `ICEFailed`     |
+| ICE fails on an established session and stays down for 5 seconds         | `MediaTimeout`  |
+| The offer/answer exchange is not completed within 30 seconds             | `InviteTimeout` |
+| The offer/answer exchange completed, but no connection within 30 seconds | `ICEFailed`     |
+
+The 30 seconds start with the camera's SDP offer or answer. A session that never leaves `checking` (see
+[Reading the log](#reading-the-log)) is therefore closed after 30 seconds. The log shows
+`Closing session N: ...` from the session, then
+`released self-closed webRTC session N (<cause>, end reason <reason>)` from the camera endpoint.
+
+Once connected, a session can lose its media path while DTLS stays open. The camera ignores transient ICE
+`disconnected` events. When ICE reaches `failed`, the camera keeps the connection open for 5 seconds to allow
+an ICE restart. If ICE returns to `connected` or `completed`, streaming can continue. Otherwise the camera ends
+the session with `MediaTimeout` and releases its streams (Matter 1.6.1 Application Cluster § 11.5.6.7.3).
+An `EndSession` or DTLS teardown cancels the recovery timer.
+
+A controller that hangs up properly often closes its connection first and sends `EndSession` a few milliseconds later.
+So when the controller closes the DTLS transport, the camera closes the peer connection and its ffmpeg processes at once,
+but keeps the session in `CurrentSessions` for a grace period of 5 seconds. An `EndSession` received in that time ends
+the session as usual and nothing else happens. The camera releases the session and sends `End` only if the grace period
+passes without one. If the controller answers our `End` with `NOT_FOUND`, it had already dropped the session.
+The camera logs this at info level.
+
 ## Closing sessions on plugin shutdown
 
 Each camera endpoint owns its WebRTC sessions. A session stays open, with its peer connection and its ffmpeg processes,
-until the controller ends it. Matterbridge does not close them when a plugin shuts down or restarts, so a plugin closes
+until the controller ends it or the camera ends it (see [Sessions ended by the camera](#sessions-ended-by-the-camera)).
+Matterbridge does not close them when a plugin shuts down or restarts, so a plugin closes
 its own sessions in `onShutdown` with `closeWebRtcSessions` from `matterbridge/devices/camera`. Call it before
 `super.onShutdown()`, which clears the registered devices, so `getDevices()` would return nothing after it:
 

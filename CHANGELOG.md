@@ -36,6 +36,8 @@ If you like this project and find it useful, please consider giving it a star on
 - [webrtc]: Support six video resolutions: 1920x1080, 1280x720 and 640x360 (16:9), 1280x960, 640x480 and 320x240 (4:3).
 - [camera]: Advertise all six H.264 resolutions in `RateDistortionTradeOffPoints`, largest first, on Camera, VideoDoorbell and FloodlightCamera.
 - [snapshot]: Advertise all six JPEG resolutions in `SnapshotCapabilities` on Camera, VideoDoorbell, FloodlightCamera and SnapshotCamera.
+- [webrtc]: Release streams and send `End` on DTLS failure, 5 seconds after DTLS closes without `EndSession`, or after 30 seconds without connecting.
+- [webrtc]: Allow 5 seconds for an established ICE connection to recover from failure before ending the session with `MediaTimeout`.
 
 ### Changed
 
@@ -74,6 +76,8 @@ If you like this project and find it useful, please consider giving it a star on
 ### Fixed
 
 - [core]: Prevent duplicate `_matterc._udp` advertisements when an uncommissioned node starts.
+- [camera]: Reset the `ReferenceCount` of the restored streams at startup, so a count saved while sessions were open no longer blocks deallocation.
+- [webrtc]: Prevent stale sessions and stream references when cleanup overlaps another offer, hangup or plugin shutdown.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

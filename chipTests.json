@@ -3688,7 +3688,8 @@
       "name": "CameraAvStreamManagement attributes on Camera",
       "test": "TC_AVSM_2_1.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/camera-av-stream-management.pics"]
+      "args": ["--PICS /root/camera-av-stream-management.pics"],
+      "resetBefore": true
     },
     {
       "name": "CameraAvStreamManagement snapshot stream allocation on Camera",

@@ -37,6 +37,7 @@ import {
   createDefaultWebRtcTransportProviderClusterServer,
   MatterbridgeWebRtcTransportProviderServer,
 } from '../../src/behaviors/webRtcTransportProviderServer.js';
+import type { WeriftSessionHooks, WeriftWebRtcSession } from '../../src/behaviors/weriftSession.js';
 import { Camera } from '../../src/devices/camera.js';
 import { FloodlightCamera } from '../../src/devices/floodlightCamera.js';
 import { bridgedNode, camera } from '../../src/matterbridgeDeviceTypes.js';
@@ -1460,6 +1461,210 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     await expect(
       endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
     ).resolves.toBeUndefined();
+  });
+
+  describe('self-closed sessions', () => {
+    type Hooks = { hooks: WeriftSessionHooks };
+
+    async function solicitPeer(endpoint: Camera): Promise<{ webRtcSessionId: number; webRtcPeer: WeriftWebRtcSession }> {
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+      ).resolves.toBeUndefined();
+      clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      const [webRtcSessionId, webRtcPeer] = [...(internal?.sessions.entries() ?? [])].at(-1) ?? [];
+      if (webRtcSessionId === undefined || !webRtcPeer) throw new Error('no werift session was created');
+      return { webRtcSessionId, webRtcPeer };
+    }
+
+    it('should release a session whose DTLS transport the peer closed without EndSession', async () => {
+      const endpoint = new Camera('WebRtc Self Close', 'WEBRTC-SELF-CLOSE');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
+      const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
+
+      // The peer connection is closed at once, but the session stays listed during the grace period.
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toHaveLength(1);
+      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(0);
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      expect(internal?.sessions.size).toBe(0);
+      expect(loggerInfoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `MatterbridgeWebRtcTransportProviderServer: released self-closed webRTC session ${webRtcSessionId} (dtlsClosed, end reason ${WebRtcTransportDefinitions.WebRtcEndReason.UserHangup})`,
+        ),
+      );
+      // The session is gone, so a late EndSession from the peer is answered with NOT_FOUND.
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
+      ).rejects.toThrow(`webRTC session ${webRtcSessionId} is not present in currentSessions`);
+    });
+
+    it('should let an EndSession sent right after the DTLS close end the session, without a second release', async () => {
+      const endpoint = new Camera('WebRtc Self Close Race', 'WEBRTC-SELF-CLOSE-RACE');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+      const onSelfClose = vi.spyOn((webRtcPeer as unknown as Hooks).hooks, 'onSelfClose');
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+
+      // The controller closes its connection, then sends EndSession, as a controller that hangs up properly does.
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
+      ).resolves.toBeUndefined();
+
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      // Past the grace period: the cancelled notification never fires, so the session is not released a second time.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(onSelfClose).not.toHaveBeenCalled();
+      expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining(`released self-closed webRTC session ${webRtcSessionId}`));
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+    });
+
+    it('should wait for a concurrent offer to commit before releasing a self-closed session', async () => {
+      const endpoint = new Camera('WebRtc Concurrent Release', 'WEBRTC-CONCURRENT-RELEASE');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      try {
+        const second = await endpoint.act(async (agent) => {
+          const provider = agent.get(MatterbridgeWebRtcTransportProviderServer);
+          const offer = await provider.solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) });
+          // Both behavior locks are still held until this actor returns.
+          (webRtcPeer.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
+          expect(internal?.sessions.get(webRtcSessionId)).toBe(webRtcPeer);
+          return offer;
+        });
+        clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+        await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')?.map((session) => session.id)).toEqual([second.webRtcSessionId]));
+        expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
+        expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(1);
+        expect([...(internal?.sessions.keys() ?? [])]).toEqual([second.webRtcSessionId]);
+      } finally {
+        await closeWebRtcSessions(endpoint);
+      }
+    });
+
+    it.each(['EndSession', 'shutdown'])('should wait for a self-close when %s releases the other session', async (action) => {
+      const endpoint = new Camera(`WebRtc Overlap ${action}`, `WEBRTC-OVERLAP-${action.toUpperCase()}`);
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcPeer: first } = await solicitPeer(endpoint);
+      const { webRtcSessionId: secondId } = await solicitPeer(endpoint);
+
+      (first.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
+      if (action === 'shutdown') await closeWebRtcSessions(endpoint);
+      else {
+        await endpoint.act(async (agent) =>
+          agent.get(MatterbridgeWebRtcTransportProviderServer).endSession({ webRtcSessionId: secondId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
+        );
+      }
+
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(0);
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      expect(internal?.sessions.size).toBe(0);
+    });
+
+    it('should release a self-closed session on a provider without stream management', async () => {
+      const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcSelfCloseProviderOnly' });
+      createDefaultWebRtcTransportProviderClusterServer(endpoint);
+      endpoint.addRequiredClusterServers();
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        audioStreams: [0],
+      });
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      const peer = internal?.sessions.get(0);
+      if (!peer) throw new Error('no werift session was created');
+      (peer.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
+      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+      expect(internal?.sessions.size).toBe(0);
+    });
+
+    it.each([
+      ['dtlsFailed', WebRtcTransportDefinitions.WebRtcEndReason.IceFailed],
+      ['iceFailed', WebRtcTransportDefinitions.WebRtcEndReason.MediaTimeout],
+      ['answerTimeout', WebRtcTransportDefinitions.WebRtcEndReason.InviteTimeout],
+      ['connectTimeout', WebRtcTransportDefinitions.WebRtcEndReason.IceFailed],
+    ] as const)('should release a session that closed itself with %s and map it to end reason %s', async (reason, endReason) => {
+      const endpoint = new Camera(`WebRtc Self Close ${reason}`, `WEBRTC-SELF-CLOSE-${reason.toUpperCase()}`);
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+
+      (webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(webRtcPeer, reason);
+
+      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      expect(loggerInfoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`MatterbridgeWebRtcTransportProviderServer: released self-closed webRTC session ${webRtcSessionId} (${reason}, end reason ${endReason})`),
+      );
+      await webRtcPeer.close();
+    });
+
+    it('should ignore a self-close of a session already ended or no longer in currentSessions', async () => {
+      const endpoint = new Camera('WebRtc Self Close Ended', 'WEBRTC-SELF-CLOSE-ENDED');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const ended = await solicitPeer(endpoint);
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', {
+        webRtcSessionId: ended.webRtcSessionId,
+        reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup,
+      });
+      const orphan = await solicitPeer(endpoint);
+      const kept = await solicitPeer(endpoint);
+      // Drops the orphan from currentSessions only, as if it had been removed without its werift session.
+      await endpoint.setAttribute(
+        WebRtcTransportProvider,
+        'currentSessions',
+        (endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? []).filter((session) => session.id !== orphan.webRtcSessionId),
+      );
+      loggerInfoSpy.mockClear();
+
+      (ended.webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(ended.webRtcPeer, 'dtlsClosed');
+      (orphan.webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(orphan.webRtcPeer, 'dtlsClosed');
+
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      await vi.waitFor(() => expect(internal?.sessions.has(orphan.webRtcSessionId)).toBe(false));
+      expect(internal?.sessions.get(kept.webRtcSessionId)).toBe(kept.webRtcPeer);
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')?.map((session) => session.id)).toEqual([kept.webRtcSessionId]);
+      expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('released self-closed webRTC session'));
+
+      await orphan.webRtcPeer.close();
+      await closeWebRtcSessions(endpoint);
+    });
+
+    it('should log an error when a self-closed session cannot be released', async () => {
+      const endpoint = new Camera('WebRtc Self Close Error', 'WEBRTC-SELF-CLOSE-ERROR');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      const actSpy = vi.spyOn(endpoint, 'act').mockRejectedValueOnce(new Error('act failed')).mockRejectedValueOnce('act rejected');
+
+      (webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(webRtcPeer, 'dtlsClosed');
+      (webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(webRtcPeer, 'dtlsFailed');
+
+      await vi.waitFor(() => {
+        expect(loggerErrorSpy).toHaveBeenCalledWith(
+          expect.stringContaining(`MatterbridgeWebRtcTransportProviderServer: failed to release self-closed webRTC session ${webRtcSessionId} (dtlsClosed): act failed`),
+        );
+        expect(loggerErrorSpy).toHaveBeenCalledWith(
+          expect.stringContaining(`MatterbridgeWebRtcTransportProviderServer: failed to release self-closed webRTC session ${webRtcSessionId} (dtlsFailed): act rejected`),
+        );
+      });
+      loggerErrorSpy.mockClear();
+      actSpy.mockRestore();
+      await closeWebRtcSessions(endpoint);
+    });
   });
 
   describe('closeWebRtcSessions', () => {
