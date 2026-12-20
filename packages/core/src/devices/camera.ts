@@ -41,7 +41,7 @@ import type { MatterbridgeEndpointOptions } from '../matterbridgeEndpointTypes.j
 /**
  * Options for configuring a {@link Camera} instance.
  *
- * The CameraAvStreamManagement Video, Audio, Snapshot, ImageControl and optional Privacy, Watermark, OnScreenDisplay and NightVision features, the optional mechanical PTZ
+ * The CameraAvStreamManagement Video, Audio, Snapshot, ImageControl and optional Privacy, Watermark, OnScreenDisplay, NightVision and LocalStorage features, the optional mechanical PTZ
  * CameraAvSettingsUserLevelManagement cluster and the WebRtcTransportProvider cluster are implemented, together with
  * the WebRtcTransportRequestor client used to invoke Offer, Answer, ICECandidates and End on the peer.
  */
@@ -65,6 +65,8 @@ export interface CameraOptions extends MatterbridgeEndpointOptions {
   osd?: boolean;
   /** Expose night vision controls (NV). Default: false. */
   nightVision?: boolean;
+  /** Expose local storage recording controls (STOR). Default: false. */
+  storage?: boolean;
   /** Initial physical privacy switch state. Omit to leave out the read-only attribute, independent of PRIV. */
   hardPrivacyModeOn?: boolean;
   /** Indicates whether the status light is enabled. Default: true */
@@ -140,6 +142,7 @@ export class Camera extends MatterbridgeEndpoint {
    *  - watermark: true
    *  - osd: true
    *  - nightVision: false
+   *  - storage: false
    *  - hardPrivacyModeOn: undefined
    *  - statusLightEnabled: true
    *  - statusLightBrightness: ThreeLevelAuto.Auto
@@ -180,6 +183,7 @@ export class Camera extends MatterbridgeEndpoint {
       watermark = true,
       osd = true,
       nightVision = false,
+      storage = false,
       hardPrivacyModeOn,
       statusLightEnabled = true,
       statusLightBrightness = ThreeLevelAuto.Auto,
@@ -250,6 +254,7 @@ export class Camera extends MatterbridgeEndpoint {
       watermark,
       osd,
       nightVision,
+      storage,
       hardPrivacyModeOn,
       statusLightEnabled,
       statusLightBrightness,

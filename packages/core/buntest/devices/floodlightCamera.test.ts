@@ -540,4 +540,16 @@ describe('FloodlightCamera', () => {
     expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVision')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
     expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVisionIllum')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
   });
+
+  it('should create a floodlight camera device with local storage enabled on the camera child', async () => {
+    const device = new FloodlightCamera('Floodlight Camera Storage', 'FLOODLIGHT-CAMERA-STORAGE', {
+      cameraOptions: { storage: true },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ localStorage: true });
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'localVideoRecordingEnabled')).toBe(true);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'localSnapshotRecordingEnabled')).toBe(true);
+  });
 });

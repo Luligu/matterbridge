@@ -44,6 +44,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [webrtc]: Allow 5 seconds for an established ICE connection to recover from failure before ending the session with `MediaTimeout`.
 - [camera]: Add `statusLightEnabled` (default `true`, was `false`) and `statusLightBrightness` (default `ThreeLevelAuto.Auto`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions`.
 - [camera]: Add optional `nightVision` option (default `false`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions` (`NightVisionUsesInfrared: true`, `NightVision: Auto`, `NightVisionIllum: Auto`), enabled on demo endpoint 1601.
+- [camera]: Add optional `storage` option (default `false`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions` (`LocalStorage` / `STOR`, with `LocalVideoRecordingEnabled: true` and `LocalSnapshotRecordingEnabled: true`), enabled on demo endpoint 1601.
 
 ### Changed
 

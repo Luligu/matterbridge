@@ -1148,6 +1148,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
     watermark: true,
     osd: true,
     nightVision: true,
+    storage: true,
     hardPrivacyModeOn: false,
     statusLightEnabled: true,
     statusLightBrightness: ThreeLevelAuto.Auto,

@@ -249,6 +249,19 @@ describe('Camera', () => {
     expect(device.getAttribute(CameraAvStreamManagement, 'nightVisionIllum')).toBe(CameraAvStreamManagement.TriStateAuto.Off);
   });
 
+  it('should create a camera device with local storage enabled', async () => {
+    const device = new Camera('Camera Storage', 'CAMERA-STORAGE', { storage: true });
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(device.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ localStorage: true });
+    expect(device.getAttribute(CameraAvStreamManagement, 'localVideoRecordingEnabled')).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'localSnapshotRecordingEnabled')).toBe(true);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'localVideoRecordingEnabled', false)).toBe(true);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'localSnapshotRecordingEnabled', false)).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'localVideoRecordingEnabled')).toBe(false);
+    expect(device.getAttribute(CameraAvStreamManagement, 'localSnapshotRecordingEnabled')).toBe(false);
+  });
+
   it('should allow a physical switch without controller privacy controls', async () => {
     const device = new Camera('Camera Hard', 'CAMERA-HARD', { privacy: false, hardPrivacyModeOn: true });
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();

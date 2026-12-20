@@ -260,12 +260,13 @@ or `FloodlightCamera`. Enabling a Camera AV Stream Management feature exposes it
 | `watermark`             | `true`                | `Watermark`: `WatermarkEnabled` is false on default streams.                                                                            |
 | `osd`                   | `true`                | `OnScreenDisplay`: `OSDEnabled` is false on default streams.                                                                            |
 | `nightVision`           | `false`               | `NightVision` (NV) is omitted. When `true`, `NightVisionUsesInfrared` is `true` and `NightVision` / `NightVisionIllum` start at `Auto`. |
+| `storage`               | `false`               | `LocalStorage` (STOR) is omitted. When `true`, `LocalVideoRecordingEnabled` and `LocalSnapshotRecordingEnabled` start as `true`.        |
 | `hardPrivacyModeOn`     | `undefined`           | The read-only `HardPrivacyModeOn` attribute is absent.                                                                                  |
 | `statusLightEnabled`    | `true`                | The status light is enabled (`StatusLightEnabled`).                                                                                     |
 | `statusLightBrightness` | `ThreeLevelAuto.Auto` | The status light brightness is `Auto` (`StatusLightBrightness`).                                                                        |
 
 Set `privacy`, `watermark` or `osd` to `false` to omit that feature independently.
-**Demo endpoint 1601** explicitly sets `hardPrivacyModeOn: false` and `nightVision: true` in both normal and CHIP test runs,
+**Demo endpoint 1601** explicitly sets `hardPrivacyModeOn: false`, `nightVision: true` and `storage: true` in both normal and CHIP test runs,
 so the simulated switch is present and starts off. The CHIP test app pipe can toggle it.
 
 Set `ptz: true` to enable pan, tilt and zoom. Each omitted axis in `mptzPosition` uses its own default.

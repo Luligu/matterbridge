@@ -946,6 +946,8 @@ export interface CameraAvStreamManagementClusterOptions {
   osd?: boolean;
   /** Advertise night vision control (NV). Default: false. */
   nightVision?: boolean;
+  /** Advertise local storage recording controls (STOR). Default: false. */
+  storage?: boolean;
   /** Initial physical privacy state, omitted when no switch is present. */
   hardPrivacyModeOn?: boolean;
   /** Indicates whether the status light is enabled. Default: true */
@@ -993,6 +995,7 @@ export function createDefaultCameraAvStreamManagementClusterServer(endpoint: Mat
     watermark = true,
     osd = true,
     nightVision = false,
+    storage = false,
     hardPrivacyModeOn,
     statusLightEnabled = true,
     statusLightBrightness = ThreeLevelAuto.Auto,
@@ -1006,6 +1009,10 @@ export function createDefaultCameraAvStreamManagementClusterServer(endpoint: Mat
       nightVisionUsesInfrared: true,
       nightVision: CameraAvStreamManagement.TriStateAuto.Auto,
       nightVisionIllum: CameraAvStreamManagement.TriStateAuto.Auto,
+    }),
+    ...(storage && {
+      localVideoRecordingEnabled: true,
+      localSnapshotRecordingEnabled: true,
     }),
     statusLightEnabled,
     statusLightBrightness,
@@ -1031,6 +1038,7 @@ export function createDefaultCameraAvStreamManagementClusterServer(endpoint: Mat
       ...(watermark ? [CameraAvStreamManagement.Feature.Watermark] : []),
       ...(osd ? [CameraAvStreamManagement.Feature.OnScreenDisplay] : []),
       ...(nightVision ? [CameraAvStreamManagement.Feature.NightVision] : []),
+      ...(storage ? [CameraAvStreamManagement.Feature.LocalStorage] : []),
     ),
     state,
   );
