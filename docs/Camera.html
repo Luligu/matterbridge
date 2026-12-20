@@ -351,6 +351,93 @@ containers running inside WSL, not just processes on Windows itself.</p>
 <p>Do <strong>not</strong> reclassify an untrusted network as Private to work around this. That exposes the machine&#39;s inbound services
 to everyone else on the network, which on shared or open Wi-Fi is a genuine risk. Set the two ICE variables instead:
 they rely only on the outbound direction, which stays allowed under Public.</p>
+<h2 id="camera-feature-defaults">Camera feature defaults</h2>
+<p>Pass these options directly to <code>Camera</code> or under <code>cameraOptions</code> for the camera child of <code>VideoDoorbell</code>
+or <code>FloodlightCamera</code>. Enabling a Camera AV Stream Management feature exposes its controls, not an active setting.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Initial state</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>privacy</code></td>
+<td><code>true</code></td>
+<td><code>Privacy</code> (PRIV): both writable soft privacy controls are off.</td>
+</tr>
+<tr>
+<td><code>watermark</code></td>
+<td><code>true</code></td>
+<td><code>Watermark</code>: <code>WatermarkEnabled</code> is false on default streams.</td>
+</tr>
+<tr>
+<td><code>osd</code></td>
+<td><code>true</code></td>
+<td><code>OnScreenDisplay</code>: <code>OSDEnabled</code> is false on default streams.</td>
+</tr>
+<tr>
+<td><code>hardPrivacyModeOn</code></td>
+<td><code>undefined</code></td>
+<td>The read-only <code>HardPrivacyModeOn</code> attribute is absent.</td>
+</tr>
+</tbody></table>
+<p>Set <code>privacy</code>, <code>watermark</code> or <code>osd</code> to <code>false</code> to omit that feature independently.
+<strong>Demo endpoint 1601</strong> explicitly sets <code>hardPrivacyModeOn: false</code> in both normal and CHIP test runs,
+so the simulated switch is present and starts off. The CHIP test app pipe can toggle it.</p>
+<h2 id="watermark-and-on-screen-display">Watermark and on-screen display</h2>
+<p>Controllers can request overlays when allocating video and snapshot streams. <code>VideoStreamModify</code> changes
+only the supplied settings. <code>SnapshotStreamModify</code> returns <code>INVALID_COMMAND</code> if both <code>WatermarkEnabled</code>
+and <code>OSDEnabled</code> are omitted. A valid request for a software-encoded snapshot returns <code>DYNAMIC_CONSTRAINT_ERROR</code>.
+Matterbridge stores the requested settings but does not draw a watermark or text on the media.</p>
+<h2 id="privacy-controls">Privacy controls</h2>
+<p>Both soft controls retain their values across restarts. The physical switch is independent of <code>PRIV</code>:
+even with <code>privacy: false</code>, passing <code>hardPrivacyModeOn: false</code> or <code>true</code> exposes the switch in that state.
+Controllers can read it, but only the plugin reports changes from the hardware.</p>
+<pre><code class="language-ts">import { Camera } from &#39;matterbridge/devices/camera&#39;;
+import { CameraAvStreamManagement } from &#39;matterbridge/matter/clusters&#39;;
+
+const camera = new Camera(&#39;Front door&#39;, &#39;CAM-01&#39;, { hardPrivacyModeOn: false });
+
+// After registration, report a change from the physical switch.
+await camera.setAttribute(CameraAvStreamManagement, &#39;hardPrivacyModeOn&#39;, true);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Attribute set to true</th>
+<th>Active WebRTC sessions</th>
+<th>New sessions blocked</th>
+<th>Snapshots</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SoftRecordingPrivacyModeEnabled</code></td>
+<td>End Recording and Analysis</td>
+<td>Recording and Analysis</td>
+<td>Allowed</td>
+</tr>
+<tr>
+<td><code>SoftLivestreamPrivacyModeEnabled</code></td>
+<td>End LiveView</td>
+<td>LiveView</td>
+<td>Blocked</td>
+</tr>
+<tr>
+<td><code>HardPrivacyModeOn</code></td>
+<td>Pause outgoing audio and video</td>
+<td>All usages</td>
+<td>Blocked</td>
+</tr>
+</tbody></table>
+<p>The controls apply together. Turning the switch off resumes only sessions that are still open. Soft privacy
+ends affected sessions with <code>End(PrivacyMode)</code> and releases their stream references. A controller must start
+a new session after clearing the corresponding soft control. Privacy blocks new <code>SolicitOffer</code> and
+<code>ProvideOffer</code> sessions and captures of allocated snapshot streams with <code>INVALID_IN_STATE</code>.
+The plugin remains responsible for the physical switch and the camera hardware. Matterbridge pauses media
+delivery to WebRTC peers while keeping the transport and capture processes open.</p>
+<p>See Matter 1.6.1 Application Cluster § 11.2.7.20, § 11.2.7.21, § 11.2.7.22, § 11.2.8.13.3, § 11.5.6.1.10 and § 11.5.6.3.12.</p>
 <h2 id="stream-resolution-and-stream-allocation">Stream resolution and stream allocation</h2>
 <p>In Matter a controller chooses the stream resolution and bitrate when it allocates a video stream with
 <code>CameraAvStreamManagement.VideoStreamAllocate</code> (<code>MinResolution</code>/<code>MaxResolution</code>, <code>MinBitRate</code>/<code>MaxBitRate</code>).
@@ -513,6 +600,10 @@ processes, removes the session from <code>CurrentSessions</code>, releases its r
 </tr>
 </thead>
 <tbody><tr>
+<td><a href="#privacy-controls">Soft privacy</a> is enabled for the session&#39;s usage</td>
+<td><code>PrivacyMode</code></td>
+</tr>
+<tr>
 <td>The controller closes the DTLS transport</td>
 <td><code>UserHangup</code></td>
 </tr>

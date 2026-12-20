@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-13
- * @version 2.0.2
+ * @version 2.1.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -145,6 +145,101 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * (ProvideAnswer/ProvideIceCandidates/EndSession). A plain instance field would silently reset between them.
    */
   declare internal: MatterbridgeWebRtcTransportProviderServer.Internal;
+
+  /**
+   * Look up the camera by ID so optional features are not required.
+   *
+   * @returns {MatterbridgeCameraAvStreamManagementServer | undefined} The concrete camera server, if present.
+   */
+  get #camera(): MatterbridgeCameraAvStreamManagementServer | undefined {
+    const features = this.endpoint.maybeFeaturesOf(MatterbridgeCameraAvStreamManagementServer.id);
+    return features?.video && features.audio && features.snapshot && features.imageControl ? this.agent.get(MatterbridgeCameraAvStreamManagementServer) : undefined;
+  }
+
+  /** Observe committed privacy changes on the camera that owns these transports. */
+  override initialize(): void {
+    const camera = this.#camera;
+    if (!camera) return;
+    // A controller write has read-only access to CurrentSessions. Use a local transaction for all fabrics.
+    const options = { offline: true };
+    this.maybeReactTo(
+      camera.events.hardPrivacyModeOn$Changed,
+      async function (this: MatterbridgeWebRtcTransportProviderServer, paused) {
+        await this.#lockSessionState();
+        await Promise.all([...this.internal.sessions.values()].map(async (peer) => peer.setMediaPaused(paused)));
+      },
+      options,
+    );
+    if (!camera.features.privacy) return;
+    this.reactTo(
+      camera.events.softLivestreamPrivacyModeEnabled$Changed,
+      async function (this: MatterbridgeWebRtcTransportProviderServer, enabled) {
+        if (enabled) await this.#endPrivateSessions([StreamUsage.LiveView]);
+      },
+      options,
+    );
+    this.reactTo(
+      camera.events.softRecordingPrivacyModeEnabled$Changed,
+      async function (this: MatterbridgeWebRtcTransportProviderServer, enabled) {
+        if (enabled) await this.#endPrivateSessions([StreamUsage.Recording, StreamUsage.Analysis]);
+      },
+      options,
+    );
+  }
+
+  /**
+   * Check privacy before validation or stream allocation, including for compatibility-mode offers.
+   *
+   * @param {StreamUsage} usage - Requested transport usage.
+   * @throws {StatusResponseError} InvalidInState when privacy prevents a new session.
+   */
+  #checkPrivacy(usage: StreamUsage): void {
+    const state = this.#camera?.state;
+    // Matter 1.6.1 Application Cluster § 11.5.6.1.10, § 11.5.6.3.12 apply this check only to new sessions.
+    if (
+      state?.hardPrivacyModeOn ||
+      (state?.softLivestreamPrivacyModeEnabled && usage === StreamUsage.LiveView) ||
+      (state?.softRecordingPrivacyModeEnabled && (usage === StreamUsage.Recording || usage === StreamUsage.Analysis))
+    ) {
+      throw new StatusResponseError(
+        `MatterbridgeWebRtcTransportProviderServer: privacy blocks stream usage ${usage} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+        Status.InvalidInState,
+      );
+    }
+  }
+
+  /**
+   * Terminate only the affected sessions and send End with PrivacyMode (Matter 1.6.1 Application Cluster § 11.2.7.20, § 11.2.7.21).
+   *
+   * @param {StreamUsage[]} usages - Stream usages disabled by the soft privacy control.
+   * @returns {Promise<void>} Resolves after closing the peers and scheduling their End commands.
+   */
+  async #endPrivateSessions(usages: StreamUsage[]): Promise<void> {
+    await this.#lockSessionState();
+    const sessions = this.state.currentSessions.filter((session) => usages.includes(session.streamUsage));
+    if (!sessions.length) return;
+    this.state.currentSessions = this.state.currentSessions.filter((session) => !usages.includes(session.streamUsage));
+    await Promise.all(
+      sessions.map(async (session) => {
+        this.#updateStreamReferenceCounts(session.videoStreams, session.audioStreams, -1);
+        this.internal.trickledSessions.delete(session.id);
+        const peer = this.internal.sessions.get(session.id);
+        this.internal.sessions.delete(session.id);
+        try {
+          // Stop delivery even if closing the peer connection fails.
+          await peer?.setMediaPaused(true);
+          await peer?.close();
+        } catch (error) {
+          this.endpoint
+            .stateOf(MatterbridgeServer)
+            .log.error(
+              `MatterbridgeWebRtcTransportProviderServer: failed to close private session ${session.id}: ${String(error)} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+            );
+        }
+        await this.#sendEnd(session, WebRtcTransportDefinitions.WebRtcEndReason.PrivacyMode);
+      }),
+    );
+  }
 
   /**
    * Fires an outbound Offer/Answer invoke on the peer's WebRtcTransportRequestor without awaiting it.
@@ -356,8 +451,9 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
   #resolveVideoOptions(videoStreams?: readonly number[]): Partial<WeriftOfferOptions> {
     const { videoResolution, videoBitrate } = this.state.weriftOfferOptions;
     const videoStreamId = videoStreams?.[0];
-    if (videoStreamId === undefined || (videoResolution && videoResolution !== 'auto') || !this.endpoint.behaviors.has(MatterbridgeCameraAvStreamManagementServer)) return {};
-    const { allocatedVideoStreams, rateDistortionTradeOffPoints } = this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer);
+    const camera = this.#camera;
+    if (videoStreamId === undefined || (videoResolution && videoResolution !== 'auto') || !camera) return {};
+    const { allocatedVideoStreams, rateDistortionTradeOffPoints } = camera.state;
     const stream = allocatedVideoStreams.find((allocatedStream) => allocatedStream.videoStreamId === videoStreamId);
     if (!stream) return {};
     // The supported modes are ordered by decreasing pixel count, independently of the camera's point order.
@@ -389,7 +485,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
   #selectExistingVideoStreamId(streamUsage: StreamUsage): number | undefined {
     // Spread into a plain array first: state's list attributes throw on out-of-bounds index access (e.g. `[0]` on
     // an empty list) instead of returning undefined like a normal JS array.
-    const allocatedVideoStreams = [...this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams];
+    const allocatedVideoStreams = [...this.agent.get(MatterbridgeCameraAvStreamManagementServer).state.allocatedVideoStreams];
     return (allocatedVideoStreams.find((stream) => stream.streamUsage === streamUsage) ?? allocatedVideoStreams[0])?.videoStreamId;
   }
 
@@ -402,7 +498,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @returns {number | undefined} The selected audio stream id, or undefined if no audio stream is allocated at all.
    */
   #selectExistingAudioStreamId(streamUsage: StreamUsage): number | undefined {
-    const allocatedAudioStreams = [...this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedAudioStreams];
+    const allocatedAudioStreams = [...this.agent.get(MatterbridgeCameraAvStreamManagementServer).state.allocatedAudioStreams];
     return (allocatedAudioStreams.find((stream) => stream.streamUsage === streamUsage) ?? allocatedAudioStreams[0])?.audioStreamId;
   }
 
@@ -420,38 +516,37 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * {@link #isStrictWebRtcTransport} is false.
    *
    * @param {StreamUsage} streamUsage - The requested stream usage.
-   * @returns {Promise<{ videoStreams?: number[]; audioStreams?: number[] }>} The resolved video/audio stream id lists; a list is omitted if the endpoint has no CameraAvStreamManagement cluster or no allocatable stream of that kind.
+   * @returns {{ videoStreams?: number[]; audioStreams?: number[] }} The resolved video/audio stream id lists; a list is omitted if the endpoint has no CameraAvStreamManagement cluster or no allocatable stream of that kind.
    */
-  async #autoAssignStreams(streamUsage: StreamUsage): Promise<{ videoStreams?: number[]; audioStreams?: number[] }> {
-    if (!this.endpoint.behaviors.has(MatterbridgeCameraAvStreamManagementServer)) return {};
-    const state = this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer);
+  #autoAssignStreams(streamUsage: StreamUsage): { videoStreams?: number[]; audioStreams?: number[] } {
+    const camera = this.#camera;
+    if (!camera) return {};
+    // Allocate within the same transaction that locked privacy and the session list.
+    const { state } = camera;
 
     let videoStreamId = this.#selectExistingVideoStreamId(streamUsage);
     if (videoStreamId === undefined && state.rateDistortionTradeOffPoints.length > 0) {
       const request = defaultVideoStreamRequest(state.rateDistortionTradeOffPoints, streamUsage, state.videoSensorParams.maxFps);
-      ({ videoStreamId } = await this.endpoint.act((agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).videoStreamAllocate(request)));
+      ({ videoStreamId } = camera.videoStreamAllocate(request));
     }
 
     let audioStreamId = this.#selectExistingAudioStreamId(streamUsage);
     if (audioStreamId === undefined && state.microphoneCapabilities.supportedCodecs.length > 0) {
       const { microphoneCapabilities } = state;
-      ({ audioStreamId } = await this.endpoint.act((agent) =>
-        agent.get(MatterbridgeCameraAvStreamManagementServer).audioStreamAllocate({
-          streamUsage,
-          audioCodec: microphoneCapabilities.supportedCodecs[0],
-          channelCount: microphoneCapabilities.maxNumberOfChannels,
-          sampleRate: microphoneCapabilities.supportedSampleRates[0],
-          bitRate: 32_000,
-          bitDepth: microphoneCapabilities.supportedBitDepths[0],
-        }),
-      ));
+      ({ audioStreamId } = camera.audioStreamAllocate({
+        streamUsage,
+        audioCodec: microphoneCapabilities.supportedCodecs[0],
+        channelCount: microphoneCapabilities.maxNumberOfChannels,
+        sampleRate: microphoneCapabilities.supportedSampleRates[0],
+        bitRate: 32_000,
+        bitDepth: microphoneCapabilities.supportedBitDepths[0],
+      }));
     }
 
     return {
       videoStreams: videoStreamId === undefined ? undefined : [videoStreamId],
       /* v8 ignore next -- microphoneCapabilities.supportedCodecs is schema-enforced to have at least 1 entry
-       * whenever the Audio feature is present, and MatterbridgeCameraAvStreamManagementServer always enables Audio
-       * (see its class declaration); audioStreamId can therefore never be undefined here. */
+       * whenever the Audio feature is present, and WebRTC cameras always enable Audio. */
       audioStreams: audioStreamId === undefined ? undefined : [audioStreamId],
     };
   }
@@ -481,7 +576,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @throws {StatusResponseError} With status DynamicConstraintError if an id in `ids` is not present in the allocated list.
    */
   #validateAllocatedStreamIds(kind: 'video' | 'audio', ids: number[]): void {
-    const state = this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer);
+    const state = this.agent.get(MatterbridgeCameraAvStreamManagementServer).state;
     const attributeName = kind === 'video' ? 'AllocatedVideoStreams' : 'AllocatedAudioStreams';
     const allocatedIds = kind === 'video' ? state.allocatedVideoStreams.map((stream) => stream.videoStreamId) : state.allocatedAudioStreams.map((stream) => stream.audioStreamId);
     // Matter 1.6.1 Application Cluster § 11.5.6.1.10, § 11.5.6.3.12: Fail with INVALID_IN_STATE if the corresponding allocated-streams attribute is empty.
@@ -522,9 +617,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @throws {StatusResponseError} With status DynamicConstraintError if streamUsage is not present in StreamUsagePriorities.
    */
   #validateStreamUsage(streamUsage: StreamUsage): void {
-    const streamUsagePriorities = this.endpoint.behaviors.has(MatterbridgeCameraAvStreamManagementServer)
-      ? this.endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).streamUsagePriorities
-      : [];
+    const streamUsagePriorities = this.#camera?.state.streamUsagePriorities ?? [];
     // Matter 1.6.1 Application Cluster § 11.5.6.1.10, § 11.5.6.3.12: Fail with DYNAMIC_CONSTRAINT_ERROR if StreamUsage is not found in StreamUsagePriorities.
     if (!streamUsagePriorities.includes(streamUsage)) {
       throw new StatusResponseError(
@@ -645,8 +738,8 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @returns {void}
    */
   #updateStreamReferenceCounts(videoStreams: readonly number[] | null | undefined, audioStreams: readonly number[] | null | undefined, change: 1 | -1): void {
-    if (!this.endpoint.behaviors.has(MatterbridgeCameraAvStreamManagementServer)) return;
-    const state = this.agent.get(MatterbridgeCameraAvStreamManagementServer).state;
+    const state = this.#camera?.state;
+    if (!state) return;
     for (const stream of state.allocatedVideoStreams) {
       if (videoStreams?.includes(stream.videoStreamId)) stream.referenceCount = Math.max(0, stream.referenceCount + change);
     }
@@ -691,7 +784,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @returns {void | PromiseLike<void>} Resolves when the transaction holds the required locks.
    */
   #lockSessionState(): void | PromiseLike<void> {
-    const av = this.agent.maybeGet(MatterbridgeCameraAvStreamManagementServer);
+    const av = this.#camera;
     return this.context.transaction.lock(this, ...(av ? [av] : []));
   }
 
@@ -725,6 +818,19 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     device.log.info(
       `MatterbridgeWebRtcTransportProviderServer: released self-closed webRTC session ${webRtcSessionId} (${reason}, end reason ${endReason}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    await this.#sendEnd(session, endReason);
+  }
+
+  /**
+   * Notify the requestor when the camera terminates a session.
+   *
+   * @param {WebRtcTransportDefinitions.WebRtcSession} session - The released session.
+   * @param {WebRtcTransportDefinitions.WebRtcEndReason} endReason - Reason reported to the requestor.
+   * @returns {Promise<void>} Resolves after scheduling the End invoke.
+   */
+  async #sendEnd(session: WebRtcTransportDefinitions.WebRtcSession, endReason: WebRtcTransportDefinitions.WebRtcEndReason): Promise<void> {
+    const webRtcSessionId = session.id;
+    const device = this.endpoint.stateOf(MatterbridgeServer);
     const requestorEndpoint = await this.#resolvePeerRequestorEndpoint(session.peerNodeId, session.fabricIndex, session.peerEndpointId);
     /* v8 ignore next 18 -- requires a real connectable peer node, which this project's vitest harness has no
      * infrastructure to set up (no remote peer test helpers exist). */
@@ -740,7 +846,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
             `MatterbridgeWebRtcTransportProviderServer: the peer had already ended webRTC session ${webRtcSessionId} (End answered NOT_FOUND) (endpoint ${endpointLabel})`,
           );
         }
-      }, `End (${reason}) for session ${webRtcSessionId}`);
+      }, `End (${endReason}) for session ${webRtcSessionId}`);
     }
   }
 
@@ -760,10 +866,13 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @throws {StatusResponseError} With status InvalidCommand if MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1 and none of videoStreams, audioStreams, videoStreamId or audioStreamId is present (see {@link #isStrictWebRtcTransport}).
    * @throws {StatusResponseError} With status DynamicConstraintError if MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1 and streamUsage is not present in streamUsagePriorities (see {@link #validateStreamUsage}).
    * @throws {StatusResponseError} With status InvalidInState, AlreadyExists, or DynamicConstraintError if MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1 (see {@link #resolveStrictStreamLists}/{@link #validateAllocatedStreamIds}).
+   * @throws {StatusResponseError} With status InvalidInState if privacy blocks the requested usage.
    * @throws {StatusResponseError} With status ConstraintError if neither videoStreams nor audioStreams is provided or automatically assignable (see {@link #autoAssignStreams}).
    * @throws {StatusResponseError} With status InvalidCommand if both a deprecated single-id field and its modern list counterpart are present (see {@link #validateNoConflictingStreamFields}).
    */
   override async solicitOffer(request: WebRtcTransportProvider.SolicitOfferRequest): Promise<WebRtcTransportProvider.SolicitOfferResponse> {
+    await this.#lockSessionState();
+    this.#checkPrivacy(request.streamUsage);
     // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Fail with INVALID_COMMAND if the VideoStreams or AudioStreams fields are present together with the deprecated VideoStreamID or AudioStreamID fields.
     this.#validateNoConflictingStreamFields(request);
     let videoStreams: number[] | undefined;
@@ -783,7 +892,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     } else {
       ({ videoStreams, audioStreams } = this.#resolveStreamLists(request));
       if (!videoStreams?.length && !audioStreams?.length) {
-        ({ videoStreams, audioStreams } = await this.#autoAssignStreams(request.streamUsage));
+        ({ videoStreams, audioStreams } = this.#autoAssignStreams(request.streamUsage));
       }
     }
     // Matter 1.6.1 Application Cluster § 11.5.6.1: VideoStreams and AudioStreams have choice conformance (.b+), so reject with CONSTRAINT_ERROR when neither resolves to a stream.
@@ -878,14 +987,17 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @throws {StatusResponseError} With status InvalidCommand if webRtcSessionId is null, MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1, and none of videoStreams, audioStreams, videoStreamId or audioStreamId is present (see {@link #isStrictWebRtcTransport}).
    * @throws {StatusResponseError} With status DynamicConstraintError if webRtcSessionId is null, MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1, and streamUsage is not present in streamUsagePriorities (see {@link #validateStreamUsage}).
    * @throws {StatusResponseError} With status InvalidInState, AlreadyExists, or DynamicConstraintError if webRtcSessionId is null and MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1 (see {@link #resolveStrictStreamLists}/{@link #validateAllocatedStreamIds}).
+   * @throws {StatusResponseError} With status InvalidInState if privacy blocks a new session.
    * @throws {StatusResponseError} With status ConstraintError if webRtcSessionId is null and neither videoStreams nor audioStreams is provided or automatically assignable (see {@link #autoAssignStreams}).
    * @throws {StatusResponseError} With status InvalidCommand if webRtcSessionId is null and both a deprecated single-id field and its modern list counterpart are present (see {@link #validateNoConflictingStreamFields}).
    */
   override async provideOffer(request: WebRtcTransportProvider.ProvideOfferRequest): Promise<WebRtcTransportProvider.ProvideOfferResponse> {
     const device = this.endpoint.stateOf(MatterbridgeServer);
     let videoOptions: Partial<WeriftOfferOptions>;
+    await this.#lockSessionState();
     let webRtcSessionId = request.webRtcSessionId;
     if (webRtcSessionId === null) {
+      this.#checkPrivacy(request.streamUsage ?? StreamUsage.LiveView);
       // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Fail with INVALID_COMMAND if the VideoStreams or AudioStreams fields are present together with the deprecated VideoStreamID or AudioStreamID fields.
       this.#validateNoConflictingStreamFields(request);
       let videoStreams: number[] | undefined;
@@ -905,7 +1017,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       } else {
         ({ videoStreams, audioStreams } = this.#resolveStreamLists(request));
         if (!videoStreams?.length && !audioStreams?.length) {
-          ({ videoStreams, audioStreams } = await this.#autoAssignStreams(request.streamUsage ?? StreamUsage.LiveView));
+          ({ videoStreams, audioStreams } = this.#autoAssignStreams(request.streamUsage ?? StreamUsage.LiveView));
         }
       }
       // Matter 1.6.1 Application Cluster § 11.5.6.3: VideoStreams and AudioStreams have choice conformance (.b+), so reject with CONSTRAINT_ERROR when neither resolves to a stream.

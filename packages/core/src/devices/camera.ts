@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-13
- * @version 1.0.0
+ * @version 1.1.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -41,7 +41,7 @@ import type { MatterbridgeEndpointOptions } from '../matterbridgeEndpointTypes.j
 /**
  * Options for configuring a {@link Camera} instance.
  *
- * The CameraAvStreamManagement Video, Audio, Snapshot and ImageControl features, the optional mechanical PTZ
+ * The CameraAvStreamManagement Video, Audio, Snapshot, ImageControl and optional Privacy, Watermark and OnScreenDisplay features, the optional mechanical PTZ
  * CameraAvSettingsUserLevelManagement cluster and the WebRtcTransportProvider cluster are implemented, together with
  * the WebRtcTransportRequestor client used to invoke Offer, Answer, ICECandidates and End on the peer.
  */
@@ -56,6 +56,15 @@ export interface CameraOptions extends MatterbridgeEndpointOptions {
 
   /** Indicates whether the camera has a mechanical pan-tilt-zoom (PTZ) mechanism */
   ptz?: boolean;
+
+  /** Expose the writable recording and livestream privacy controls (PRIV). Default: true, both controls initially off. */
+  privacy?: boolean;
+  /** Expose watermark control on video and snapshot streams. Default: true. */
+  watermark?: boolean;
+  /** Expose on-screen display control on video and snapshot streams. Default: true. */
+  osd?: boolean;
+  /** Initial physical privacy switch state. Omit to leave out the read-only attribute, independent of PRIV. */
+  hardPrivacyModeOn?: boolean;
 
   /** Indicates the maximum size, in bytes, of the content buffer used for pre-roll, queued transmissions and metadata */
   maxContentBufferSize?: number;
@@ -111,7 +120,7 @@ export class Camera extends MatterbridgeEndpoint {
    * Creates an instance of the Camera class.
    *
    * A Camera device provides interfaces for controlling and transporting captured media. It implements the
-   * CameraAvStreamManagement cluster with the Video, Audio, Snapshot and ImageControl features enabled, and the WebRtcTransportProvider cluster.
+   * CameraAvStreamManagement cluster with the Video, Audio, Snapshot and ImageControl features enabled, optional privacy controls, and the WebRtcTransportProvider cluster.
    *
    * @param {string} name - The name of the camera.
    * @param {string} serial - The serial number of the camera.
@@ -121,6 +130,10 @@ export class Camera extends MatterbridgeEndpoint {
    *  - identifyTime: 0
    *  - identifyType: Identify.IdentifyType.None (the Identify cluster will not be created)
    *
+   *  - privacy: true
+   *  - watermark: true
+   *  - osd: true
+   *  - hardPrivacyModeOn: undefined
    *  - maxContentBufferSize: 4194304 (4 MB)
    *  - maxNetworkBandwidth: 10000000 (10 Mbps)
    *  - supportedStreamUsages: [StreamUsage.LiveView, StreamUsage.Recording]
@@ -154,6 +167,10 @@ export class Camera extends MatterbridgeEndpoint {
       identifyType = Identify.IdentifyType.None,
       powerSourceType = 'Wired',
       ptz = false,
+      privacy = true,
+      watermark = true,
+      osd = true,
+      hardPrivacyModeOn,
       maxContentBufferSize = 4_194_304,
       maxNetworkBandwidth = 10_000_000,
       supportedStreamUsages = [StreamUsage.LiveView, StreamUsage.Recording],
@@ -217,6 +234,10 @@ export class Camera extends MatterbridgeEndpoint {
     }
     this.createDefaultBasicInformationClusterServer(name, serial, 0xfff1, 'Matterbridge', 0x8000, 'Matterbridge Camera');
     createDefaultCameraAvStreamManagementClusterServer(this, {
+      privacy,
+      watermark,
+      osd,
+      hardPrivacyModeOn,
       maxContentBufferSize,
       maxNetworkBandwidth,
       supportedStreamUsages,

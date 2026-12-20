@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-20
- * @version 1.0.0
+ * @version 1.1.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -136,6 +136,10 @@ export class FloodlightCamera extends MatterbridgeEndpoint {
     const {
       identifyTime = 0,
       identifyType = Identify.IdentifyType.None,
+      privacy = true,
+      watermark = true,
+      osd = true,
+      hardPrivacyModeOn,
       maxContentBufferSize = 4_194_304,
       maxNetworkBandwidth = 10_000_000,
       supportedStreamUsages = [StreamUsage.LiveView, StreamUsage.Recording],
@@ -174,6 +178,10 @@ export class FloodlightCamera extends MatterbridgeEndpoint {
       cameraChild.createDefaultIdentifyClusterServer(identifyTime, identifyType);
     }
     createDefaultCameraAvStreamManagementClusterServer(cameraChild, {
+      privacy,
+      watermark,
+      osd,
+      hardPrivacyModeOn,
       maxContentBufferSize,
       maxNetworkBandwidth,
       supportedStreamUsages,

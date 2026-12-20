@@ -574,7 +574,7 @@ Electrical Energy Tariff Upcoming (child of Electrical Utility Meter, endpoint 1
 
 Camera clusters:
 
-- Camera AV Stream Management (Video, Audio, Snapshot and ImageControl)
+- Camera AV Stream Management (Video, Audio, Snapshot, Privacy, ImageControl, Watermark and OnScreenDisplay)
 
 `chipTests.json` includes all 21 numbered `TC_AVSM_2_1` through `TC_AVSM_2_21` tests,
 plus `TC_AVSM_StreamReuseRangeParams` and `TC_AVSM_VideoStreamsPersistence`.
@@ -582,8 +582,10 @@ The shared `TC_AVSMTestBase.py` is a helper, not a standalone test. No AVSM YAML
 are present in the CHIP container.
 
 Run with `npm run chip:test -- --test TC_AVSM_`. The focused
-`camera-av-stream-management.pics` declares the server and the feature aliases consumed
-by the persistence tests; other capabilities are discovered from the live endpoint.
+`camera-av-stream-management.pics` declares endpoint 1601's feature map (`0xEF`), allocated stream
+lists, privacy attributes and both stream modification commands. It also keeps the `F_VDO`, `F_ADO`
+and `F_SNP` aliases used by the persistence tests. `WatermarkEnabled` and `OSDEnabled` are fields of
+the video and snapshot streams, not separate attributes.
 SDK CI mode disables interactive snapshot image verification in `TC_AVSM_2_10` (and
 that upstream mode also tolerates snapshot capture command errors).
 
@@ -599,8 +601,10 @@ WebRTC session creation increments the reference counts of its video and audio s
 ending the session decrements them. Referenced streams reject deallocation with
 `InvalidInState` (Matter 1.6 §§11.5.6.1.10, 11.5.6.3.12 and 11.5.6.7.3).
 
-`TC_AVSM_2_16` and `TC_AVSM_2_17` receive the app-pipe path, but their optional
-`SetHardPrivacyModeOn` stimulus is not implemented by the Matterbridge backchannel.
+The CHIP camera on endpoint 1601 exposes both soft privacy controls and a simulated physical switch.
+`TC_AVSM_2_16`, `TC_AVSM_2_17`, `TC_WEBRTCP_2_7` and `TC_WEBRTCP_2_13` use the app-pipe command
+`SetHardPrivacyModeOn` with a boolean `Value`. `TC_WEBRTCP_2_8` and `TC_WEBRTCP_2_14` write
+`SoftRecordingPrivacyModeEnabled` over Matter. The harness clears both persistent soft controls on reset.
 
 `TC_AVSM_2_18` through `TC_AVSM_2_21` perform actual mid-test DUT reboots via
 `request_device_reboot()`, served by the restart-flag monitor (see "Mid-test DUT reboots"
@@ -646,10 +650,11 @@ against a fresh container with the flags removed:
 - `TC_WEBRTCP_2_4`, `TC_WEBRTCP_2_30`, `TC_WEBRTCP_2_31`, `TC_WEBRTCP_2_32` — read
   `CurrentSessions` expecting 0 in step 1, and the `ProvideOffer` test before each of them
   creates sessions it never ends.
-- `TC_WEBRTCP_2_15`, `TC_WEBRTCP_2_17` — follow a resource-exhaustion test
+- `TC_WEBRTCP_2_13`, `TC_WEBRTCP_2_17` — follow a resource-exhaustion test
   (`TC_WEBRTCP_2_12`, `TC_WEBRTCP_2_16`) that deliberately fills the DUT's session capacity
   and never ends those sessions, so without a reset they fail with
   `ResourceExhausted (0x89)`.
+- `TC_WEBRTCP_2_15` — starts after the privacy cases which leave live sessions and recording privacy enabled.
 - `TC_WEBRTCP_2_16` — its own capacity-filling loop needs the full capacity free.
 
 The rest need none: a test that ends the sessions it opens (`TC_WEBRTCP_2_18` through
@@ -1033,6 +1038,19 @@ SmokeAlarm feature is present, but both attributes are optional under it (`[SMOK
 Cluster § 2.11.6) and Matterbridge does not implement them. The patch drops the misplaced `skip_step()` calls,
 guards steps 12 and 13 on the attribute (`attribute_guard`, like steps 6, 10 and 11), and takes master's
 `SensitivityEnum` fix for step 13.
+
+Not yet reported upstream.
+
+### `TC_AVSM_2_3.py`
+
+Step 6 sends a valid `SnapshotStreamModify` request. For a software-encoded snapshot, upstream expects
+`INVALID_IN_STATE` and also accepts an unexpected success. Matter 1.6.1 Application Cluster § 11.2.8.11.4
+requires `DYNAMIC_CONSTRAINT_ERROR` when `RequiresHardwareEncoder` is false on the matching
+`SnapshotCapabilities` entry. The patch updates the step 6 description and assertion and rejects unexpected
+success. The hardware-encoder case is unchanged.
+
+Step 3 is deliberately unpatched: omitting both `WatermarkEnabled` and `OSDEnabled` violates the `.c+`
+choice in § 11.2.8.11. The server rejects the request with `INVALID_COMMAND` before checking the encoder.
 
 Not yet reported upstream.
 

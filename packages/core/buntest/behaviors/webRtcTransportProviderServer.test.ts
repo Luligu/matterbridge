@@ -14,9 +14,10 @@ import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-strea
 import { WebRtcTransportDefinitions } from '@matter/types/clusters/web-rtc-transport-definitions';
 import { WebRtcTransportProvider } from '@matter/types/clusters/web-rtc-transport-provider';
 import { EndpointNumber, FabricIndex, NodeId } from '@matter/types/datatype';
-import { StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
+import { Status, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 import { addBridgedDevice, aggregator } from '@matterbridge/test-utils/buntest/matter';
 import { loggerDebugSpy, loggerErrorSpy, loggerFatalSpy, loggerInfoSpy, loggerNoticeSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
+import { MediaStreamTrack, RtpHeader, RtpPacket } from 'werift';
 
 import { MatterbridgeCameraAvStreamManagementServer } from '../../src/behaviors/cameraAvStreamManagementServer.js';
 import {
@@ -151,6 +152,94 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     expect(loggerWarnSpy).not.toHaveBeenCalled();
     expect(loggerErrorSpy).not.toHaveBeenCalled();
     expect(loggerFatalSpy).not.toHaveBeenCalled();
+  });
+
+  test('should reject new offers before allocation when the requested usage is private', async () => {
+    const endpoint = new Camera('Privacy', 'PRIVACY', { hardPrivacyModeOn: true });
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    const check = async (streamUsage: StreamUsage): Promise<void> => {
+      const request = { streamUsage, originatingEndpointId: EndpointNumber(1) };
+      await expect(endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).solicitOffer(request))).rejects.toMatchObject({
+        code: Status.InvalidInState,
+      });
+      await expect(
+        endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ ...request, webRtcSessionId: null, sdp: '' })),
+      ).rejects.toMatchObject({ code: Status.InvalidInState });
+    };
+    for (const usage of [StreamUsage.LiveView, StreamUsage.Recording, StreamUsage.Analysis]) await check(usage);
+    expect(await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', false)).toBe(true);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softRecordingPrivacyModeEnabled: true });
+    await check(StreamUsage.Recording);
+    await check(StreamUsage.Analysis);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
+    await check(StreamUsage.LiveView);
+    await expect(endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ webRtcSessionId: null, sdp: '' }))).rejects.toMatchObject({
+      code: Status.InvalidInState,
+    });
+    await expect(endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ webRtcSessionId: 99, sdp: '' }))).rejects.toMatchObject({
+      code: Status.NotFound,
+    });
+    expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toHaveLength(1);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toHaveLength(1);
+  });
+
+  test('should pause media for hard privacy and end only sessions affected by soft privacy', async () => {
+    const endpoint = new Camera('Privacy Sessions', 'PRIVACY-SESSIONS', { hardPrivacyModeOn: false });
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    for (const streamUsage of [StreamUsage.LiveView, StreamUsage.Recording, StreamUsage.Analysis]) {
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreams: [0],
+        audioStreams: [0],
+      });
+    }
+    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+    const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+    const [live, recording, analysis] = [...(internal?.sessions.values() ?? [])];
+    const video = new MediaStreamTrack({ kind: 'video' });
+    const audio = new MediaStreamTrack({ kind: 'audio' });
+    const videoSender = live.peerConnection.addTrack(video);
+    const audioSender = recording.peerConnection.addTrack(audio);
+    const sendVideo = vi.spyOn(videoSender, 'sendRtp').mockResolvedValue();
+    const sendAudio = vi.spyOn(audioSender, 'sendRtp').mockResolvedValue();
+    const packet = new RtpPacket(new RtpHeader(), Buffer.from([1]));
+    video.writeRtp(packet);
+    audio.writeRtp(packet);
+    expect(sendVideo).toHaveBeenCalledTimes(1);
+    expect(sendAudio).toHaveBeenCalledTimes(1);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+    await waitFor(() => videoSender.track === null);
+    expect(audioSender.track).toBeNull();
+    video.writeRtp(packet);
+    audio.writeRtp(packet);
+    expect(sendVideo).toHaveBeenCalledTimes(1);
+    expect(sendAudio).toHaveBeenCalledTimes(1);
+    expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toHaveLength(3);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', false);
+    await waitFor(() => videoSender.track === video);
+    expect(audioSender.track).toBe(audio);
+    video.writeRtp(packet);
+    audio.writeRtp(packet);
+    expect(sendVideo).toHaveBeenCalledTimes(2);
+    expect(sendAudio).toHaveBeenCalledTimes(2);
+    sendVideo.mockRestore();
+    sendAudio.mockRestore();
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softRecordingPrivacyModeEnabled: true });
+    await waitFor(() => sessions(endpoint).length === 1);
+    expect(recording.peerConnection.signalingState).toBe('closed');
+    expect(analysis.peerConnection.signalingState).toBe('closed');
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', false);
+    await waitFor(() => videoSender.track === video);
+    expect(internal?.sessions.size).toBe(1);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
+    await waitFor(() => sessions(endpoint).length === 0);
+    expect(internal?.sessions.size).toBe(0);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(0);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softRecordingPrivacyModeEnabled: false, softLivestreamPrivacyModeEnabled: false });
   });
 
   test('with nothing allocated, automatic assignment creates a new video and audio stream', async () => {

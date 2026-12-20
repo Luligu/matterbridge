@@ -1,9 +1,28 @@
 # Camera endpoint 1601: Camera and MatterbridgeCameraAvStreamManagementServer.
-# These are the PICS gates consumed by the AVSM Python tests; other capabilities
-# are checked against the live FeatureMap and AttributeList.
+# Matter 1.6.1 feature map, privacy attributes and stream overlay controls.
 PICS_SDK_CI_ONLY=1
 AVSM.S=1
 AVSM.C=0
+AVSM.S.F00=1 # Audio
+AVSM.S.F01=1 # Video
+AVSM.S.F02=1 # Snapshot
+AVSM.S.F03=1 # Privacy
+AVSM.S.F04=0 # Speaker
+AVSM.S.F05=1 # ImageControl
+AVSM.S.F06=1 # Watermark
+AVSM.S.F07=1 # OnScreenDisplay
+AVSM.S.F08=0 # LocalStorage
+AVSM.S.F09=0 # HighDynamicRange
+AVSM.S.F0A=0 # NightVision
+# TC_AVSM_2_18 through TC_AVSM_2_21 use these aliases instead of the numeric feature keys.
 AVSM.S.F_VDO=1 # Video
 AVSM.S.F_ADO=1 # Audio
 AVSM.S.F_SNP=1 # Snapshot
+AVSM.S.A000F=1 # AllocatedVideoStreams
+AVSM.S.A0010=1 # AllocatedAudioStreams
+AVSM.S.A0011=1 # AllocatedSnapshotStreams
+AVSM.S.A0013=1 # SoftRecordingPrivacyModeEnabled
+AVSM.S.A0014=1 # SoftLivestreamPrivacyModeEnabled
+AVSM.S.A0015=1 # HardPrivacyModeOn simulated by the CHIP test app pipe
+AVSM.S.C05.Rsp=1 # VideoStreamModify
+AVSM.S.C09.Rsp=1 # SnapshotStreamModify

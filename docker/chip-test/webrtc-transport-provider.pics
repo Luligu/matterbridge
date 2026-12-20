@@ -22,7 +22,10 @@ WEBRTCR.S.C05.Rsp=1 # ProvideICECandidates
 AVSM.S=1
 AVSM.S.F00=1 # Audio
 AVSM.S.F01=1 # Video
-AVSM.S.A0013=0 # SoftRecordingPrivacyModeEnabled: mandatory on PRIV, and the camera does not enable the Privacy feature
-AVSM.S.A0015=1 # HardPrivacyModeOn: optional, set by createDefaultCameraAvStreamManagementClusterServer()
+AVSM.S.F03=1 # Privacy
+AVSM.S.A0013=1 # SoftRecordingPrivacyModeEnabled
+AVSM.S.A0014=1 # SoftLivestreamPrivacyModeEnabled
+AVSM.S.A0015=1 # HardPrivacyModeOn simulated by the CHIP test app pipe
 # PowerSource gate used by TC_WEBRTCP_2_1 and TC_WEBRTCP_2_11 to require a battery-powered camera.
-PS.S.F01=0 # Battery: the Camera device type on endpoint 1601 has no PowerSource cluster
+PS.S.F00=1 # Wired
+PS.S.F01=0 # Battery: endpoint 1601 uses wired power

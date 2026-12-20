@@ -3,7 +3,7 @@
  * @description This file contains the in-memory Matterbridge demo devices plugin (matterbridge --demo-devices).
  * @author Luca Liguori
  * @created 2026-08-17
- * @version 1.6.0
+ * @version 1.6.1
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -1138,12 +1138,13 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   // Chapter 16 has only two options activating an optional cluster: ptz, which adds Camera AV Settings User Level
   // Management to a Camera endpoint, and identifyType, which adds Identify where it is optional (Camera, Intercom,
   // Snapshot Camera and Chime; on the Doorbell, Audio Doorbell and Video Doorbell's doorbell child Identify is
-  // mandatory and always created). Camera on endpoint 1601 is kept with the plain defaults, and the other endpoints
-  // activate them.
+  // mandatory and always created). Camera on endpoint 1601 omits both optional clusters.
 
   ep = new Camera('Camera', 'CAMERA-16-01', {
     id: 'Camera',
     number: EndpointNumber(16_01),
+    // The simulated physical switch starts off in both demo and CHIP test runs.
+    hardPrivacyModeOn: false,
     weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', audioSource: 'test' },
   });
   await registerDevice(ep, 'Camera', 'CAMERA-16-01');

@@ -249,6 +249,60 @@ Do **not** reclassify an untrusted network as Private to work around this. That 
 to everyone else on the network, which on shared or open Wi-Fi is a genuine risk. Set the two ICE variables instead:
 they rely only on the outbound direction, which stays allowed under Public.
 
+## Camera feature defaults
+
+Pass these options directly to `Camera` or under `cameraOptions` for the camera child of `VideoDoorbell`
+or `FloodlightCamera`. Enabling a Camera AV Stream Management feature exposes its controls, not an active setting.
+
+| Option              | Default     | Initial state                                                  |
+| ------------------- | ----------- | -------------------------------------------------------------- |
+| `privacy`           | `true`      | `Privacy` (PRIV): both writable soft privacy controls are off. |
+| `watermark`         | `true`      | `Watermark`: `WatermarkEnabled` is false on default streams.   |
+| `osd`               | `true`      | `OnScreenDisplay`: `OSDEnabled` is false on default streams.   |
+| `hardPrivacyModeOn` | `undefined` | The read-only `HardPrivacyModeOn` attribute is absent.         |
+
+Set `privacy`, `watermark` or `osd` to `false` to omit that feature independently.
+**Demo endpoint 1601** explicitly sets `hardPrivacyModeOn: false` in both normal and CHIP test runs,
+so the simulated switch is present and starts off. The CHIP test app pipe can toggle it.
+
+## Watermark and on-screen display
+
+Controllers can request overlays when allocating video and snapshot streams. `VideoStreamModify` changes
+only the supplied settings. `SnapshotStreamModify` returns `INVALID_COMMAND` if both `WatermarkEnabled`
+and `OSDEnabled` are omitted. A valid request for a software-encoded snapshot returns `DYNAMIC_CONSTRAINT_ERROR`.
+Matterbridge stores the requested settings but does not draw a watermark or text on the media.
+
+## Privacy controls
+
+Both soft controls retain their values across restarts. The physical switch is independent of `PRIV`:
+even with `privacy: false`, passing `hardPrivacyModeOn: false` or `true` exposes the switch in that state.
+Controllers can read it, but only the plugin reports changes from the hardware.
+
+```ts
+import { Camera } from 'matterbridge/devices/camera';
+import { CameraAvStreamManagement } from 'matterbridge/matter/clusters';
+
+const camera = new Camera('Front door', 'CAM-01', { hardPrivacyModeOn: false });
+
+// After registration, report a change from the physical switch.
+await camera.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+```
+
+| Attribute set to true              | Active WebRTC sessions         | New sessions blocked   | Snapshots |
+| ---------------------------------- | ------------------------------ | ---------------------- | --------- |
+| `SoftRecordingPrivacyModeEnabled`  | End Recording and Analysis     | Recording and Analysis | Allowed   |
+| `SoftLivestreamPrivacyModeEnabled` | End LiveView                   | LiveView               | Blocked   |
+| `HardPrivacyModeOn`                | Pause outgoing audio and video | All usages             | Blocked   |
+
+The controls apply together. Turning the switch off resumes only sessions that are still open. Soft privacy
+ends affected sessions with `End(PrivacyMode)` and releases their stream references. A controller must start
+a new session after clearing the corresponding soft control. Privacy blocks new `SolicitOffer` and
+`ProvideOffer` sessions and captures of allocated snapshot streams with `INVALID_IN_STATE`.
+The plugin remains responsible for the physical switch and the camera hardware. Matterbridge pauses media
+delivery to WebRTC peers while keeping the transport and capture processes open.
+
+See Matter 1.6.1 Application Cluster § 11.2.7.20, § 11.2.7.21, § 11.2.7.22, § 11.2.8.13.3, § 11.5.6.1.10 and § 11.5.6.3.12.
+
 ## Stream resolution and stream allocation
 
 In Matter a controller chooses the stream resolution and bitrate when it allocates a video stream with
@@ -389,6 +443,7 @@ processes, removes the session from `CurrentSessions`, releases its references o
 
 | Event                                                                    | `End` reason    |
 | ------------------------------------------------------------------------ | --------------- |
+| [Soft privacy](#privacy-controls) is enabled for the session's usage     | `PrivacyMode`   |
 | The controller closes the DTLS transport                                 | `UserHangup`    |
 | A DTLS transport fails                                                   | `ICEFailed`     |
 | ICE fails on an established session and stays down for 5 seconds         | `MediaTimeout`  |

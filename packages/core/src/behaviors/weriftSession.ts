@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-14
- * @version 1.1.0
+ * @version 1.2.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -26,7 +26,7 @@ import type { ChildProcess } from 'node:child_process';
 
 import { fireAndForget, getErrorMessage, getFreePort } from '@matterbridge/utils';
 import { AnsiLogger, LogLevel, MAGENTA, TimestampFormat } from 'node-ansi-logger';
-import type { RTCDtlsTransport, RTCIceCandidatePairStats, RTCOutboundRtpStreamStats } from 'werift';
+import type { MediaStreamTrack, RTCDtlsTransport, RTCIceCandidatePairStats, RTCOutboundRtpStreamStats, RTCRtpSender } from 'werift';
 import { RTCPeerConnection, RTCRtpCodecParameters, useH264, useOPUS, usePCMU, useVP8 } from 'werift';
 import { navigator } from 'werift/nonstandard';
 
@@ -185,6 +185,9 @@ export class WeriftWebRtcSession {
 
   /** Media negotiation and source options for this session, updated by {@link applyOptionOverrides}. */
   private readonly options: WeriftOfferOptions;
+
+  /** Detached senders keep their negotiated transports and discard queued media during hard privacy. */
+  private pausedTracks?: Map<RTCRtpSender, MediaStreamTrack>;
 
   private testVideoGenerator?: ChildProcess;
 
@@ -687,6 +690,41 @@ export class WeriftWebRtcSession {
   }
 
   /**
+   * Pause outgoing audio and video without ending the session (Matter 1.6.1 Application Cluster § 11.2.7.22).
+   * Werift's track.enabled flag does not gate RTP. Detaching also discards queued packets and retransmissions.
+   *
+   * @param {boolean} paused - Whether the physical privacy switch is on.
+   * @returns {Promise<void>} Resolves when all previously detached tracks have been restored on resume.
+   */
+  async setMediaPaused(paused: boolean): Promise<void> {
+    if (paused) {
+      this.pausedTracks ??= new Map();
+      for (const sender of this.peerConnection.getSenders()) {
+        if (!sender.track) continue;
+        this.pausedTracks.set(sender, sender.track);
+        sender.detachTrack();
+      }
+    } else if (this.pausedTracks) {
+      const tracks = this.pausedTracks;
+      this.pausedTracks = undefined;
+      await Promise.all([...tracks].map(async ([sender, track]) => sender.replaceTrack(track)));
+    }
+  }
+
+  /**
+   * Keep tracks added during renegotiation paused while the switch is on.
+   *
+   * @param {MediaStreamTrack} track - The new audio or video source.
+   */
+  private attachTrack(track: MediaStreamTrack): void {
+    const sender = this.peerConnection.addTrack(track);
+    if (this.pausedTracks) {
+      this.pausedTracks.set(sender, track);
+      sender.detachTrack();
+    }
+  }
+
+  /**
    * Attaches an injected video track (test pattern, webcam, or RTSP camera, per {@link buildFfmpegVideoInputArgs}) to the peer
    * connection by spawning ffmpeg to encode into it over a local UDP/RTP loop, unless one is already attached, the
    * configured source is `none`, or ffmpeg can't be resolved. Failures are logged and swallowed rather than thrown,
@@ -720,7 +758,7 @@ export class WeriftWebRtcSession {
         port: udpPort,
         codec: new RTCRtpCodecParameters({ mimeType: selectedMimeType, clockRate: 90000, payloadType: selectedPayloadType }),
       });
-      this.peerConnection.addTrack(track);
+      this.attachTrack(track);
 
       const bitrate = `${videoInput.bitrateKbps}k`;
       const keyFrameInterval = String(videoInput.keyFrameInterval);
@@ -941,7 +979,7 @@ export class WeriftWebRtcSession {
         port: udpPort,
         codec: new RTCRtpCodecParameters({ mimeType: selectedMimeType, clockRate, channels, payloadType: selectedPayloadType }),
       });
-      this.peerConnection.addTrack(track);
+      this.attachTrack(track);
 
       const ffmpegArgs = [
         '-hide_banner',
@@ -1346,6 +1384,7 @@ export class WeriftWebRtcSession {
     this.dtlsCloseNotification = undefined;
     if (this.closing) return;
     this.closing = true;
+    this.pausedTracks = undefined;
     this.log.debug('Closing RTCPeerConnection');
     clearInterval(this.diagnosticsInterval);
     this.diagnosticsInterval = undefined;

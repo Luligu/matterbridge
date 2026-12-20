@@ -155,6 +155,10 @@
 <h2 id="3119-dev-branch">[3.11.9] - Dev branch</h2>
 <h3 id="added">Added</h3>
 <ul>
+<li>[camera]: Advertise <code>Privacy</code> by default (<code>privacy: true</code>); recording and livestream privacy both start off.</li>
+<li>[camera]: Advertise <code>Watermark</code> and <code>OnScreenDisplay</code> by default (<code>watermark: true</code>, <code>osd: true</code>); both stream settings start off and do not render overlays.</li>
+<li>[camera]: Support an independent physical privacy switch that pauses WebRTC media and blocks new sessions and snapshots.</li>
+<li>[chip-test]: Enable the four WebRTC privacy tests and simulate the physical switch with <code>SetHardPrivacyModeOn</code>.</li>
 <li>[webrtc]: Support six video resolutions: 1920x1080, 1280x720 and 640x360 (16:9), 1280x960, 640x480 and 320x240 (4:3).</li>
 <li>[camera]: Advertise all six H.264 resolutions in <code>RateDistortionTradeOffPoints</code>, largest first, on Camera, VideoDoorbell and FloodlightCamera.</li>
 <li>[snapshot]: Advertise all six JPEG resolutions in <code>SnapshotCapabilities</code> on Camera, VideoDoorbell, FloodlightCamera and SnapshotCamera.</li>
@@ -173,9 +177,11 @@
 <li>[camera]: Calculate width and height bounds independently for the selected codec at startup and during WebRTC allocation.</li>
 <li>[camera]: Lower the default <code>MinViewportResolution</code> from 640x360 to 320x240 for Camera, FloodlightCamera and VideoDoorbell.</li>
 <li>[camera]: Use the fixed stream or source aspect ratio for digital PTZ, including when zooming out from the minimum viewport.</li>
+<li>[camera]: Camera and the camera children of VideoDoorbell and FloodlightCamera now omit <code>HardPrivacyModeOn</code> unless <code>hardPrivacyModeOn</code> is explicitly <code>false</code> or <code>true</code> (was always <code>false</code>).</li>
+<li>[demoDevices]: Camera endpoint 1601 exposes <code>HardPrivacyModeOn</code> in both demo and CHIP test runs, initially <code>false</code>.</li>
 <li>[tests]: Extend Vitest and Bun coverage for camera capabilities, WebRTC selection, snapshot scaling and digital PTZ.</li>
 <li>[chip-test]: Update the WebRTC SFrame and deferred offer skip comments and the SFrame PICS note for Matter 1.6.1.</li>
-<li>[docs]: Document camera resolution selection, persisted streams and dashboard behavior in the <a href="https://matterbridge.io/Camera.html">camera guide</a>.</li>
+<li>[docs]: Document <a href="https://matterbridge.io/Camera.html#camera-feature-defaults">camera feature defaults</a>, resolution selection, persisted streams and dashboard behavior.</li>
 <li>[frontend]: Bump <code>@types/react</code> to v.19.3.4.</li>
 <li>[frontend]: Bump <code>react-router</code> to v.8.5.5.</li>
 <li>[frontend]: Bump <code>vite</code> to v.8.4.4.</li>
@@ -199,6 +205,8 @@
 <ul>
 <li>[core]: Prevent duplicate <code>_matterc._udp</code> advertisements when an uncommissioned node starts.</li>
 <li>[camera]: Reset the <code>ReferenceCount</code> of the restored streams at startup, so a count saved while sessions were open no longer blocks deallocation.</li>
+<li>[camera]: Reject <code>SnapshotStreamModify</code> without overlay fields with <code>INVALID_COMMAND</code> before checking the encoder.</li>
+<li>[chip-test]: Patch <code>TC_AVSM_2_3</code> step 6 to require <code>DYNAMIC_CONSTRAINT_ERROR</code> for software snapshots per Matter 1.6.1.</li>
 <li>[webrtc]: Prevent stale sessions and stream references when cleanup overlaps another offer, hangup or plugin shutdown.</li>
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>

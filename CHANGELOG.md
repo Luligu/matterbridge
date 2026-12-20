@@ -33,6 +33,10 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Added
 
+- [camera]: Advertise `Privacy` by default (`privacy: true`); recording and livestream privacy both start off.
+- [camera]: Advertise `Watermark` and `OnScreenDisplay` by default (`watermark: true`, `osd: true`); both stream settings start off and do not render overlays.
+- [camera]: Support an independent physical privacy switch that pauses WebRTC media and blocks new sessions and snapshots.
+- [chip-test]: Enable the four WebRTC privacy tests and simulate the physical switch with `SetHardPrivacyModeOn`.
 - [webrtc]: Support six video resolutions: 1920x1080, 1280x720 and 640x360 (16:9), 1280x960, 640x480 and 320x240 (4:3).
 - [camera]: Advertise all six H.264 resolutions in `RateDistortionTradeOffPoints`, largest first, on Camera, VideoDoorbell and FloodlightCamera.
 - [snapshot]: Advertise all six JPEG resolutions in `SnapshotCapabilities` on Camera, VideoDoorbell, FloodlightCamera and SnapshotCamera.
@@ -51,9 +55,11 @@ If you like this project and find it useful, please consider giving it a star on
 - [camera]: Calculate width and height bounds independently for the selected codec at startup and during WebRTC allocation.
 - [camera]: Lower the default `MinViewportResolution` from 640x360 to 320x240 for Camera, FloodlightCamera and VideoDoorbell.
 - [camera]: Use the fixed stream or source aspect ratio for digital PTZ, including when zooming out from the minimum viewport.
+- [camera]: Camera and the camera children of VideoDoorbell and FloodlightCamera now omit `HardPrivacyModeOn` unless `hardPrivacyModeOn` is explicitly `false` or `true` (was always `false`).
+- [demoDevices]: Camera endpoint 1601 exposes `HardPrivacyModeOn` in both demo and CHIP test runs, initially `false`.
 - [tests]: Extend Vitest and Bun coverage for camera capabilities, WebRTC selection, snapshot scaling and digital PTZ.
 - [chip-test]: Update the WebRTC SFrame and deferred offer skip comments and the SFrame PICS note for Matter 1.6.1.
-- [docs]: Document camera resolution selection, persisted streams and dashboard behavior in the [camera guide](https://matterbridge.io/Camera.html).
+- [docs]: Document [camera feature defaults](https://matterbridge.io/Camera.html#camera-feature-defaults), resolution selection, persisted streams and dashboard behavior.
 - [frontend]: Bump `@types/react` to v.19.3.4.
 - [frontend]: Bump `react-router` to v.8.5.5.
 - [frontend]: Bump `vite` to v.8.4.4.
@@ -77,6 +83,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 - [core]: Prevent duplicate `_matterc._udp` advertisements when an uncommissioned node starts.
 - [camera]: Reset the `ReferenceCount` of the restored streams at startup, so a count saved while sessions were open no longer blocks deallocation.
+- [camera]: Reject `SnapshotStreamModify` without overlay fields with `INVALID_COMMAND` before checking the encoder.
+- [chip-test]: Patch `TC_AVSM_2_3` step 6 to require `DYNAMIC_CONSTRAINT_ERROR` for software snapshots per Matter 1.6.1.
 - [webrtc]: Prevent stale sessions and stream references when cleanup overlaps another offer, hangup or plugin shutdown.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>

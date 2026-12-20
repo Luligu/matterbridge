@@ -3,7 +3,7 @@
  * @description This file contains the CHIP test helpers of Matterbridge.
  * @author Luca Liguori
  * @created 2026-08-16
- * @version 1.1.1
+ * @version 1.1.2
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -33,6 +33,7 @@ import { BasicInformationServer } from '@matter/node/behaviors/basic-information
 import { BridgedDeviceBasicInformationServer } from '@matter/node/behaviors/bridged-device-basic-information';
 import { GeneralDiagnosticsServer } from '@matter/node/behaviors/general-diagnostics';
 import { BooleanStateConfiguration } from '@matter/types/clusters/boolean-state-configuration';
+import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { ClosureControl } from '@matter/types/clusters/closure-control';
 import { CommodityMetering } from '@matter/types/clusters/commodity-metering';
 import { CommodityPrice } from '@matter/types/clusters/commodity-price';
@@ -71,6 +72,7 @@ type ChipTestAppPipeCommand = {
   Name?: string;
   EndpointId?: number;
   NewState?: boolean;
+  Value?: boolean;
   Occupancy?: number;
   SensorFault?: number;
   SoilMoistureValue?: number;
@@ -1618,6 +1620,14 @@ async function handleChipTestAppPipeCommand(matterbridge: Matterbridge, command:
   }
 
   switch (command.Name) {
+    case 'SetHardPrivacyModeOn': {
+      if (typeof command.Value !== 'boolean' || !endpoint.hasAttributeServer(CameraAvStreamManagement, 'hardPrivacyModeOn')) {
+        matterbridge.log.warn(`Ignoring invalid SetHardPrivacyModeOn CHIP test app pipe command on endpoint ${endpointId}`);
+        return;
+      }
+      await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', command.Value, matterbridge.log);
+      return;
+    }
     case 'Reset': {
       if (!endpoint.behaviors.has(MatterbridgeRvcRunModeServer) || !endpoint.behaviors.has(MatterbridgeRvcOperationalStateServer)) {
         matterbridge.log.warn(`Ignoring RVC Reset CHIP test app pipe command on non-RVC endpoint ${endpointId}`);

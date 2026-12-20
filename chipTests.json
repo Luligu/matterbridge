@@ -15,6 +15,8 @@
     "*.cameraAvStreamManagement.allocatedAudioStreams",
     "*.cameraAvStreamManagement.allocatedSnapshotStreams",
     "*.cameraAvStreamManagement.streamUsagePriorities",
+    "*.cameraAvStreamManagement.softRecordingPrivacyModeEnabled",
+    "*.cameraAvStreamManagement.softLivestreamPrivacyModeEnabled",
     "*.cameraAvSettingsUserLevelManagement.dptzStreams",
     "*.cameraAvSettingsUserLevelManagement.mptzPresets",
     "*.cameraAvSettingsUserLevelManagement.mptzPosition"
@@ -45,6 +47,7 @@
     "TC_WEBRTCP_2_16.py",
     "TC_SMOKECO_2_1.py",
     "TC_SMOKECO_2_5.py",
+    "TC_AVSM_2_3.py",
     "TC_AVSM_StreamReuseRangeParams.py"
   ],
   "tests": [
@@ -3878,17 +3881,13 @@
       "name": "WebRtcTransportProvider SolicitOffer with the physical privacy switch on on Camera",
       "test": "TC_WEBRTCP_2_7.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/webrtc-transport-provider.pics", "--app-pipe /tmp/matterbridge-chip-test-app-pipe"],
-      "skip": true,
-      "comment": "Drives HardPrivacyModeOn through the app pipe with SetHardPrivacyModeOn, which handleChipTestAppPipeCommand() in chipTests.ts does not implement, so the write is logged and ignored and the SolicitOffer succeeds instead of failing. Unskip once that app-pipe command exists."
+      "args": ["--PICS /root/webrtc-transport-provider.pics", "--app-pipe /tmp/matterbridge-chip-test-app-pipe"]
     },
     {
       "name": "WebRtcTransportProvider SolicitOffer with SoftRecordingPrivacyModeEnabled on Camera",
       "test": "TC_WEBRTCP_2_8.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/webrtc-transport-provider.pics"],
-      "skip": true,
-      "comment": "Writes SoftRecordingPrivacyModeEnabled (AVSM 0x0013), which is mandatoryConform on the CameraAvStreamManagement PRIV feature. createDefaultCameraAvStreamManagementClusterServer() requires the behavior with Video, Audio, Snapshot and ImageControl only, so the attribute does not exist and the write fails. The test reads the FeatureMap but asserts the write succeeded instead of skipping, so the AVSM.S.A0013=0 PICS gate does not save it: pics_TC_* lists are metadata for get_test_info() and never auto-skip a test."
+      "args": ["--PICS /root/webrtc-transport-provider.pics"]
     },
     {
       "name": "WebRtcTransportProvider SolicitOffer ICEServers and ICETransportPolicy on Camera",
@@ -3919,16 +3918,13 @@
       "test": "TC_WEBRTCP_2_13.py",
       "endpoint": 1601,
       "args": ["--PICS /root/webrtc-transport-provider.pics", "--app-pipe /tmp/matterbridge-chip-test-app-pipe"],
-      "skip": true,
-      "comment": "Drives HardPrivacyModeOn through the app pipe with SetHardPrivacyModeOn, which handleChipTestAppPipeCommand() in chipTests.ts does not implement, so the write is logged and ignored and the ProvideOffer succeeds instead of failing. Unskip once that app-pipe command exists."
+      "resetBefore": true
     },
     {
       "name": "WebRtcTransportProvider ProvideOffer with SoftRecordingPrivacyModeEnabled on Camera",
       "test": "TC_WEBRTCP_2_14.py",
       "endpoint": 1601,
-      "args": ["--PICS /root/webrtc-transport-provider.pics"],
-      "skip": true,
-      "comment": "Writes SoftRecordingPrivacyModeEnabled (AVSM 0x0013), which is mandatoryConform on the CameraAvStreamManagement PRIV feature. createDefaultCameraAvStreamManagementClusterServer() requires the behavior with Video, Audio, Snapshot and ImageControl only, so the attribute does not exist and the write fails. See TC_WEBRTCP_2_8.py for why the AVSM.S.A0013=0 PICS gate does not skip it."
+      "args": ["--PICS /root/webrtc-transport-provider.pics"]
     },
     {
       "name": "WebRtcTransportProvider ProvideOffer OriginatingEndpointID storage on Camera",

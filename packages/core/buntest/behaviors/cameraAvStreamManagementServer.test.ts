@@ -332,8 +332,17 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     await expect(audioOnly.invokeBehaviorCommand(AV, 'setStreamPriorities', { streamPriorities: [StreamUsage.Recording, StreamUsage.LiveView] })).rejects.toThrow(priorityError);
   });
 
+  test('should validate snapshot overlay fields before checking the encoder', async () => {
+    const endpoint = new Camera('Camera Snapshot Modify', 'CAMERA-SNAPSHOT-MODIFY');
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    const modify = async (watermarkEnabled?: boolean): Promise<void> =>
+      endpoint.act(async (agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).snapshotStreamModify({ snapshotStreamId: 0, watermarkEnabled }));
+    await expect(modify()).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(modify(false)).rejects.toMatchObject({ code: Status.DynamicConstraintError });
+  });
+
   test('the default streams: no watermark or OSD, the full snapshot range, and none with the skip variable', async () => {
-    const plain = new Camera('Camera Default Stream Features', 'CAMERA-DEFAULT-STREAM-FEATURES');
+    const plain = new Camera('Camera Default Stream Features', 'CAMERA-DEFAULT-STREAM-FEATURES', { watermark: false, osd: false });
     expect(await addBridgedDevice(aggregator, plain, 0, 0, 0, 0)).toBeTruthy();
     expect(plain.getAttribute(AV.id, 'featureMap')).toMatchObject({ watermark: false, onScreenDisplay: false });
     const [videoStream] = streams(plain, 'allocatedVideoStreams');
@@ -403,6 +412,30 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     await expect(camera.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 0 })).resolves.toBeUndefined();
     await expect(camera.invokeBehaviorCommand(AV, 'audioStreamDeallocate', { audioStreamId: 0 })).resolves.toBeUndefined();
     await expect(camera.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: 0 })).resolves.toBeUndefined();
+  });
+
+  test('should block snapshots for hard or live privacy but allow recording privacy', async () => {
+    const endpoint = new Camera('Private Snapshot', 'PRIVATE-SNAPSHOT', {
+      hardPrivacyModeOn: true,
+      weriftOfferOptions: { offerVideo: true, offerAudio: false, videoSource: 'test', audioSource: 'none' },
+    });
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    const capture = async (snapshotStreamId: number | null): Promise<CameraAvStreamManagement.CaptureSnapshotResponse> =>
+      endpoint.act(async (agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).captureSnapshot({ snapshotStreamId, requestedResolution: { width: 640, height: 480 } }));
+    captureSnapshot.mockReset();
+    await expect(capture(99)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(capture(null)).rejects.toMatchObject({ code: Status.InvalidInState });
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { hardPrivacyModeOn: false, softLivestreamPrivacyModeEnabled: true });
+    await expect(capture(0)).rejects.toMatchObject({ code: Status.InvalidInState });
+    expect(captureSnapshot).not.toHaveBeenCalled();
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: false, softRecordingPrivacyModeEnabled: true });
+    captureSnapshot.mockResolvedValue({ data: Buffer.from('jpeg'), byteLength: 4, width: 640, height: 480, quality: 6, downgraded: false });
+    await expect(capture(null)).resolves.toMatchObject({ resolution: { width: 640, height: 480 } });
+    captureSnapshot.mockImplementationOnce(async () => {
+      await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+      return { data: Buffer.from('jpeg'), byteLength: 4, width: 640, height: 480, quality: 6, downgraded: false };
+    });
+    await expect(capture(null)).rejects.toMatchObject({ code: Status.InvalidInState });
   });
 
   test('captureSnapshot reads the WebRtcTransportProvider video source', async () => {
