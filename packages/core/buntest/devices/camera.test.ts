@@ -16,7 +16,7 @@ import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-strea
 import { Identify } from '@matter/types/clusters/identify';
 import { PowerSource } from '@matter/types/clusters/power-source';
 import { WebRtcTransportRequestor } from '@matter/types/clusters/web-rtc-transport-requestor';
-import { StreamUsage } from '@matter/types/globals';
+import { StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 import {
   addBridgedDevice,
   aggregator,
@@ -93,6 +93,11 @@ describe('Camera', () => {
     expect(device.getAttribute(CameraAvStreamManagement, 'streamUsagePriorities')).toEqual([StreamUsage.LiveView, StreamUsage.Recording]);
     expect(device.getAttribute(CameraAvStreamManagement, 'videoSensorParams')).toEqual({ sensorWidth: 1920, sensorHeight: 1080, maxFps: 60 });
     expect(device.getAttribute(CameraAvStreamManagement, 'viewport')).toEqual({ x1: 0, y1: 0, x2: 1920, y2: 1080 });
+    expect(device.getAttribute(CameraAvStreamManagement, 'statusLightEnabled')).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'statusLightBrightness')).toBe(ThreeLevelAuto.Auto);
+    expect(device.hasAttributeServer(CameraAvStreamManagement, 'nightVisionUsesInfrared')).toBe(false);
+    expect(device.hasAttributeServer(CameraAvStreamManagement, 'nightVision')).toBe(false);
+    expect(device.hasAttributeServer(CameraAvStreamManagement, 'nightVisionIllum')).toBe(false);
     // A default video stream is self-allocated on construction (see MatterbridgeCameraAvStreamManagementServer#initialize).
     expect(device.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining({ videoStreamId: 0, streamUsage: StreamUsage.LiveView })]);
   });
@@ -183,7 +188,7 @@ describe('Camera', () => {
         'cameraAvStreamManagement(0x551).softLivestreamPrivacyModeEnabled(0x14)=false',
         'cameraAvStreamManagement(0x551).softRecordingPrivacyModeEnabled(0x13)=false',
         'cameraAvStreamManagement(0x551).statusLightBrightness(0x28)=0',
-        'cameraAvStreamManagement(0x551).statusLightEnabled(0x27)=false',
+        'cameraAvStreamManagement(0x551).statusLightEnabled(0x27)=true',
         'cameraAvStreamManagement(0x551).streamUsagePriorities(0x12)=[ 3, 1 ]',
         'cameraAvStreamManagement(0x551).supportedStreamUsages(0xe)=[ 3, 1 ]',
         'cameraAvStreamManagement(0x551).videoSensorParams(0x2)={ sensorWidth: 1920, sensorHeight: 1080, maxFps: 60, maxHdrfps: undefined }',
@@ -215,6 +220,35 @@ describe('Camera', () => {
         'webRtcTransportProvider(0x553).generatedCommandList(0xfff8)=[ 1, 3 ]',
       ].toSorted(),
     );
+  });
+
+  it('should create a camera device with custom status light options', async () => {
+    const device = new Camera('Camera Status Light', 'CAMERA-STATUS-LIGHT', {
+      statusLightEnabled: false,
+      statusLightBrightness: ThreeLevelAuto.High,
+    });
+
+    expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
+    expect(device.getAttribute(CameraAvStreamManagement, 'statusLightEnabled')).toBe(false);
+    expect(device.getAttribute(CameraAvStreamManagement, 'statusLightBrightness')).toBe(ThreeLevelAuto.High);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'statusLightEnabled', true)).toBe(true);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'statusLightBrightness', ThreeLevelAuto.Low)).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'statusLightEnabled')).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'statusLightBrightness')).toBe(ThreeLevelAuto.Low);
+  });
+
+  it('should create a camera device with night vision enabled', async () => {
+    const device = new Camera('Camera Night Vision', 'CAMERA-NIGHT-VISION', { nightVision: true });
+
+    expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
+    expect(device.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ nightVision: true });
+    expect(device.getAttribute(CameraAvStreamManagement, 'nightVisionUsesInfrared')).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'nightVision')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
+    expect(device.getAttribute(CameraAvStreamManagement, 'nightVisionIllum')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'nightVision', CameraAvStreamManagement.TriStateAuto.On)).toBe(true);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'nightVisionIllum', CameraAvStreamManagement.TriStateAuto.Off)).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'nightVision')).toBe(CameraAvStreamManagement.TriStateAuto.On);
+    expect(device.getAttribute(CameraAvStreamManagement, 'nightVisionIllum')).toBe(CameraAvStreamManagement.TriStateAuto.Off);
   });
 
   it('should allow a physical switch without controller privacy controls', async () => {
@@ -301,6 +335,13 @@ describe('Camera', () => {
     expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'zoomMax')).toBe(10);
     expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 0, tilt: 0, zoom: 1 });
     expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'movementState')).toBe(CameraAvSettingsUserLevelManagement.PhysicalMovement.Idle);
+  });
+
+  it('should default all axes when the initial PTZ position is empty', async () => {
+    const device = new Camera('Camera Ptz Defaults', 'CAMERA-PTZ-DEFAULTS', { ptz: true, mptzPosition: {} });
+
+    expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
+    expect(device.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 0, tilt: 0, zoom: 1 });
   });
 
   it('should create a camera device with ptz enabled and custom pan, tilt and zoom ranges', async () => {

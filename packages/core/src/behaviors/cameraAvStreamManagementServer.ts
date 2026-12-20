@@ -944,8 +944,14 @@ export interface CameraAvStreamManagementClusterOptions {
   watermark?: boolean;
   /** Advertise on-screen display control. */
   osd?: boolean;
+  /** Advertise night vision control (NV). Default: false. */
+  nightVision?: boolean;
   /** Initial physical privacy state, omitted when no switch is present. */
   hardPrivacyModeOn?: boolean;
+  /** Indicates whether the status light is enabled. Default: true */
+  statusLightEnabled?: boolean;
+  /** Indicates the brightness level of the status light. Default: ThreeLevelAuto.Auto */
+  statusLightBrightness?: ThreeLevelAuto;
   /** Indicates the maximum size, in bytes, of the content buffer used for pre-roll, queued transmissions and metadata */
   maxContentBufferSize: number;
   /** Indicates the maximum network bandwidth, in bits per second, that the device would consume for the transmission of its media streams */
@@ -982,13 +988,27 @@ export interface CameraAvStreamManagementClusterOptions {
  * @returns {MatterbridgeEndpoint} The endpoint with the CameraAvStreamManagement cluster server created.
  */
 export function createDefaultCameraAvStreamManagementClusterServer(endpoint: MatterbridgeEndpoint, options: CameraAvStreamManagementClusterOptions): MatterbridgeEndpoint {
-  const { privacy = true, watermark = true, osd = true, hardPrivacyModeOn, ...attributes } = options;
+  const {
+    privacy = true,
+    watermark = true,
+    osd = true,
+    nightVision = false,
+    hardPrivacyModeOn,
+    statusLightEnabled = true,
+    statusLightBrightness = ThreeLevelAuto.Auto,
+    ...attributes
+  } = options;
   const state = {
     ...attributes,
     ...(privacy && { softRecordingPrivacyModeEnabled: false, softLivestreamPrivacyModeEnabled: false }),
     ...(hardPrivacyModeOn !== undefined && { hardPrivacyModeOn }),
-    statusLightEnabled: false,
-    statusLightBrightness: ThreeLevelAuto.Auto,
+    ...(nightVision && {
+      nightVisionUsesInfrared: true,
+      nightVision: CameraAvStreamManagement.TriStateAuto.Auto,
+      nightVisionIllum: CameraAvStreamManagement.TriStateAuto.Auto,
+    }),
+    statusLightEnabled,
+    statusLightBrightness,
     allocatedVideoStreams: [],
     allocatedAudioStreams: [],
     allocatedSnapshotStreams: [],
@@ -1010,6 +1030,7 @@ export function createDefaultCameraAvStreamManagementClusterServer(endpoint: Mat
       ...(privacy ? [CameraAvStreamManagement.Feature.Privacy] : []),
       ...(watermark ? [CameraAvStreamManagement.Feature.Watermark] : []),
       ...(osd ? [CameraAvStreamManagement.Feature.OnScreenDisplay] : []),
+      ...(nightVision ? [CameraAvStreamManagement.Feature.NightVision] : []),
     ),
     state,
   );

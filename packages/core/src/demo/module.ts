@@ -57,6 +57,7 @@ import { RvcCleanMode } from '@matter/types/clusters/rvc-clean-mode';
 import { RvcRunMode } from '@matter/types/clusters/rvc-run-mode';
 import { Thermostat } from '@matter/types/clusters/thermostat';
 import { EndpointNumber } from '@matter/types/datatype';
+import { ThreeLevelAuto } from '@matter/types/globals';
 import type { PlatformConfig, PlatformMatterbridge, PlatformSchema } from '@matterbridge/types';
 import { getErrorMessage } from '@matterbridge/utils/error';
 import type { AnsiLogger } from 'node-ansi-logger';
@@ -1143,8 +1144,13 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   ep = new Camera('Camera', 'CAMERA-16-01', {
     id: 'Camera',
     number: EndpointNumber(16_01),
-    // The simulated physical switch starts off in both demo and CHIP test runs.
+    privacy: true,
+    watermark: true,
+    osd: true,
+    nightVision: true,
     hardPrivacyModeOn: false,
+    statusLightEnabled: true,
+    statusLightBrightness: ThreeLevelAuto.Auto,
     weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', audioSource: 'test' },
   });
   await registerDevice(ep, 'Camera', 'CAMERA-16-01');

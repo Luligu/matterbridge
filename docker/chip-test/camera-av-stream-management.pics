@@ -1,8 +1,9 @@
 # Camera endpoint 1601: Camera and MatterbridgeCameraAvStreamManagementServer.
-# Matter 1.6.1 feature map, privacy attributes and stream overlay controls.
+# Matter 1.6.1 feature map, attributes and commands exposed by ep 1601 in packages/core/src/demo/module.ts.
 PICS_SDK_CI_ONLY=1
 AVSM.S=1
 AVSM.C=0
+# Features
 AVSM.S.F00=1 # Audio
 AVSM.S.F01=1 # Video
 AVSM.S.F02=1 # Snapshot
@@ -13,16 +14,66 @@ AVSM.S.F06=1 # Watermark
 AVSM.S.F07=1 # OnScreenDisplay
 AVSM.S.F08=0 # LocalStorage
 AVSM.S.F09=0 # HighDynamicRange
-AVSM.S.F0A=0 # NightVision
+AVSM.S.F0A=1 # NightVision
 # TC_AVSM_2_18 through TC_AVSM_2_21 use these aliases instead of the numeric feature keys.
 AVSM.S.F_VDO=1 # Video
 AVSM.S.F_ADO=1 # Audio
 AVSM.S.F_SNP=1 # Snapshot
+# Attributes
+AVSM.S.A0000=1 # MaxConcurrentEncoders
+AVSM.S.A0001=1 # MaxEncodedPixelRate
+AVSM.S.A0002=1 # VideoSensorParams
+AVSM.S.A0003=1 # NightVisionUsesInfrared
+AVSM.S.A0004=1 # MinViewportResolution
+AVSM.S.A0005=1 # RateDistortionTradeOffPoints
+AVSM.S.A0006=1 # MaxContentBufferSize
+AVSM.S.A0007=1 # MicrophoneCapabilities
+AVSM.S.A0008=0 # SpeakerCapabilities (SPKR only)
+AVSM.S.A0009=0 # TwoWayTalkSupport (SPKR only)
+AVSM.S.A000A=1 # SnapshotCapabilities
+AVSM.S.A000B=1 # MaxNetworkBandwidth
+AVSM.S.A000C=1 # CurrentFrameRate
+AVSM.S.A000D=0 # HDRModeEnabled (HDR only)
+AVSM.S.A000E=1 # SupportedStreamUsages
 AVSM.S.A000F=1 # AllocatedVideoStreams
 AVSM.S.A0010=1 # AllocatedAudioStreams
 AVSM.S.A0011=1 # AllocatedSnapshotStreams
+AVSM.S.A0012=1 # StreamUsagePriorities
 AVSM.S.A0013=1 # SoftRecordingPrivacyModeEnabled
 AVSM.S.A0014=1 # SoftLivestreamPrivacyModeEnabled
 AVSM.S.A0015=1 # HardPrivacyModeOn simulated by the CHIP test app pipe
+AVSM.S.A0016=1 # NightVision
+AVSM.S.A0017=1 # NightVisionIllum
+AVSM.S.A0018=1 # Viewport
+AVSM.S.A0019=0 # SpeakerMuted (SPKR only)
+AVSM.S.A001A=0 # SpeakerVolumeLevel (SPKR only)
+AVSM.S.A001B=0 # SpeakerMaxLevel (SPKR only)
+AVSM.S.A001C=0 # SpeakerMinLevel (SPKR only)
+AVSM.S.A001D=1 # MicrophoneMuted
+AVSM.S.A001E=1 # MicrophoneVolumeLevel
+AVSM.S.A001F=1 # MicrophoneMaxLevel
+AVSM.S.A0020=1 # MicrophoneMinLevel
+AVSM.S.A0021=1 # MicrophoneAGCEnabled
+AVSM.S.A0022=1 # ImageRotation
+AVSM.S.A0023=1 # ImageFlipHorizontal
+AVSM.S.A0024=1 # ImageFlipVertical
+AVSM.S.A0025=0 # LocalVideoRecordingEnabled (STOR only)
+AVSM.S.A0026=0 # LocalSnapshotRecordingEnabled (STOR only)
+AVSM.S.A0027=1 # StatusLightEnabled
+AVSM.S.A0028=1 # StatusLightBrightness
+AVSM.S.A0029=0 # ImageRotationDiscreteAngles (mutually exclusive with ImageRotation)
+# Commands
+AVSM.S.C00.Rsp=1 # AudioStreamAllocate
+AVSM.S.C01.Tx=1 # AudioStreamAllocateResponse
+AVSM.S.C02.Rsp=1 # AudioStreamDeallocate
+AVSM.S.C03.Rsp=1 # VideoStreamAllocate
+AVSM.S.C04.Tx=1 # VideoStreamAllocateResponse
 AVSM.S.C05.Rsp=1 # VideoStreamModify
+AVSM.S.C06.Rsp=1 # VideoStreamDeallocate
+AVSM.S.C07.Rsp=1 # SnapshotStreamAllocate
+AVSM.S.C08.Tx=1 # SnapshotStreamAllocateResponse
 AVSM.S.C09.Rsp=1 # SnapshotStreamModify
+AVSM.S.C0A.Rsp=1 # SnapshotStreamDeallocate
+AVSM.S.C0B.Rsp=1 # SetStreamPriorities
+AVSM.S.C0C.Rsp=1 # CaptureSnapshot
+AVSM.S.C0D.Tx=1 # CaptureSnapshotResponse

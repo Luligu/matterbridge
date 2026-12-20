@@ -26,7 +26,7 @@
 import type { CameraAvSettingsUserLevelManagement } from '@matter/types/clusters/camera-av-settings-user-level-management';
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { Identify } from '@matter/types/clusters/identify';
-import { StreamUsage, type Viewport } from '@matter/types/globals';
+import { StreamUsage, ThreeLevelAuto, type Viewport } from '@matter/types/globals';
 
 // Matterbridge
 import { createDefaultCameraAvSettingsUserLevelManagementClusterServer } from '../behaviors/cameraAvSettingsUserLevelManagementServer.js';
@@ -41,7 +41,7 @@ import type { MatterbridgeEndpointOptions } from '../matterbridgeEndpointTypes.j
 /**
  * Options for configuring a {@link Camera} instance.
  *
- * The CameraAvStreamManagement Video, Audio, Snapshot, ImageControl and optional Privacy, Watermark and OnScreenDisplay features, the optional mechanical PTZ
+ * The CameraAvStreamManagement Video, Audio, Snapshot, ImageControl and optional Privacy, Watermark, OnScreenDisplay and NightVision features, the optional mechanical PTZ
  * CameraAvSettingsUserLevelManagement cluster and the WebRtcTransportProvider cluster are implemented, together with
  * the WebRtcTransportRequestor client used to invoke Offer, Answer, ICECandidates and End on the peer.
  */
@@ -63,8 +63,14 @@ export interface CameraOptions extends MatterbridgeEndpointOptions {
   watermark?: boolean;
   /** Expose on-screen display control on video and snapshot streams. Default: true. */
   osd?: boolean;
+  /** Expose night vision controls (NV). Default: false. */
+  nightVision?: boolean;
   /** Initial physical privacy switch state. Omit to leave out the read-only attribute, independent of PRIV. */
   hardPrivacyModeOn?: boolean;
+  /** Indicates whether the status light is enabled. Default: true */
+  statusLightEnabled?: boolean;
+  /** Indicates the brightness level of the status light. Default: ThreeLevelAuto.Auto */
+  statusLightBrightness?: ThreeLevelAuto;
 
   /** Indicates the maximum size, in bytes, of the content buffer used for pre-roll, queued transmissions and metadata */
   maxContentBufferSize?: number;
@@ -103,7 +109,7 @@ export interface CameraOptions extends MatterbridgeEndpointOptions {
   tiltMax?: number;
   /** Indicates the maximum value for the mechanical zoom */
   zoomMax?: number;
-  /** Indicates the initial mechanical pan, tilt and zoom position */
+  /** Initial mechanical position. Omitted axes default to 0° pan, 0° tilt and 1× zoom. */
   mptzPosition?: CameraAvSettingsUserLevelManagement.Mptz;
   /** Indicates the maximum number of presets for the mechanical pan, tilt and zoom */
   maxPresets?: number;
@@ -133,7 +139,10 @@ export class Camera extends MatterbridgeEndpoint {
    *  - privacy: true
    *  - watermark: true
    *  - osd: true
+   *  - nightVision: false
    *  - hardPrivacyModeOn: undefined
+   *  - statusLightEnabled: true
+   *  - statusLightBrightness: ThreeLevelAuto.Auto
    *  - maxContentBufferSize: 4194304 (4 MB)
    *  - maxNetworkBandwidth: 10000000 (10 Mbps)
    *  - supportedStreamUsages: [StreamUsage.LiveView, StreamUsage.Recording]
@@ -170,7 +179,10 @@ export class Camera extends MatterbridgeEndpoint {
       privacy = true,
       watermark = true,
       osd = true,
+      nightVision = false,
       hardPrivacyModeOn,
+      statusLightEnabled = true,
+      statusLightBrightness = ThreeLevelAuto.Auto,
       maxContentBufferSize = 4_194_304,
       maxNetworkBandwidth = 10_000_000,
       supportedStreamUsages = [StreamUsage.LiveView, StreamUsage.Recording],
@@ -203,7 +215,7 @@ export class Camera extends MatterbridgeEndpoint {
       tiltMin = -20,
       tiltMax = 90,
       zoomMax = 10,
-      mptzPosition = { pan: 0, tilt: 0, zoom: 1 },
+      mptzPosition = {},
       maxPresets = 5,
       weriftOfferOptions,
       id,
@@ -237,7 +249,10 @@ export class Camera extends MatterbridgeEndpoint {
       privacy,
       watermark,
       osd,
+      nightVision,
       hardPrivacyModeOn,
+      statusLightEnabled,
+      statusLightBrightness,
       maxContentBufferSize,
       maxNetworkBandwidth,
       supportedStreamUsages,

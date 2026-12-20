@@ -378,14 +378,32 @@ or <code>FloodlightCamera</code>. Enabling a Camera AV Stream Management feature
 <td><code>OnScreenDisplay</code>: <code>OSDEnabled</code> is false on default streams.</td>
 </tr>
 <tr>
+<td><code>nightVision</code></td>
+<td><code>false</code></td>
+<td><code>NightVision</code> (NV) is omitted. When <code>true</code>, <code>NightVisionUsesInfrared</code> is <code>true</code> and <code>NightVision</code> / <code>NightVisionIllum</code> start at <code>Auto</code>.</td>
+</tr>
+<tr>
 <td><code>hardPrivacyModeOn</code></td>
 <td><code>undefined</code></td>
 <td>The read-only <code>HardPrivacyModeOn</code> attribute is absent.</td>
 </tr>
+<tr>
+<td><code>statusLightEnabled</code></td>
+<td><code>true</code></td>
+<td>The status light is enabled (<code>StatusLightEnabled</code>).</td>
+</tr>
+<tr>
+<td><code>statusLightBrightness</code></td>
+<td><code>ThreeLevelAuto.Auto</code></td>
+<td>The status light brightness is <code>Auto</code> (<code>StatusLightBrightness</code>).</td>
+</tr>
 </tbody></table>
 <p>Set <code>privacy</code>, <code>watermark</code> or <code>osd</code> to <code>false</code> to omit that feature independently.
-<strong>Demo endpoint 1601</strong> explicitly sets <code>hardPrivacyModeOn: false</code> in both normal and CHIP test runs,
+<strong>Demo endpoint 1601</strong> explicitly sets <code>hardPrivacyModeOn: false</code> and <code>nightVision: true</code> in both normal and CHIP test runs,
 so the simulated switch is present and starts off. The CHIP test app pipe can toggle it.</p>
+<p>Set <code>ptz: true</code> to enable pan, tilt and zoom. Each omitted axis in <code>mptzPosition</code> uses its own default.
+For example, <code>mptzPosition: { pan: 10 }</code> starts at 10° pan, 0° tilt and 1× zoom.
+Omitting <code>mptzPosition</code> or passing <code>{}</code> starts at 0° pan, 0° tilt and 1× zoom.</p>
 <h2 id="watermark-and-on-screen-display">Watermark and on-screen display</h2>
 <p>Controllers can request overlays when allocating video and snapshot streams. <code>VideoStreamModify</code> changes
 only the supplied settings. <code>SnapshotStreamModify</code> returns <code>INVALID_COMMAND</code> if both <code>WatermarkEnabled</code>

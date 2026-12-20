@@ -164,6 +164,8 @@
 <li>[snapshot]: Advertise all six JPEG resolutions in <code>SnapshotCapabilities</code> on Camera, VideoDoorbell, FloodlightCamera and SnapshotCamera.</li>
 <li>[webrtc]: Release streams and send <code>End</code> on DTLS failure, 5 seconds after DTLS closes without <code>EndSession</code>, or after 30 seconds without connecting.</li>
 <li>[webrtc]: Allow 5 seconds for an established ICE connection to recover from failure before ending the session with <code>MediaTimeout</code>.</li>
+<li>[camera]: Add <code>statusLightEnabled</code> (default <code>true</code>, was <code>false</code>) and <code>statusLightBrightness</code> (default <code>ThreeLevelAuto.Auto</code>) to <code>CameraOptions</code> and <code>CameraAvStreamManagementClusterOptions</code>.</li>
+<li>[camera]: Add optional <code>nightVision</code> option (default <code>false</code>) to <code>CameraOptions</code> and <code>CameraAvStreamManagementClusterOptions</code> (<code>NightVisionUsesInfrared: true</code>, <code>NightVision: Auto</code>, <code>NightVisionIllum: Auto</code>), enabled on demo endpoint 1601.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
@@ -181,6 +183,7 @@
 <li>[demoDevices]: Camera endpoint 1601 exposes <code>HardPrivacyModeOn</code> in both demo and CHIP test runs, initially <code>false</code>.</li>
 <li>[tests]: Extend Vitest and Bun coverage for camera capabilities, WebRTC selection, snapshot scaling and digital PTZ.</li>
 <li>[chip-test]: Update the WebRTC SFrame and deferred offer skip comments and the SFrame PICS note for Matter 1.6.1.</li>
+<li>[chip-test]: Sync camera PICS files (AVSM, AVSUM, WEBRTCP and root-camera) with all features, attributes and commands exposed by the demo endpoints.</li>
 <li>[docs]: Document <a href="https://matterbridge.io/Camera.html#camera-feature-defaults">camera feature defaults</a>, resolution selection, persisted streams and dashboard behavior.</li>
 <li>[frontend]: Bump <code>@types/react</code> to v.19.3.4.</li>
 <li>[frontend]: Bump <code>react-router</code> to v.8.5.5.</li>
@@ -208,6 +211,8 @@
 <li>[camera]: Reject <code>SnapshotStreamModify</code> without overlay fields with <code>INVALID_COMMAND</code> before checking the encoder.</li>
 <li>[chip-test]: Patch <code>TC_AVSM_2_3</code> step 6 to require <code>DYNAMIC_CONSTRAINT_ERROR</code> for software snapshots per Matter 1.6.1.</li>
 <li>[webrtc]: Prevent stale sessions and stream references when cleanup overlaps another offer, hangup or plugin shutdown.</li>
+<li>[camera]: Wire <code>cameraOptions.ptz</code> and its PTZ options onto the Camera child endpoint of <code>FloodlightCamera</code> and <code>VideoDoorbell</code>.</li>
+<li>[camera]: Default missing axes in <code>mptzPosition</code> so cameras initialize with partial or empty PTZ positions.</li>
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3118-2026-12-18">[3.11.8] - 2026-12-18</h2>

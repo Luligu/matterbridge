@@ -42,6 +42,8 @@ If you like this project and find it useful, please consider giving it a star on
 - [snapshot]: Advertise all six JPEG resolutions in `SnapshotCapabilities` on Camera, VideoDoorbell, FloodlightCamera and SnapshotCamera.
 - [webrtc]: Release streams and send `End` on DTLS failure, 5 seconds after DTLS closes without `EndSession`, or after 30 seconds without connecting.
 - [webrtc]: Allow 5 seconds for an established ICE connection to recover from failure before ending the session with `MediaTimeout`.
+- [camera]: Add `statusLightEnabled` (default `true`, was `false`) and `statusLightBrightness` (default `ThreeLevelAuto.Auto`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions`.
+- [camera]: Add optional `nightVision` option (default `false`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions` (`NightVisionUsesInfrared: true`, `NightVision: Auto`, `NightVisionIllum: Auto`), enabled on demo endpoint 1601.
 
 ### Changed
 
@@ -59,6 +61,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [demoDevices]: Camera endpoint 1601 exposes `HardPrivacyModeOn` in both demo and CHIP test runs, initially `false`.
 - [tests]: Extend Vitest and Bun coverage for camera capabilities, WebRTC selection, snapshot scaling and digital PTZ.
 - [chip-test]: Update the WebRTC SFrame and deferred offer skip comments and the SFrame PICS note for Matter 1.6.1.
+- [chip-test]: Sync camera PICS files (AVSM, AVSUM, WEBRTCP and root-camera) with all features, attributes and commands exposed by the demo endpoints.
 - [docs]: Document [camera feature defaults](https://matterbridge.io/Camera.html#camera-feature-defaults), resolution selection, persisted streams and dashboard behavior.
 - [frontend]: Bump `@types/react` to v.19.3.4.
 - [frontend]: Bump `react-router` to v.8.5.5.
@@ -86,6 +89,8 @@ If you like this project and find it useful, please consider giving it a star on
 - [camera]: Reject `SnapshotStreamModify` without overlay fields with `INVALID_COMMAND` before checking the encoder.
 - [chip-test]: Patch `TC_AVSM_2_3` step 6 to require `DYNAMIC_CONSTRAINT_ERROR` for software snapshots per Matter 1.6.1.
 - [webrtc]: Prevent stale sessions and stream references when cleanup overlaps another offer, hangup or plugin shutdown.
+- [camera]: Wire `cameraOptions.ptz` and its PTZ options onto the Camera child endpoint of `FloodlightCamera` and `VideoDoorbell`.
+- [camera]: Default missing axes in `mptzPosition` so cameras initialize with partial or empty PTZ positions.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

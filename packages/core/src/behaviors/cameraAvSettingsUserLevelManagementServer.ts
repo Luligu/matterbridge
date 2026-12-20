@@ -656,7 +656,7 @@ export interface CameraAvSettingsUserLevelManagementClusterOptions {
   tiltMax: number;
   /** Indicates the maximum value for the mechanical zoom */
   zoomMax: number;
-  /** Indicates the initial mechanical pan, tilt and zoom position */
+  /** Initial mechanical position. Omitted axes default to 0° pan, 0° tilt and 1× zoom. */
   mptzPosition: CameraAvSettingsUserLevelManagement.Mptz;
   /** Indicates the maximum number of presets for the mechanical pan, tilt and zoom */
   maxPresets: number;
@@ -686,6 +686,12 @@ export function createDefaultCameraAvSettingsUserLevelManagementClusterServer(
     ),
     {
       ...options,
+      // Matter 1.6.1 Application Cluster § 11.3.5.3 requires all three fields when all mechanical axes are enabled.
+      mptzPosition: {
+        pan: options.mptzPosition.pan ?? 0,
+        tilt: options.mptzPosition.tilt ?? 0,
+        zoom: options.mptzPosition.zoom ?? 1,
+      },
       movementState: CameraAvSettingsUserLevelManagement.PhysicalMovement.Idle,
       // Matter 1.6.1 Application Cluster § 11.3.6.3: MPTZPresets is a nonVolatile list, so it starts empty and is populated by MPTZSavePreset.
       mptzPresets: [],

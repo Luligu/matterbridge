@@ -26,11 +26,12 @@
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { Identify } from '@matter/types/clusters/identify';
 import type { EndpointNumber } from '@matter/types/datatype';
-import { type Semtag, StreamUsage } from '@matter/types/globals';
+import { type Semtag, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 // @matterbridge
 import { fireAndForget } from '@matterbridge/utils';
 
 // Matterbridge
+import { createDefaultCameraAvSettingsUserLevelManagementClusterServer } from '../behaviors/cameraAvSettingsUserLevelManagementServer.js';
 import { createDefaultCameraAvStreamManagementClusterServer } from '../behaviors/cameraAvStreamManagementServer.js';
 import { addWebRtcTransportRequestorClient } from '../behaviors/clients.js';
 import { createDefaultWebRtcTransportProviderClusterServer } from '../behaviors/webRtcTransportProviderServer.js';
@@ -139,7 +140,10 @@ export class FloodlightCamera extends MatterbridgeEndpoint {
       privacy = true,
       watermark = true,
       osd = true,
+      nightVision = false,
       hardPrivacyModeOn,
+      statusLightEnabled = true,
+      statusLightBrightness = ThreeLevelAuto.Auto,
       maxContentBufferSize = 4_194_304,
       maxNetworkBandwidth = 10_000_000,
       supportedStreamUsages = [StreamUsage.LiveView, StreamUsage.Recording],
@@ -168,6 +172,14 @@ export class FloodlightCamera extends MatterbridgeEndpoint {
         { resolution: { width: 1920, height: 1080 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
       ],
       weriftOfferOptions,
+      ptz = false,
+      panMin = -170,
+      panMax = 170,
+      tiltMin = -20,
+      tiltMax = 90,
+      zoomMax = 10,
+      mptzPosition = {},
+      maxPresets = 5,
       number: cameraNumber,
       tagList: cameraTagList = [],
     } = cameraOptions;
@@ -181,7 +193,10 @@ export class FloodlightCamera extends MatterbridgeEndpoint {
       privacy,
       watermark,
       osd,
+      nightVision,
       hardPrivacyModeOn,
+      statusLightEnabled,
+      statusLightBrightness,
       maxContentBufferSize,
       maxNetworkBandwidth,
       supportedStreamUsages,
@@ -196,6 +211,7 @@ export class FloodlightCamera extends MatterbridgeEndpoint {
       microphoneCapabilities,
       snapshotCapabilities,
     });
+    if (ptz) createDefaultCameraAvSettingsUserLevelManagementClusterServer(cameraChild, { panMin, panMax, tiltMin, tiltMax, zoomMax, mptzPosition, maxPresets });
     createDefaultWebRtcTransportProviderClusterServer(cameraChild, weriftOfferOptions);
     addWebRtcTransportRequestorClient(cameraChild);
     cameraChild.addRequiredClusters();

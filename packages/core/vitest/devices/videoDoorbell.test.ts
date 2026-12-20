@@ -10,6 +10,7 @@ const MATTER_CREATE_ONLY = true;
 
 import { ChimeClient } from '@matter/node/behaviors/chime';
 import { WebRtcTransportRequestorClient } from '@matter/node/behaviors/web-rtc-transport-requestor';
+import { CameraAvSettingsUserLevelManagement } from '@matter/types/clusters/camera-av-settings-user-level-management';
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { Chime } from '@matter/types/clusters/chime';
 import { FixedLabel } from '@matter/types/clusters/fixed-label';
@@ -18,7 +19,7 @@ import { PowerSource } from '@matter/types/clusters/power-source';
 import { Switch } from '@matter/types/clusters/switch';
 import { WebRtcTransportRequestor } from '@matter/types/clusters/web-rtc-transport-requestor';
 import { EndpointNumber } from '@matter/types/datatype';
-import { Namespace, StreamUsage } from '@matter/types/globals';
+import { Namespace, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 import {
   addBridgedDevice,
   aggregator,
@@ -87,6 +88,7 @@ describe('VideoDoorbell', () => {
     expect(cameraChild).toBeDefined();
     expect(cameraChild?.hasClusterServer(Identify.id)).toBeFalsy();
     expect(cameraChild?.hasClusterServer(CameraAvStreamManagement.id)).toBeTruthy();
+    expect(cameraChild?.hasClusterServer(CameraAvSettingsUserLevelManagement.id)).toBeFalsy();
 
     // The required WebRtcTransportRequestor client cluster is added automatically on the Camera child endpoint and
     // should not trigger a "no client behavior found" warning.
@@ -257,7 +259,7 @@ describe('VideoDoorbell', () => {
         'cameraAvStreamManagement(0x551).softLivestreamPrivacyModeEnabled(0x14)=false',
         'cameraAvStreamManagement(0x551).softRecordingPrivacyModeEnabled(0x13)=false',
         'cameraAvStreamManagement(0x551).statusLightBrightness(0x28)=0',
-        'cameraAvStreamManagement(0x551).statusLightEnabled(0x27)=false',
+        'cameraAvStreamManagement(0x551).statusLightEnabled(0x27)=true',
         'cameraAvStreamManagement(0x551).streamUsagePriorities(0x12)=[ 3, 1 ]',
         'cameraAvStreamManagement(0x551).supportedStreamUsages(0xe)=[ 3, 1 ]',
         'cameraAvStreamManagement(0x551).videoSensorParams(0x2)={ sensorWidth: 1920, sensorHeight: 1080, maxFps: 60, maxHdrfps: undefined }',
@@ -464,5 +466,81 @@ describe('VideoDoorbell', () => {
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
     const cameraChild = device.getChildEndpointById('Camera');
     expect(cameraChild?.stateOf(MatterbridgeWebRtcTransportProviderServer).weriftOfferOptions).toEqual(weriftOfferOptions);
+  });
+
+  it('should create a video doorbell device with ptz enabled on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Ptz', 'VIDEO-DOORBELL-PTZ', { cameraOptions: { ptz: true } });
+    const cameraChild = device.getChildEndpointById('Camera');
+    expect(cameraChild?.hasClusterServer(CameraAvSettingsUserLevelManagement.id)).toBeTruthy();
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMin')).toBe(-170);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMax')).toBe(170);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMin')).toBe(-20);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMax')).toBe(90);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'zoomMax')).toBe(10);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 0, tilt: 0, zoom: 1 });
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'maxPresets')).toBe(5);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'movementState')).toBe(CameraAvSettingsUserLevelManagement.PhysicalMovement.Idle);
+  });
+
+  it('should default pan when only tilt and zoom are set on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Ptz Defaults', 'VIDEO-DOORBELL-PTZ-DEFAULTS', { cameraOptions: { ptz: true, mptzPosition: { tilt: -5, zoom: 3 } } });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 0, tilt: -5, zoom: 3 });
+  });
+
+  it('should create a video doorbell device with ptz enabled and custom ranges on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Ptz Custom', 'VIDEO-DOORBELL-PTZ-CUSTOM', {
+      cameraOptions: {
+        ptz: true,
+        panMin: -90,
+        panMax: 90,
+        tiltMin: -10,
+        tiltMax: 45,
+        zoomMax: 4,
+        mptzPosition: { pan: 10, tilt: 5, zoom: 2 },
+        maxPresets: 8,
+      },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMin')).toBe(-90);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMax')).toBe(90);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMin')).toBe(-10);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMax')).toBe(45);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'zoomMax')).toBe(4);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 10, tilt: 5, zoom: 2 });
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'maxPresets')).toBe(8);
+  });
+
+  it('should create a video doorbell device with custom status light options on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Status Light', 'VIDEO-DOORBELL-STATUS-LIGHT', {
+      cameraOptions: {
+        statusLightEnabled: false,
+        statusLightBrightness: ThreeLevelAuto.Low,
+      },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'statusLightEnabled')).toBe(false);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'statusLightBrightness')).toBe(ThreeLevelAuto.Low);
+  });
+
+  it('should create a video doorbell device with night vision enabled on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Night Vision', 'VIDEO-DOORBELL-NIGHT-VISION', {
+      cameraOptions: { nightVision: true },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ nightVision: true });
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVisionUsesInfrared')).toBe(true);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVision')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVisionIllum')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
   });
 });

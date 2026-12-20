@@ -254,16 +254,23 @@ they rely only on the outbound direction, which stays allowed under Public.
 Pass these options directly to `Camera` or under `cameraOptions` for the camera child of `VideoDoorbell`
 or `FloodlightCamera`. Enabling a Camera AV Stream Management feature exposes its controls, not an active setting.
 
-| Option              | Default     | Initial state                                                  |
-| ------------------- | ----------- | -------------------------------------------------------------- |
-| `privacy`           | `true`      | `Privacy` (PRIV): both writable soft privacy controls are off. |
-| `watermark`         | `true`      | `Watermark`: `WatermarkEnabled` is false on default streams.   |
-| `osd`               | `true`      | `OnScreenDisplay`: `OSDEnabled` is false on default streams.   |
-| `hardPrivacyModeOn` | `undefined` | The read-only `HardPrivacyModeOn` attribute is absent.         |
+| Option                  | Default               | Initial state                                                                                                                           |
+| ----------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `privacy`               | `true`                | `Privacy` (PRIV): both writable soft privacy controls are off.                                                                          |
+| `watermark`             | `true`                | `Watermark`: `WatermarkEnabled` is false on default streams.                                                                            |
+| `osd`                   | `true`                | `OnScreenDisplay`: `OSDEnabled` is false on default streams.                                                                            |
+| `nightVision`           | `false`               | `NightVision` (NV) is omitted. When `true`, `NightVisionUsesInfrared` is `true` and `NightVision` / `NightVisionIllum` start at `Auto`. |
+| `hardPrivacyModeOn`     | `undefined`           | The read-only `HardPrivacyModeOn` attribute is absent.                                                                                  |
+| `statusLightEnabled`    | `true`                | The status light is enabled (`StatusLightEnabled`).                                                                                     |
+| `statusLightBrightness` | `ThreeLevelAuto.Auto` | The status light brightness is `Auto` (`StatusLightBrightness`).                                                                        |
 
 Set `privacy`, `watermark` or `osd` to `false` to omit that feature independently.
-**Demo endpoint 1601** explicitly sets `hardPrivacyModeOn: false` in both normal and CHIP test runs,
+**Demo endpoint 1601** explicitly sets `hardPrivacyModeOn: false` and `nightVision: true` in both normal and CHIP test runs,
 so the simulated switch is present and starts off. The CHIP test app pipe can toggle it.
+
+Set `ptz: true` to enable pan, tilt and zoom. Each omitted axis in `mptzPosition` uses its own default.
+For example, `mptzPosition: { pan: 10 }` starts at 10° pan, 0° tilt and 1× zoom.
+Omitting `mptzPosition` or passing `{}` starts at 0° pan, 0° tilt and 1× zoom.
 
 ## Watermark and on-screen display
 

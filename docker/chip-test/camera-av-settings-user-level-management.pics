@@ -1,12 +1,33 @@
 # PTZ Camera endpoint 16011: Camera and MatterbridgeCameraAvSettingsUserLevelManagementServer.
-# These are the PICS gates consumed by the AVSUM Python tests; other capabilities
-# are checked against the live FeatureMap and AttributeList.
+# Matter 1.6.1 feature map, attributes and commands exposed by ep 16011 in packages/core/src/demo/module.ts.
 PICS_SDK_CI_ONLY=1
 AVSUM.S=1
 AVSUM.C=0
+# Features
 AVSUM.S.F00=1 # DigitalPTZ
 AVSUM.S.F01=1 # MechanicalPan
 AVSUM.S.F02=1 # MechanicalTilt
 AVSUM.S.F03=1 # MechanicalZoom
 AVSUM.S.F04=1 # MechanicalPresets
+# Attributes
+AVSUM.S.A0000=1 # MPTZPosition
+AVSUM.S.A0001=1 # MaxPresets
+AVSUM.S.A0002=1 # MPTZPresets
+AVSUM.S.A0003=1 # DPTZStreams
+AVSUM.S.A0004=1 # ZoomMax
+AVSUM.S.A0005=1 # TiltMin
+AVSUM.S.A0006=1 # TiltMax
+AVSUM.S.A0007=1 # PanMin
+AVSUM.S.A0008=1 # PanMax
+AVSUM.S.A0009=1 # MovementState
+# Commands
+AVSUM.S.C00.Rsp=1 # MPTZSetPosition
+AVSUM.S.C01.Rsp=1 # MPTZRelativeMove
+AVSUM.S.C02.Rsp=1 # MPTZMoveToPreset
+AVSUM.S.C03.Rsp=1 # MPTZSavePreset
+AVSUM.S.C04.Rsp=1 # MPTZRemovePreset
+AVSUM.S.C05.Rsp=1 # DPTZSetViewport
+AVSUM.S.C06.Rsp=1 # DPTZRelativeMove
+# Companion CameraAvStreamManagement server on endpoint 16011 (used by TC_AVSUM_2_7 and TC_AVSUM_2_8).
 AVSM.S=1
+AVSM.S.F01=1 # Video
