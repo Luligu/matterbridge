@@ -87,6 +87,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Fixed
 
+- [dgram]: Rejoin additional multicast groups after network interface changes.
+- [dgram]: Rejoin multicast groups and reselect the outgoing interface when an IPv4 address moves to another interface.
 - [core]: Prevent duplicate `_matterc._udp` advertisements when an uncommissioned node starts.
 - [camera]: Reset the `ReferenceCount` of the restored streams at startup, so a count saved while sessions were open no longer blocks deallocation.
 - [camera]: Reject `SnapshotStreamModify` without overlay fields with `INVALID_COMMAND` before checking the encoder.

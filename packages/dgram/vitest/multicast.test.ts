@@ -721,6 +721,76 @@ describe('Multicast', () => {
     }
   });
 
+  test('should rejoin and reselect an IPv4 address when it moves to another interface', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4');
+    const iface: os.NetworkInterfaceInfo = { address: '192.0.2.2', family: 'IPv4', netmask: '255.255.255.0', mac: '00:00:00:00:00:02', internal: false, cidr: '192.0.2.2/24' };
+    const networkInterfaces = vi.spyOn(os, 'networkInterfaces').mockReturnValue({ en1: [iface] });
+    const add = vi.spyOn(mcast.socket, 'addMembership').mockImplementation(() => {});
+    const drop = vi.spyOn(mcast.socket, 'dropMembership').mockImplementation(() => {});
+    const select = vi.spyOn(mcast.socket, 'setMulticastInterface').mockImplementation(() => {});
+    try {
+      mcast['refreshOsInterfaces']();
+      add.mockClear();
+      select.mockClear();
+
+      networkInterfaces.mockReturnValue({ en2: [iface] });
+      mcast['refreshOsInterfaces']();
+      mcast['refreshOsInterfaces']();
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, iface.address);
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(select).toHaveBeenCalledWith(iface.address);
+    } finally {
+      networkInterfaces.mockRestore();
+      mcast.stop();
+      add.mockRestore();
+      drop.mockRestore();
+      select.mockRestore();
+    }
+  });
+
+  test('should keep the selected outgoing IPv4 address when it moves and another interface is listed first', () => {
+    const other: os.NetworkInterfaceInfo = {
+      address: '198.51.100.5',
+      family: 'IPv4',
+      netmask: '255.255.255.0',
+      mac: '00:00:00:00:00:01',
+      internal: false,
+      cidr: '198.51.100.5/24',
+    };
+    const moved: os.NetworkInterfaceInfo = { address: '192.0.2.2', family: 'IPv4', netmask: '255.255.255.0', mac: '00:00:00:00:00:02', internal: false, cidr: '192.0.2.2/24' };
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, undefined, undefined, moved.address);
+    mcast.selectedOutgoingMulticastInterface = moved.address;
+    const networkInterfaces = vi.spyOn(os, 'networkInterfaces').mockReturnValue({ en0: [other], en1: [moved] });
+    const add = vi.spyOn(mcast.socket, 'addMembership').mockImplementation(() => {});
+    const drop = vi.spyOn(mcast.socket, 'dropMembership').mockImplementation(() => {});
+    const select = vi.spyOn(mcast.socket, 'setMulticastInterface').mockImplementation(() => {});
+    try {
+      mcast['refreshOsInterfaces']();
+      expect(select).not.toHaveBeenCalled();
+
+      // The address moved: select it again on its new interface.
+      networkInterfaces.mockReturnValue({ en0: [other], en2: [moved] });
+      mcast['refreshOsInterfaces']();
+      mcast['refreshOsInterfaces']();
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(select).toHaveBeenCalledWith(moved.address);
+      expect(mcast.selectedOutgoingMulticastInterface).toBe(moved.address);
+
+      // The address disappeared: fall back to the other interface.
+      networkInterfaces.mockReturnValue({ en0: [other] });
+      mcast['refreshOsInterfaces']();
+      expect(select).toHaveBeenCalledTimes(2);
+      expect(select).toHaveBeenLastCalledWith(other.address);
+    } finally {
+      networkInterfaces.mockRestore();
+      mcast.stop();
+      add.mockRestore();
+      drop.mockRestore();
+      select.mockRestore();
+    }
+  });
+
   test('should retry the outgoing IPv4 selection after an outage and a socket error', () => {
     mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4', true, 'en1');
     mcast.selectedOutgoingMulticastInterface = '192.0.2.1';
@@ -989,6 +1059,53 @@ describe('Multicast', () => {
     }
 
     expect(addMembershipSpy).toHaveBeenCalledWith(COAP_MULTICAST_IPV6_ADDRESS, membershipInterface);
+  });
+
+  test('should restore additional groups after failover and skip groups left during the outage', () => {
+    mcast = new Multicast('Multicast', COAP_MULTICAST_IPV4_ADDRESS, 0, 'udp4');
+    const iface: os.NetworkInterfaceInfo = { address: '192.0.2.2', family: 'IPv4', netmask: '255.255.255.0', mac: '00:00:00:00:00:02', internal: false, cidr: '192.0.2.2/24' };
+    const networkInterfaces = vi.spyOn(os, 'networkInterfaces').mockReturnValue({});
+    const add = vi.spyOn(mcast.socket, 'addMembership').mockImplementation(() => {});
+    const drop = vi.spyOn(mcast.socket, 'dropMembership').mockImplementation(() => {});
+    const select = vi.spyOn(mcast.socket, 'setMulticastInterface').mockImplementation(() => {});
+    try {
+      mcast.joinedInterfacesAddress = ['192.0.2.1'];
+      expect(mcast.joinGroup('239.1.1.1')).toBe(true);
+      expect(mcast.joinGroup('239.1.1.2')).toBe(true);
+      add.mockImplementationOnce(() => {
+        throw new Error('Interface unavailable');
+      });
+      expect(mcast.joinGroup('239.1.1.3')).toBe(false);
+
+      mcast['refreshOsInterfaces']();
+      expect(drop).toHaveBeenCalledWith('239.1.1.1', '192.0.2.1');
+      expect(drop).not.toHaveBeenCalledWith('239.1.1.3', '192.0.2.1');
+      mcast.leaveGroup('239.1.1.2');
+
+      networkInterfaces.mockReturnValue({ en1: [iface] });
+      add.mockClear();
+      add.mockImplementation((group) => {
+        if (group === '239.1.1.3') throw new Error('Temporary join failure');
+      });
+      mcast['refreshOsInterfaces']();
+      expect(add).toHaveBeenCalledWith(COAP_MULTICAST_IPV4_ADDRESS, iface.address);
+      expect(add).toHaveBeenCalledWith('239.1.1.1', iface.address);
+      expect(add).toHaveBeenCalledWith('239.1.1.3', iface.address);
+      expect(add).toHaveBeenCalledTimes(3);
+
+      // Retry only the failed group, then leave all memberships alone.
+      add.mockClear().mockImplementation(() => {});
+      mcast['refreshOsInterfaces']();
+      mcast['refreshOsInterfaces']();
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add).toHaveBeenCalledWith('239.1.1.3', iface.address);
+    } finally {
+      networkInterfaces.mockRestore();
+      mcast.stop();
+      add.mockRestore();
+      drop.mockRestore();
+      select.mockRestore();
+    }
   });
 
   test('should join and leave an additional multicast group on the joined interfaces', () => {
