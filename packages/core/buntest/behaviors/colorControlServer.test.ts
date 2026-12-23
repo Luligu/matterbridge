@@ -197,6 +197,37 @@ describe('MatterbridgeColorControlServer', () => {
     expect(await moveColor(20480, 21000, 0, 0)).toEqual([20480, 21000]);
   });
 
+  test.each([
+    ['hue and saturation', HS],
+    ['color temperature', CT],
+  ] as const)('MoveColor with both rates at zero keeps the %s mode and the color', async (_name, colorMode) => {
+    // Matter 1.6.1 Application Cluster § 3.2.8.12.4: two zero rates have no effect other than stopping any previous command of the cluster.
+    const expected = {
+      colorMode,
+      enhancedColorMode: enhancedOf[colorMode],
+      currentHue: 100,
+      currentSaturation: 120,
+      currentX: 20480,
+      currentY: 21000,
+      colorTemperatureMireds: 300,
+    };
+    const names = Object.keys(expected) as (keyof typeof expected)[];
+    const light = await addLight(`moveColorZeroLight${colorMode}`);
+    await light.setAttribute(OnOff, 'onOff', true);
+    for (const name of names) await light.setAttribute(ColorControl, name, expected[name]);
+    // The plugin receives moveColor, not stopMoveStep.
+    const received: string[] = [];
+    light.subscribeCommand(ColorControl, 'moveColor', (data) => {
+      received.push(data.command);
+    });
+    light.subscribeCommand(ColorControl, 'stopMoveStep', (data) => {
+      received.push(data.command);
+    });
+    await light.invokeBehaviorCommand(ColorControl, 'moveColor', getMoveColorRequest(0, 0, false));
+    expect(received).toEqual(['moveColor']);
+    expect(Object.fromEntries(names.map((name) => [name, light.getAttribute(ColorControl, name)]))).toEqual(expected);
+  });
+
   test('MoveSaturation sets CurrentSaturation at once to its limit and MoveHue leaves CurrentHue unchanged', async () => {
     // Matter 1.6.1 Application Cluster § 3.2.8.8.4: the saturation stops at its limit, so 254 (Up) or 0 (Down) is applied at once.
     // Matter 1.6.1 Application Cluster § 3.2.8.5.4: the hue wraps around and goes on until stopped, so there is no end point and CurrentHue does not change.

@@ -161,6 +161,8 @@ import { isSoftwareUpdateBoot, MatterbridgeServer } from './matterbridgeServer.j
  *       optionsOverride: { executeIfOff?: boolean },
  *     }
  *     skipped if: onOff.state.onOff is false and effectiveExecuteIfOff is false (when OnOff cluster is present)
+ *     note: both rates 0 stop any movement of the cluster (hue, saturation, XY or color temperature), like StopMoveStep, without changing
+ *       the color mode (Matter 1.6.1 Application Cluster § 3.2.8.12.4). The plugin receives moveColor, not stopMoveStep.
  *
  * - StepColor (0x09) [XY]:
  *     request: ColorControl.StepColorRequest {
