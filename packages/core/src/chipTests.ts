@@ -3,7 +3,7 @@
  * @description This file contains the CHIP test helpers of Matterbridge.
  * @author Luca Liguori
  * @created 2026-08-16
- * @version 1.1.2
+ * @version 1.1.3
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -73,6 +73,7 @@ type ChipTestAppPipeCommand = {
   EndpointId?: number;
   NewState?: boolean;
   Value?: boolean;
+  Unmounted?: number;
   Occupancy?: number;
   SensorFault?: number;
   SoilMoistureValue?: number;
@@ -1626,6 +1627,14 @@ async function handleChipTestAppPipeCommand(matterbridge: Matterbridge, command:
         return;
       }
       await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', command.Value, matterbridge.log);
+      return;
+    }
+    case 'SetUnmounted': {
+      if (typeof command.Unmounted !== 'number' || !endpoint.hasAttributeServer(SmokeCoAlarm, 'unmounted')) {
+        matterbridge.log.warn(`Ignoring invalid SetUnmounted CHIP test app pipe command on endpoint ${endpointId}`);
+        return;
+      }
+      await endpoint.setAttribute(SmokeCoAlarm, 'unmounted', command.Unmounted !== 0, matterbridge.log);
       return;
     }
     case 'Reset': {

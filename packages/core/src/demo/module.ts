@@ -3,7 +3,7 @@
  * @description This file contains the in-memory Matterbridge demo devices plugin (matterbridge --demo-devices).
  * @author Luca Liguori
  * @created 2026-08-17
- * @version 1.6.1
+ * @version 1.6.2
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -525,6 +525,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
 
   ep = new MatterbridgeEndpoint([getSupportedDeviceType('SmokeCOAlarm')!, bridgedNode, powerSource], { id: 'SmokeCOAlarm', number: EndpointNumber(7_09) });
   ep.createDefaultPowerSourceBatteryClusterServer();
+  ep.createDefaultSmokeCOAlarmClusterServer(undefined, undefined, false);
   await registerDevice(ep, 'Smoke/CO Alarm', 'SENSOR-07-09');
 
   ep = new MatterbridgeEndpoint([getSupportedDeviceType('SmokeCOAlarm')!, bridgedNode, powerSource], { id: 'SmokeAlarm', number: EndpointNumber(7_09_1) });

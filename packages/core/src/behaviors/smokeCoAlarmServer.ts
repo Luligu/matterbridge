@@ -61,7 +61,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
    * @param {boolean} [state.hardwareFaultAlert] - The HardwareFaultAlert attribute value.
    * @param {SmokeCoAlarm.EndOfService} [state.endOfServiceAlert] - The EndOfServiceAlert attribute value.
    * @param {SmokeCoAlarm.AlarmState} [state.batteryAlert] - The BatteryAlert attribute value.
-   * @param {SmokeCoAlarm.ExpressedState} [state.expressedState] - The current ExpressedState attribute value (used to preserve an explicit Inoperative state).
+   * @param {boolean} [state.inoperative] - Whether the sensor cannot operate because of a hardware fault or a critical battery.
    * @returns {SmokeCoAlarm.ExpressedState} The highest-priority ExpressedState.
    */
   static getExpressedState(state: {
@@ -74,7 +74,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
     hardwareFaultAlert?: boolean;
     endOfServiceAlert?: SmokeCoAlarm.EndOfService;
     batteryAlert?: SmokeCoAlarm.AlarmState;
-    expressedState?: SmokeCoAlarm.ExpressedState;
+    inoperative?: boolean;
   }): SmokeCoAlarm.ExpressedState {
     if (state.smokeState !== undefined && state.smokeState !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.SmokeAlarm;
     if (state.coState !== undefined && state.coState !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.CoAlarm;
@@ -85,12 +85,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       return SmokeCoAlarm.ExpressedState.InterconnectCo;
     }
     if (state.testInProgress === true) return SmokeCoAlarm.ExpressedState.Testing;
-    if (
-      state.unmounted === true ||
-      (state.expressedState === SmokeCoAlarm.ExpressedState.Inoperative && (state.hardwareFaultAlert === true || state.batteryAlert === SmokeCoAlarm.AlarmState.Critical))
-    ) {
-      return SmokeCoAlarm.ExpressedState.Inoperative;
-    }
+    if (state.unmounted === true || state.inoperative === true) return SmokeCoAlarm.ExpressedState.Inoperative;
     if (state.hardwareFaultAlert === true) return SmokeCoAlarm.ExpressedState.HardwareFault;
     if (state.endOfServiceAlert === SmokeCoAlarm.EndOfService.Expired) return SmokeCoAlarm.ExpressedState.EndOfService;
     if (state.batteryAlert !== undefined && state.batteryAlert !== SmokeCoAlarm.AlarmState.Normal) return SmokeCoAlarm.ExpressedState.BatteryAlert;
@@ -213,6 +208,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
 
   /**
    * Recomputes and updates ExpressedState from the current state plus any pending attribute override.
+   * An Inoperative state not written by this method is latched, so it is restored after a self-test or an alarm, until the hardware fault and the critical battery clear.
    *
    * @param {object} [override] - Pending attribute value(s) from a $Changing handler.
    */
@@ -240,6 +236,14 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       endOfServiceAlert: SmokeCoAlarm.EndOfService;
       batteryAlert: SmokeCoAlarm.AlarmState;
     }>;
+    const hardwareFaultAlert = override.hardwareFaultAlert ?? this.state.hardwareFaultAlert;
+    const batteryAlert = override.batteryAlert ?? this.state.batteryAlert;
+    // Matter 1.6.1 Application Cluster § 2.11.6.4 (and similarly § 2.11.6.7): "If the sensor cannot operate in the set state, the ExpressedState attribute SHALL be set to Inoperative."
+    // An Inoperative value that differs from the last synchronized one is explicit (initial state or external write) and not derived from Unmounted.
+    if (this.state.expressedState === SmokeCoAlarm.ExpressedState.Inoperative && this.internal.syncedExpressedState !== SmokeCoAlarm.ExpressedState.Inoperative) {
+      this.internal.inoperative = true;
+    }
+    if (!hardwareFaultAlert && batteryAlert !== SmokeCoAlarm.AlarmState.Critical) this.internal.inoperative = false;
     const nextExpressedState = MatterbridgeSmokeCoAlarmServer.getExpressedState({
       smokeState: override.smokeState ?? state.smokeState,
       coState: override.coState ?? state.coState,
@@ -247,11 +251,12 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
       interconnectCoAlarm: override.interconnectCoAlarm ?? state.interconnectCoAlarm,
       testInProgress: override.testInProgress ?? this.state.testInProgress,
       unmounted: override.unmounted ?? state.unmounted,
-      hardwareFaultAlert: override.hardwareFaultAlert ?? this.state.hardwareFaultAlert,
+      hardwareFaultAlert,
       endOfServiceAlert: override.endOfServiceAlert ?? this.state.endOfServiceAlert,
-      batteryAlert: override.batteryAlert ?? this.state.batteryAlert,
-      expressedState: this.state.expressedState,
+      batteryAlert,
+      inoperative: this.internal.inoperative,
     });
+    this.internal.syncedExpressedState = nextExpressedState;
     if (this.state.expressedState !== nextExpressedState) {
       // Matter 1.6.1 Application Cluster § 2.11.6.1: ExpressedState "When multiple alarm conditions are being reflected in the server, this attribute SHALL indicate the condition with the highest priority."
       this.state.expressedState = nextExpressedState;
@@ -286,7 +291,8 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
     }
     // Matter 1.6.1 Application Cluster § 2.11.7.1: Set TestInProgress to true and ExpressedState to Testing on successful acceptance.
     this.state.testInProgress = true;
-    this.state.expressedState = SmokeCoAlarm.ExpressedState.Testing;
+    // Synchronizing, instead of writing Testing, latches an explicit Inoperative state before it is replaced.
+    this.#syncExpressedState();
     // Matter 1.6.1 Application Cluster § 2.11.7.1: Upon completion of the self-test procedure the server updates TestInProgress and ExpressedState and generates SelfTestComplete.
     this.#scheduleSelfTestComplete();
     device.log.debug(`MatterbridgeSmokeCoAlarmServer: selfTestRequest called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
@@ -343,6 +349,16 @@ export namespace MatterbridgeSmokeCoAlarmServer {
      * Timer used to complete a locally accepted self-test.
      */
     selfTestTimer?: Timer;
+
+    /**
+     * Whether an explicit Inoperative state is latched, until the hardware fault and the critical battery clear.
+     */
+    inoperative = false;
+
+    /**
+     * Last ExpressedState computed by the server, used to tell an explicit Inoperative state from one derived from Unmounted.
+     */
+    syncedExpressedState?: SmokeCoAlarm.ExpressedState;
   }
 }
 /* v8 ignore stop */

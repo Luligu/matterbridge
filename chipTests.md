@@ -1079,6 +1079,9 @@ The SmokeCOAlarm `.pics` files set `PICS_SDK_CI_ONLY=1` so that the self-test of
 `TC_SMOKECO_2_3.py` and `TC_SMOKECO_2_4.py` is started through the app-pipe `LongPress` command (handled in
 `chipTests.ts` by running `SelfTestRequest`) instead of a manual operator step; those entries pass `--app-pipe`.
 
+`TC_SMOKECO_2_7.py` really unmounts and mounts only endpoint 709, the one exposing the optional `Unmounted` attribute,
+through the app-pipe command `SetUnmounted` with `Unmounted` set to 1 or 0. On 7091 and 7092 it passes without checking it.
+
 # Known Issues
 
 ## matter.js discovery

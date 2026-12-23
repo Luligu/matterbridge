@@ -45,6 +45,8 @@ If you like this project and find it useful, please consider giving it a star on
 - [camera]: Add `statusLightEnabled` (default `true`, was `false`) and `statusLightBrightness` (default `ThreeLevelAuto.Auto`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions`.
 - [camera]: Add optional `nightVision` option (default `false`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions` (`NightVisionUsesInfrared: true`, `NightVision: Auto`, `NightVisionIllum: Auto`), enabled on demo endpoint 1601.
 - [camera]: Add optional `storage` option (default `false`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions` (`LocalStorage` / `STOR`, with `LocalVideoRecordingEnabled: true` and `LocalSnapshotRecordingEnabled: true`), enabled on demo endpoint 1601.
+- [core]: Add the optional `unmounted` parameter to `createDefaultSmokeCOAlarmClusterServer()`, exposing the `Unmounted` attribute, enabled on demo endpoint 709.
+- [chip-test]: Really unmount endpoint 709 in `TC_SMOKECO_2_7` through the `SetUnmounted` app-pipe command.
 
 ### Changed
 
@@ -92,6 +94,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [webrtc]: Prevent stale sessions and stream references when cleanup overlaps another offer, hangup or plugin shutdown.
 - [camera]: Wire `cameraOptions.ptz` and its PTZ options onto the Camera child endpoint of `FloodlightCamera` and `VideoDoorbell`.
 - [camera]: Default missing axes in `mptzPosition` so cameras initialize with partial or empty PTZ positions.
+- [core]: Keep an explicit SmokeCOAlarm `Inoperative` state across self-tests and alarms, and return to `HardwareFault` when a faulty sensor is mounted again.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 
