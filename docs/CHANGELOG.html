@@ -162,6 +162,9 @@
 <li>[frontend]: Bump <code>vite</code> to v.8.4.6.</li>
 <li>[frontend]: Bump <code>@vitejs/plugin-react</code> to v.6.4.0.</li>
 <li>[thread]: Bump <code>@zip.js/zip.js</code> to v.2.28.2.</li>
+<li>[agents]: Use <code>AGENTS.md</code> directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.</li>
+<li>[docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.</li>
+<li>[bun]: Enforce 100% line and function coverage in <code>bunfig.toml</code>.</li>
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3119-2026-12-25">[3.11.9] - 2026-12-25</h2>
@@ -214,8 +217,8 @@
 <li>[matterbridge]: Disable the oxlint 1.98 <code>no-unused-private-class-members</code> rule on 11 private members it now reports.</li>
 <li>[matterbridge]: Bump <code>@types/bun</code> to v.1.5.0.</li>
 <li>[bun]: Await the 452 <code>expect(...).rejects</code> / <code>.resolves</code> assertions in the Bun tests: Bun 1.5.0 no longer settles them before the next line.</li>
-<li>[bun]: Add a &quot;Changes in Bun 1.5.0&quot; section to <a href="./README-BUN.html">README-BUN.html</a>: awaited <code>.rejects</code> / <code>.resolves</code>, the full <code>vi</code> API, the Node-like <code>ws</code> client and the coverage figures.</li>
-<li>[bun]: Add a &quot;bun lint&quot; section to <a href="./README-BUN.html">README-BUN.html</a>: why the Bun 1.5.0 built-in linter does not yet match oxlint with the same config, and how <code>bun fmt</code> and <code>bun check</code> compare with oxfmt and <code>tsc</code>.</li>
+<li>[bun]: Add a &quot;Changes in Bun 1.5.0&quot; section to <a href="./README-BUN.html">README-BUN.md</a>: awaited <code>.rejects</code> / <code>.resolves</code>, the full <code>vi</code> API, the Node-like <code>ws</code> client and the coverage figures.</li>
+<li>[bun]: Add a &quot;bun lint&quot; section to <a href="./README-BUN.html">README-BUN.md</a>: why the Bun 1.5.0 built-in linter does not yet match oxlint with the same config, and how <code>bun fmt</code> and <code>bun check</code> compare with oxfmt and <code>tsc</code>.</li>
 <li>[agents]: Update the testing rule to v.1.0.9 (aligned with the mb-run template) with the Bun 1.5.0 differences from Vitest: <code>.rejects</code> / <code>.resolves</code> need <code>await</code>, <code>vi</code> now covers the Vitest API, <code>mock.module</code> also swaps the modules already imported, <code>mockReset</code> differs between <code>vi.fn</code> and <code>mock()</code>, coverage ignore comments do nothing, <code>vi.stubGlobal</code> cannot replace <code>Bun</code>, and <code>ws</code> behaves as in Node.</li>
 <li>[agents]: Allow the Docker Hub hosts (<code>hub.docker.com</code>, <code>auth.docker.io</code>, <code>registry-1.docker.io</code>, <code>production.cloudfront.docker.com</code>) in the Claude settings (v.1.0.13), the Codex config (v.1.0.10) and the VS Code chat URL auto-approve list.</li>
 </ul>
@@ -289,14 +292,14 @@
 <h2 id="3117-2026-12-11">[3.11.7] - 2026-12-11</h2>
 <h3 id="added-2">Added</h3>
 <ul>
-<li>[agents]: Add the <code>chip-tool</code> skill v.1.0.0 (ported from template) with its <code>scripts/preflight.mjs</code> and the <code>.claude</code> and <code>.github</code> pointers; update <code>AGENTS.html</code> to v.1.0.13, <code>.agents/README.html</code> to v.1.0.7 and <code>SHARED-AGENTS.html</code>.</li>
+<li>[agents]: Add the <code>chip-tool</code> skill v.1.0.0 (ported from template) with its <code>scripts/preflight.mjs</code> and the <code>.claude</code> and <code>.github</code> pointers; update <code>AGENTS.md</code> to v.1.0.13, <code>.agents/README.md</code> to v.1.0.7 and <code>SHARED-AGENTS.md</code>.</li>
 <li>[utils]: Add the <code>HSV</code> type and <code>hsvColorToRgbColor</code>, <code>rgbColorToHsvColor</code>, <code>xyToHsv</code> and <code>hsvToXy</code>: Matter recommends interpreting the ColorControl hue and saturation as HSV, not HSL (device specific RGB and white points are allowed).</li>
 <li>[matter.js]: Document <code>OnOff</code>, <code>LevelControl</code> and <code>ColorControl</code> conformance bugs in <a href="Matter.js-0.18.1.html">Matter.js 0.18.1</a>.</li>
 <li>[scripts]: Support <code>factoryResetBefore</code> in regular Matterbridge CHIP test containers by clearing device and controller storage before startup.</li>
 </ul>
 <h3 id="changed-3">Changed</h3>
 <ul>
-<li>[agents]: Update <code>AGENTS.html</code> to v.1.0.15: align the Git hard rules with the template (history rewrites and branch or tag deletion need authorization) and require the <code>Co-Authored-By:</code> commit trailer.</li>
+<li>[agents]: Update <code>AGENTS.md</code> to v.1.0.15: align the Git hard rules with the template (history rewrites and branch or tag deletion need authorization) and require the <code>Co-Authored-By:</code> commit trailer.</li>
 <li>[matterbridge]: Bump <code>cross-spawn</code> to v.8.0.0.</li>
 <li>[matterbridge]: Bump <code>oxlint</code> to v.1.96.0.</li>
 <li>[matterbridge]: Bump <code>oxfmt</code> to v.0.81.0.</li>
@@ -448,7 +451,7 @@
 </ul>
 <h3 id="changed-6">Changed</h3>
 <ul>
-<li>[docker]: Bump <code>s6-overlay</code> to v.3.2.3.2 in <code>Dockerfile.s6-rc</code> and <code>Dockerfile.s6-rc-legacy</code>, move <code>user</code> bundle to <code>user-bundles.d</code>, and add <code>docker/rootfs/README.html</code>.</li>
+<li>[docker]: Bump <code>s6-overlay</code> to v.3.2.3.2 in <code>Dockerfile.s6-rc</code> and <code>Dockerfile.s6-rc-legacy</code>, move <code>user</code> bundle to <code>user-bundles.d</code>, and add <code>docker/rootfs/README.md</code>.</li>
 <li>[matterbridge]: Bump <code>jsdom</code> to v.31.0.1.</li>
 <li>[matterbridge]: Bump <code>marked</code> to v.18.2.0.</li>
 <li>[matterbridge]: Bump <code>node-ansi-logger</code> to v.3.3.2.</li>
@@ -511,8 +514,8 @@
 <li>[frontend]: Home, Devices table and Devices icons request <code>/api/platform-devices</code> for each started plugin and replace the rows of that plugin only; an empty reply removes them.</li>
 <li>[frontend]: Devices table and Devices icons refresh on <code>refresh_required</code> like the Home devices: on every change except <code>matter</code> and a locked <code>plugins</code> refresh.</li>
 <li>[core]: Document the <code>Plugin</code> interface fields.</li>
-<li>[agents]: Add Bionic / LM Studio to the shared agent stack: update <code>AGENTS.html</code> to v.1.0.12 (<code>@&lt;name&gt;</code> skill invocation, read the global <code>~/.agents/AGENTS.html</code> first), <code>.agents/README.html</code> to v.1.0.5, <code>STYLEGUIDE.html</code> to v.1.1.1 and <code>SHARED-AGENTS.html</code>.</li>
-<li>[agents]: Update the <code>verify-agent-context</code> skill to v.1.0.6: report the global instruction file, the global <code>~/.agents/AGENTS.html</code> master and global settings, and group skills by source.</li>
+<li>[agents]: Add Bionic / LM Studio to the shared agent stack: update <code>AGENTS.md</code> to v.1.0.12 (<code>@&lt;name&gt;</code> skill invocation, read the global <code>~/.agents/AGENTS.md</code> first), <code>.agents/README.md</code> to v.1.0.5, <code>STYLEGUIDE.md</code> to v.1.1.1 and <code>SHARED-AGENTS.md</code>.</li>
+<li>[agents]: Update the <code>verify-agent-context</code> skill to v.1.0.6: report the global instruction file, the global <code>~/.agents/AGENTS.md</code> master and global settings, and group skills by source.</li>
 <li>[matterbridge]: Bump <code>matterbridge</code> version to v.3.11.3.</li>
 <li>[matterbridge]: Bump <code>@vitest/coverage-v8</code> to v.5.1.0.</li>
 <li>[matterbridge]: Bump <code>jsdom</code> to v.31.0.0, replacing CSS parsing, selector matching and computed styles; frontend style assertions may receive different serialized values. See the <a href="https://github.com/jsdom/jsdom/releases/tag/v31.0.0">release notes</a>.</li>
@@ -749,7 +752,7 @@
 </li>
 <li><p>[frontend]: Await the diagnostic log writes instead of a fixed 500 ms wait in <code>generateDiagnostic()</code>, so view and download of the diagnostic are faster and never read a partial file.</p>
 </li>
-<li><p>[bun]: Update <code>buntest/wssTest.test.ts</code> and <code>README-BUN.html</code> for Bun 1.4.4: the <code>ws</code> client now honors top-level TLS options and <code>bun test --coverage</code> counts implicit constructors.</p>
+<li><p>[bun]: Update <code>buntest/wssTest.test.ts</code> and <code>README-BUN.md</code> for Bun 1.4.4: the <code>ws</code> client now honors top-level TLS options and <code>bun test --coverage</code> counts implicit constructors.</p>
 </li>
 <li><p>[bun]: Fix the <code>Dockerfile.bundev</code> build: <code>bun pm pkg</code> has no <code>--workspaces</code>/<code>--include-workspace-root</code> flags (Bun 1.4.3 and earlier silently ignored unknown flags, Bun 1.4.4 rejects them), so strip <code>devDependencies</code> and <code>scripts</code> in the root and in each workspace.</p>
 </li>
@@ -844,7 +847,7 @@
 <li>[tests]: Move the root <code>matterTest</code> bun test to port 15000 (was colliding with the intercom test).</li>
 <li>[vscode]: Add the <code>Buntest: &lt;Area&gt;</code> tasks and <code>Buntest: All</code>.</li>
 <li>[tests]: Drop the cluster behavior tests from <code>matterbridgeEndpoint-matterjs</code> (covered by the behaviors and devices suites) and cover the remaining <code>MatterbridgeEndpoint</code> branches.</li>
-<li>[bun]: Document in <a href="./README-BUN.html">README-BUN.html</a> known issues that <code>bun test --coverage</code> never counts implicit class constructors as called (upstream <a href="https://github.com/oven-sh/bun/issues/42730">oven-sh/bun#42730</a>).</li>
+<li>[bun]: Document in <a href="./README-BUN.html">README-BUN.md</a> known issues that <code>bun test --coverage</code> never counts implicit class constructors as called (upstream <a href="https://github.com/oven-sh/bun/issues/42730">oven-sh/bun#42730</a>).</li>
 </ul>
 <h3 id="fixed-10">Fixed</h3>
 <ul>
@@ -935,16 +938,16 @@
 <li>[frontend]: Add <code>MatterbridgeInfoTable</code> and <code>SystemInfoTable</code> tests for field formatting and filtering, compact layout, runtime information, updates, and close behavior.</li>
 <li>[frontend]: Add <code>WebSocketLogs</code> tests for badge colors and metadata, message updates, auto-scroll throttling, hover and touch behavior, and pending scrolls after unmount.</li>
 <li>[frontend]: Add <code>WebSocketProvider</code> tests for connection state, authentication, message validation and routing, listener lifecycle, log filtering and buffer limits, UI notifications, heartbeat timeouts, and reconnection retries.</li>
-<li>[agents]: Add <a href=".github/commit-message-instructions.html"><code>commit message instructions</code></a> v.1.0.0 for the VS Code Copilot &quot;Generate Commit Message&quot; button (Conventional Commits).</li>
+<li>[agents]: Add <a href="https://github.com/Luligu/matterbridge/blob/main/.github/commit-message-instructions.md"><code>commit message instructions</code></a> v.1.0.0 for the VS Code Copilot &quot;Generate Commit Message&quot; button (Conventional Commits).</li>
 </ul>
 <h3 id="changed-13">Changed</h3>
 <ul>
-<li>[vscode]: Update <code>.vscode/settings.json</code> to v.1.0.14: point the Copilot &quot;Generate Commit Message&quot; button to <code>.github/commit-message-instructions.html</code>, ask before running <code>mb-run</code> and before dependency installs and removals, and approve <code>find</code>, <code>bun test</code>, <code>npm run test:watch</code> and <code>npm run test:verbose</code>.</li>
+<li>[vscode]: Update <code>.vscode/settings.json</code> to v.1.0.14: point the Copilot &quot;Generate Commit Message&quot; button to <code>.github/commit-message-instructions.md</code>, ask before running <code>mb-run</code> and before dependency installs and removals, and approve <code>find</code>, <code>bun test</code>, <code>npm run test:watch</code> and <code>npm run test:verbose</code>.</li>
 <li>[antigravity]: Update <code>.antigravity/settings.json</code> to v.1.0.5: ask before running <code>mb-run</code>, allow <code>find</code> and the read-only git commands, and remove the obsolete sandboxing comments.</li>
 <li>[scripts]: Update <code>scripts/clean.mjs</code> and <code>scripts/deep-clean.mjs</code> to v.1.3.0: add <code>--help</code> and <code>--version</code> and reject unknown arguments.</li>
 <li>[scripts]: Remove the obsolete <code>eslint-disable</code> comments from the vendored scripts, the workspace <code>downloads.mjs</code> scripts and the repository scripts.</li>
 <li>[data-model]: Emit <code>oxlint-disable typescript/no-empty-object-type</code> instead of the obsolete <code>eslint-disable</code> in the generated <code>matterClusterTypes.ts</code>.</li>
-<li>[styleguide]: Update <a href="STYLEGUIDE.html"><code>STYLEGUIDE.html</code></a> to v.1.1.0: align it with the lint and format config and add the Commit Messages and Changelog sections.</li>
+<li>[styleguide]: Update <a href="STYLEGUIDE.html"><code>STYLEGUIDE.md</code></a> to v.1.1.0: align it with the lint and format config and add the Commit Messages and Changelog sections.</li>
 <li>[matterbridge]: Bump <code>matterbridge</code> version to v.3.10.12.</li>
 <li>[matterbridge]: Bump <code>@types/node</code> to v.26.6.3.</li>
 <li>[matterbridge]: Bump <code>vitest</code> to v.5.0.3.</li>
@@ -1127,7 +1130,7 @@
 <li>[frontend]: Extend the <code>Home</code> tests to cover the refresh and update notifications, the changelog and browser refresh prompts, and the childbridge store selection.</li>
 <li>[frontend]: Extend the <code>Devices</code> tests to cover the restored filters and view mode, the locked refresh notification, and the reconnection reset.</li>
 <li>[frontend]: Extend the <code>App</code> tests to cover the automatic login when no password is required.</li>
-<li>[instructions]: Add the Google Gemini / Antigravity agent: <code>GEMINI.html</code> as the entry point importing the shared <a href="./AGENTS.html">AGENTS.html</a> instructions, permissions and settings in <code>.antigravity/settings.json</code>, dev container support, and the updated <a href="./README-DEV.html">Development Guide</a>.</li>
+<li>[instructions]: Add the Google Gemini / Antigravity agent: <code>GEMINI.md</code> as the entry point importing the shared <a href="https://github.com/Luligu/matterbridge/blob/main/AGENTS.md">AGENTS.md</a> instructions, permissions and settings in <code>.antigravity/settings.json</code>, dev container support, and the updated <a href="./README-DEV.html">Development Guide</a>.</li>
 </ul>
 <h3 id="changed-16">Changed</h3>
 <ul>
@@ -1217,7 +1220,7 @@
 <li>[temperatureAlarm]: Add <code>createDefaultTemperatureAlarmClusterServer()</code> to <code>MatterbridgeEndpoint</code>, creating a default <code>TemperatureAlarm</code> cluster server (Reset, OverTemperature and UnderTemperature features) with sensible critical thresholds, following the existing main-cluster pattern. <code>TemperatureAlarm</code> is registered in <code>supportedClusters</code>, in <code>getBehaviourTypeFromClusterServerId()</code> and in <code>addClusterServers()</code>, so <code>addRequiredClusterServers()</code>/<code>addOptionalClusterServers()</code> create it automatically, <code>MatterbridgeTemperatureAlarmServer</code> is exported like the other main-cluster behaviors, and the frontend device tooltip now shows <code>Temp alarm: &lt;state&gt;</code>. No Matterbridge device type declares this cluster yet, as it is provisional in Matter 1.6.0 (§ 2.17.3).</li>
 <li>[dishwasherAlarm]: <code>MatterbridgeDishwasherAlarmServer</code> now implements the Alarm Base <code>Reset</code> and <code>ModifyEnabledAlarms</code> commands and the mandatory <code>Notify</code> event, which matter.js does not provide (it ships no Alarm Base implementation and only a bare <code>DishwasherAlarm</code> behavior). The Alarm Base <code>RESET</code> feature is enabled, so the cluster now reports <code>FeatureMap={reset:true}</code>, adds the fixed <code>Latch</code> attribute and accepts commands <code>0x00</code>/<code>0x01</code>. The cluster schema is also extended to bind <code>Latch</code> and the <code>Reset</code>/<code>ModifyEnabledAlarms</code> command fields to the Dishwasher <code>AlarmBitmap</code>, alongside the attributes and the <code>Notify</code> event fixed previously. <code>Notify</code> is emitted automatically whenever <code>State</code> changes.</li>
 <li>[refrigeratorAlarm]: <code>MatterbridgeRefrigeratorAlarmServer</code> now implements the mandatory <code>Notify</code> event, emitted automatically whenever <code>State</code> changes, so <code>Refrigerator.setDoorOpenState()</code> alone raises and clears the alarm. No command is added: Matter 1.6.0 § 8.8.4 marks the Alarm Base <code>RESET</code> feature as disallowed (<code>X</code>), which also removes the <code>Reset</code> command and the <code>Latch</code> attribute, and § 8.8.7 marks <code>ModifyEnabledAlarms</code> as disallowed (<code>X</code>), so the cluster correctly accepts no commands at all. <code>Refrigerator.triggerDoorOpenState()</code> is deprecated in favour of <code>setDoorOpenState()</code>, since it only duplicates the event without updating <code>State</code>.</li>
-<li>[buntest]: Add <code>wssTest.test.ts</code>, auditing a <code>wss</code> (WebSocket over TLS) mTLS handshake under Bun with both the global <code>WebSocket</code> and the <code>ws</code> package client, documenting that the <code>ws</code> client silently ignores top-level TLS options under Bun and requires them nested under <code>tls</code> (see <a href="./README-BUN.html">README-BUN.html</a> known issues, and upstream <a href="https://github.com/oven-sh/bun/issues/31396">oven-sh/bun#31396</a>).</li>
+<li>[buntest]: Add <code>wssTest.test.ts</code>, auditing a <code>wss</code> (WebSocket over TLS) mTLS handshake under Bun with both the global <code>WebSocket</code> and the <code>ws</code> package client, documenting that the <code>ws</code> client silently ignores top-level TLS options under Bun and requires them nested under <code>tls</code> (see <a href="./README-BUN.html">README-BUN.md</a> known issues, and upstream <a href="https://github.com/oven-sh/bun/issues/31396">oven-sh/bun#31396</a>).</li>
 <li>[utils]: Add spec compliant <code>luxToMatter</code> and <code>matterToLux</code> utilities.</li>
 <li>[WindowCovering]: Add <code>createDefaultTiltWindowCoveringClusterServer()</code> to <code>MatterbridgeEndpoint</code>, creating a tilt-only WindowCovering cluster server (Tilt and PositionAwareTilt features), mirroring <code>createDefaultWindowCoveringClusterServer()</code>.</li>
 <li>[WindowCovering]: <code>MatterbridgeWindowCoveringServer</code> can now simulate lift/tilt movement completion, opt-in via the new <code>state.movementDuration</code> (disabled by default; automatically enabled under <code>MATTERBRIDGE_CHIP_TEST</code>).</li>
@@ -1716,7 +1719,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 </li>
 <li><p>[oxlint]: Update <code>Oxfmt configuration</code> to v.1.0.5.</p>
 </li>
-<li><p>[readme]: Improve the journald configuration comments in <code>README-SERVICE.html</code>, <code>README-SERVICE-OPT.html</code> and <code>README-SERVICE-LOCAL.html</code>.</p>
+<li><p>[readme]: Improve the journald configuration comments in <code>README-SERVICE.md</code>, <code>README-SERVICE-OPT.md</code> and <code>README-SERVICE-LOCAL.md</code>.</p>
 </li>
 <li><p>[bun]: Change bun install param from --production to --omit=dev to avoid the frozen lock.</p>
 </li>
@@ -1920,7 +1923,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 <li>[endpoint]: Add <code>addOptionalClusterClients()</code> helper and chainable <code>MatterbridgeEndpoint</code> method to collect and register all optional client clusters declared by the endpoint&#39;s device types.</li>
 <li>[endpoint]: Add <code>addRequiredClusters()</code> chainable <code>MatterbridgeEndpoint</code> method that calls both <code>addRequiredClusterServers()</code> and <code>addRequiredClusterClients()</code> in one step.</li>
 <li>[endpoint]: Add <code>createDefaultBindingClusterServer(clientList: ClusterId[])</code> chainable <code>MatterbridgeEndpoint</code> method as the standard <code>createDefault*</code> helper for the Binding cluster.</li>
-<li>[readme]: Add &quot;How to use cluster clients&quot; section to README-DEV.html with description and examples for <code>addClusterClients</code>, <code>addRequiredClusterClients</code>, <code>addOptionalClusterClients</code>, and <code>getEndpoint</code>.</li>
+<li>[readme]: Add &quot;How to use cluster clients&quot; section to README-DEV.md with description and examples for <code>addClusterClients</code>, <code>addRequiredClusterClients</code>, <code>addOptionalClusterClients</code>, and <code>getEndpoint</code>.</li>
 <li>[deviceTypes]: Add <code>requiredClientClusters</code> and <code>optionalClientClusters</code> to the device type definitions for: <code>OTAProvider</code>, <code>deviceEnergyManagement</code>, <code>onOffLight</code>, <code>dimmableLight</code>, <code>colorTemperatureLight</code>, <code>extendedColorLight</code>, <code>onOffOutlet</code>, <code>dimmableOutlet</code>, <code>onOffMountedSwitch</code>, <code>dimmableMountedSwitch</code>, <code>pumpDevice</code>, <code>waterValve</code>, <code>onOffSwitch</code>, <code>dimmableSwitch</code>, <code>colorTemperatureSwitch</code>, <code>thermostatDevice</code>, <code>heatPump</code>, <code>cameraController</code>.</li>
 <li>[Codecov]: Add merge of Jest and Vitest coverage reports. This allows to run both Jest and Vitest tests in the same package and have a unified coverage report in Codecov.</li>
 </ul>
@@ -1942,7 +1945,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 <li>[vitest]: Bump <code>vitest</code> config to v.2.0.5.</li>
 <li>[eslint]: Bump <code>eslint</code> config to v.2.0.5.</li>
 <li>[eslint]: Bump <code>devcontainer</code> config to v.1.0.1.</li>
-<li>[claude]: Move CLAUDE.html in the repo root.</li>
+<li>[claude]: Move CLAUDE.md in the repo root.</li>
 <li>[claude]: Add .claude/settings.json with permissions configuration.</li>
 </ul>
 <h3 id="fixed-28">Fixed</h3>
@@ -2019,7 +2022,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 <h3 id="development-breaking-changes-11">Development Breaking Changes</h3>
 <ul>
 <li>[bin]: Remove mb-run bin. It will be replaced by mb-run package.</li>
-<li>[matter]: Add the matter.js renamed Semantic Tag Namespaces in <a href="Matter.js%200.17.html">Matter.js 0.17 changes from 0.16</a>.</li>
+<li>[matter]: Add the matter.js renamed Semantic Tag Namespaces in <a href="Matter.js-0.17.html">Matter.js 0.17 changes from 0.16</a>.</li>
 </ul>
 <h3 id="development-changes-3">Development changes</h3>
 <ul>
@@ -2075,7 +2078,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 <li>[systemcheck]: Show frontend snackbar errors for unsupported Node.js versions and network configuration issues detected by the SystemCheck worker.</li>
 <li>[systemcheck]: Clarify excluded network interface guidance to mention the Mdns interface setting in the frontend.</li>
 <li>[dockerversion]: Add snack bar message if a new Docker image exist.</li>
-<li>[matter]: Add <a href="Matter.js%200.17.html">Matter.js 0.17 changes from 0.16</a>.</li>
+<li>[matter]: Add <a href="Matter.js-0.17.html">Matter.js 0.17 changes from 0.16</a>.</li>
 <li>[scripts]: Add scripts\install-experimental.mjs and scripts\npm-link.mjs.</li>
 <li>[threads]: Add a check on the worker result and fix cleanup for errors.</li>
 <li>[promises]: Enforce <code>@typescript-eslint/no-floating-promises</code> rule.</li>
@@ -2123,8 +2126,8 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 </ul>
 <h3 id="added-35">Added</h3>
 <ul>
-<li>[agent]: Add <code>.github\copilot-instructions.html</code> for Copilot.</li>
-<li>[agent]: Add <code>.claude\CLAUDE.html</code> for Claude.</li>
+<li>[agent]: Add <code>.github\copilot-instructions.md</code> for Copilot.</li>
+<li>[agent]: Add <code>.claude\CLAUDE.md</code> for Claude.</li>
 <li>[agent]: Add agent custom instructions (testing) for Copilot and Claude.</li>
 <li>[agent]: Add agent custom instructions (matterbridge) for Copilot and Claude.</li>
 <li>[agent]: Add agent prompt files.</li>
@@ -2205,7 +2208,7 @@ or <code>@matterbridge/vitest-utils</code> instead.</li>
 </ul>
 <h3 id="added-37">Added</h3>
 <ul>
-<li>[package]: Add <code>CODE_OF_CONDUCT.html</code>.</li>
+<li>[package]: Add <code>CODE_OF_CONDUCT.md</code>.</li>
 <li>[plugins]: Add <code>title</code> and <code>ui:widget</code> to default schema.</li>
 <li>[threads]: Add <code>DockerVersion</code> thread.</li>
 <li>[reset]: The reset commissioning clears also plugin and device with mode = server.</li>
@@ -2375,8 +2378,8 @@ When you require Matterbridge &gt;= 3.7.0 (verifyMatterbridgeVersion(&#39;3.7.0&
 <ul>
 <li>[binding]: Add for test only MatterbridgeBindingServer.</li>
 <li>[docker]: Add <strong>luligu/matterbridge:chip-test</strong> image (400MB): it is based on Ubuntu LTS, Node.Js 24 LTS and includes connectedhomeip repository with chip-tool, chip-cert and all packages requierd to run yaml and phyton tests. The matterbridge instance inside the container is already paired for yaml and python test. In the container, the chip environment and phyton environment are already active. Just open a shell inside the container with bash and run the yaml or phyton tests. Matterbridge frontend is bound on port 8283. No volumes or port mapping needed.</li>
-<li>[styleguide]: Add <a href="STYLEGUIDE.html">STYLEGUIDE.html</a>.</li>
-<li>[contributing]: Add <a href="CONTRIBUTING.html">CONTRIBUTING.html</a>.</li>
+<li>[styleguide]: Add <a href="STYLEGUIDE.html">STYLEGUIDE.md</a>.</li>
+<li>[contributing]: Add <a href="CONTRIBUTING.html">CONTRIBUTING.md</a>.</li>
 </ul>
 <h3 id="added-41">Added</h3>
 <ul>
@@ -2520,7 +2523,7 @@ When you require Matterbridge &gt;= 3.7.0 (verifyMatterbridgeVersion(&#39;3.7.0&
 <h3 id="changed-48">Changed</h3>
 <ul>
 <li>[package]: Updated dependencies.</li>
-<li>[docker]: Clarified in <a href="README-DOCKER.html">README-DOCKER.html</a> the content of the matterbridge docker images on Docker Hub.</li>
+<li>[docker]: Clarified in <a href="README-DOCKER.html">README-DOCKER.md</a> the content of the matterbridge docker images on Docker Hub.</li>
 <li>[frontend]: Bumped <code>frontend</code> version to v. 3.4.3.</li>
 <li>[frontend]: For the matterbridge docker image with tag dev, the frontend now shows the versions with the tag git.</li>
 <li>[worker]: Bumped worker module to v. 1.1.0.</li>
@@ -2618,7 +2621,7 @@ When you require Matterbridge &gt;= 3.7.0 (verifyMatterbridgeVersion(&#39;3.7.0&
 <h3 id="added-48">Added</h3>
 <ul>
 <li>[docker]: Released for test and development the alpine and ubuntu images on Docker Hub. They are for amd64 arm64 and based on node 24. No plugins inside.</li>
-<li>[docker]: Updated <a href="README-DOCKER.html">README-DOCKER.html</a> to include alpine and ubuntu images specifications.</li>
+<li>[docker]: Updated <a href="README-DOCKER.html">README-DOCKER.md</a> to include alpine and ubuntu images specifications.</li>
 <li>[package]: Added scripts for workspaces.</li>
 <li>[reflector]: <a href="https://matterbridge.io/reflector/Reflector.html">Full guide</a>.</li>
 <li>[@matterbridge]: Created scope @matterbridge.</li>
@@ -2645,7 +2648,7 @@ When you require Matterbridge &gt;= 3.7.0 (verifyMatterbridgeVersion(&#39;3.7.0&
 <ul>
 <li>[MdnsReflectorClient]: Added already seen cache.</li>
 <li>[MdnsReflectorServer]: Added --share-with-clients to share mDNS between all reflector clients.</li>
-<li>[reflector]: <a href="https://github.com/Luligu/matterbridge/blob/dev/docker-reflector/Docker%20reflector.html">Full guide</a>.</li>
+<li>[reflector]: <a href="https://github.com/Luligu/matterbridge/blob/dev/docker-reflector/Docker%20reflector.md">Full guide</a>.</li>
 <li>[package]: Moved to monorepo and workspaces.</li>
 <li>[package]: Refactored scripts for jest with cross-env.</li>
 <li>[jest]: Typed jest config.</li>
@@ -3218,7 +3221,7 @@ From the View menu of the frontend is possible to request the desktop site or th
 <li>[Refrigerator]: Added Refrigerator() class and Jest test. It is not supported by the Home app.</li>
 <li>[Pages]: Added first draft of <a href="https://luligu.github.io/matterbridge">https://luligu.github.io/matterbridge</a>.</li>
 <li>[Matter]: Added Matter Specification Version 1.0, 1.1, 1.2, 1.3, 1.4 and 1.4.1 pdf files.</li>
-<li>[Development]: Improved README-DEV.html.</li>
+<li>[Development]: Improved README-DEV.md.</li>
 </ul>
 <h3 id="changed-73">Changed</h3>
 <ul>
@@ -3371,8 +3374,8 @@ Node.js 23, like all odd-numbered versions, is not supported.</p>
 </a><h2 id="314-2025-07-16">[3.1.4] - 2025-07-16</h2>
 <h3 id="added-76">Added</h3>
 <ul>
-<li>[frontend]: Added support for p12 certificates. Add cert.p12 and cert.pass in the &#39;.matterbridge/cert&#39; directory. If both .p12 and cert.pem are present, only the .p12 will be used. See the README.html for more info.</li>
-<li>[frontend]: Added support for p12 certificates with mTLS: both the server and the client must present the correct certificate. Add the parameter &#39;-mtls&#39;. See the README.html for more info.</li>
+<li>[frontend]: Added support for p12 certificates. Add cert.p12 and cert.pass in the &#39;.matterbridge/cert&#39; directory. If both .p12 and cert.pem are present, only the .p12 will be used. See the README.md for more info.</li>
+<li>[frontend]: Added support for p12 certificates with mTLS: both the server and the client must present the correct certificate. Add the parameter &#39;-mtls&#39;. See the README.md for more info.</li>
 <li>[frontend]: Improved test units on Frontend class (total coverage 98%).</li>
 </ul>
 <h3 id="changed-81">Changed</h3>
@@ -3450,8 +3453,8 @@ Node.js 23, like all odd-numbered versions, is not supported.</p>
 </a><h2 id="310-2025-06-28">[3.1.0] - 2025-06-28</h2>
 <h3 id="added-80">Added</h3>
 <ul>
-<li>[DevContainer]: Added support for the <a href="https://github.com/Luligu/matterbridge/blob/dev/README-DEV.html#matterbridge-dev-container"><strong>Matterbridge Dev Container</strong></a> with an optimized named volume for <code>node_modules</code>.</li>
-<li>[DevContainer]: Added support for the <a href="https://github.com/Luligu/matterbridge/blob/dev/README-DEV.html#matterbridge-plugin-dev-container"><strong>Matterbridge Plugin Dev Container</strong></a> with an optimized named volume for <code>matterbridge</code> and <code>node_modules</code>.</li>
+<li>[DevContainer]: Added support for the <a href="https://github.com/Luligu/matterbridge/blob/dev/README-DEV.md#matterbridge-dev-container"><strong>Matterbridge Dev Container</strong></a> with an optimized named volume for <code>node_modules</code>.</li>
+<li>[DevContainer]: Added support for the <a href="https://github.com/Luligu/matterbridge/blob/dev/README-DEV.md#matterbridge-plugin-dev-container"><strong>Matterbridge Plugin Dev Container</strong></a> with an optimized named volume for <code>matterbridge</code> and <code>node_modules</code>.</li>
 <li>[GitHub]: Added GitHub issue templates for bug reports and feature requests.</li>
 <li>[Systemd]: Added a systemd service example file for Matterbridge in the systemd directory.</li>
 <li>[ESLint]: Refactored ESLint configuration for TypeScript and improved plugin integration.</li>
@@ -3734,7 +3737,7 @@ to the Matter smart home ecosystem via their local MQTT APIs.</p>
 </a><h2 id="227-2025-04-06">[2.2.7] - 2025-04-06</h2>
 <h3 id="added-91">Added</h3>
 <ul>
-<li>[package]: Process author, homepage, repository, funding, README.html and CHANGELOG.html for third-party plugins. If the default implementation doesn&#39;t fit, it is possible to add a custom property &quot;help&quot; and &quot;changelog&quot; to the package.json.</li>
+<li>[package]: Process author, homepage, repository, funding, README.md and CHANGELOG.md for third-party plugins. If the default implementation doesn&#39;t fit, it is possible to add a custom property &quot;help&quot; and &quot;changelog&quot; to the package.json.</li>
 <li>[frontend]: Added a link the plugin homepage (click on the plugin name or on the plugin description).</li>
 </ul>
 <h3 id="changed-96">Changed</h3>
@@ -3885,7 +3888,7 @@ to the Matter smart home ecosystem via their local MQTT APIs.</p>
 <li>[frontend]: Added cpuUsed, rss and heapUsed to SystemInformation.</li>
 <li>[frontend]: Added UiProvider.</li>
 <li>[frontend]: Added wssSendCpuUpdate, wssSendMemoryUpdate and wssSendSnackbarMessage.</li>
-<li>[docker]: Added health check to docker images. See README-DOCKER.html with the updated configuration.</li>
+<li>[docker]: Added health check to docker images. See README-DOCKER.md with the updated configuration.</li>
 </ul>
 <h3 id="changed-104">Changed</h3>
 <ul>
@@ -4051,11 +4054,11 @@ to the Matter smart home ecosystem via their local MQTT APIs.</p>
 </a><h2 id="170-2025-01-04">[1.7.0] - 2025-01-04</h2>
 <h3 id="added-108">Added</h3>
 <ul>
-<li>[edge]: Added guide <a href="README-EDGE.html">README-EDGE.html</a>.</li>
+<li>[edge]: Added guide <a href="https://github.com/Luligu/matterbridge/blob/971ae9e10345045aa204421bbe1f3938131bdf88/README-EDGE.md">README-EDGE.md</a>.</li>
 <li>[storage]: Added conversion from old matter storage to the new api format with fabrics, resumptionRecords, network, commissioning, operationalCredentials, acl and parts number. The conversion is triggered every time you shutdown or restart matterbridge till the new storage has been used with matterbridge edge.</li>
 <li>[storage]: Added conversion for child endpoint numbers.</li>
 <li>[storage]: Added conversion for childbridge mode.</li>
-<li>[package]: Update README.html and README-SERVICE.html to include instructions for using SSL on port 443.</li>
+<li>[package]: Update README.md and README-SERVICE.md to include instructions for using SSL on port 443.</li>
 <li>[platform]: Added checkEndpointNumbers() to detect endpoint numbers changes.</li>
 <li>[frontend]: Frontend v.2.3.0</li>
 <li>[frontend]: Added dark and light mode to the frontend. Dark mode is now the default mode. It is possible to change the mode in Settings, Matterbridge settings.</li>
@@ -4168,7 +4171,7 @@ It is also possible to use the install plugin to install a specific version of m
 <h3 id="added-111">Added</h3>
 <ul>
 <li>[matter.js]: Almost completed the phase 2 of migration to edge (matter.js new API).</li>
-<li>[nginx]: Added the route /matterbridge/ to be used with nginx proxy server <a href="README-NGINX.html">README-NGINX.html</a>.</li>
+<li>[nginx]: Added the route /matterbridge/ to be used with nginx proxy server <a href="README-NGINX.html">README-NGINX.md</a>.</li>
 <li>[config]: Config and schema are loaded before loading the plugin to allow to configure the plugin even when it throws error on load.</li>
 <li>[config]: Added version to the config.</li>
 <li>[frontend]: Added badge &quot;edge&quot; when running in edge mode.</li>
@@ -4252,7 +4255,7 @@ It is also possible to use the install plugin to install a specific version of m
 </a><h2 id="158-2024-09-21">[1.5.8] - 2024-09-21</h2>
 <h3 id="added-114">Added</h3>
 <ul>
-<li>[readme]: Added podman guidelines to the README.html</li>
+<li>[readme]: Added podman guidelines to the README.md</li>
 <li>[readme]: Added instructions for setting permanent journalctl settings in service mode to prevent journal to grow</li>
 <li>[readme]: Added instructions for removing sudo password for npm install in service mode</li>
 <li>[readme]: Refactor systemd instructions for Matterbridge service</li>
@@ -4878,7 +4881,7 @@ A special thank to Tamer Salah (<a href="https://github.com/tammeryousef1006">ht
 <h2 id="126-2024-04-11">[1.2.6] - 2024-04-11</h2>
 <h3 id="added-146">Added</h3>
 <ul>
-<li>[matterbridge]: Added -factoryreset parameter to factory reset Matterbridge (see the readme.html for more explanations).</li>
+<li>[matterbridge]: Added -factoryreset parameter to factory reset Matterbridge (see the readme.md for more explanations).</li>
 <li>[matterbridge]: Added -reset parameter to reset the commissioning of Matterbridge (bridge mode).</li>
 <li>[matterbridge]: Added -reset [plugin] parameter to reset the commissioning of a plugin (childbridge mode).</li>
 <li>[matterbridge]: Added -port [port] parameter to set the starting port for the commissioning servers (both bridge and childbridge modes).</li>

@@ -5,7 +5,7 @@ tools: [runSubagent, execute, read, edit, search, agent]
 agents: ['*']
 ---
 
-Follow the repository instructions in .github/copilot-instructions.md.
+Follow the repository instructions in AGENTS.md.
 
 Act as the orchestrator using the current model. Do not answer the user's question before consulting the three specialist models.
 

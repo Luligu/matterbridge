@@ -40,6 +40,9 @@ If you like this project and find it useful, please consider giving it a star on
 - [frontend]: Bump `vite` to v.8.4.6.
 - [frontend]: Bump `@vitejs/plugin-react` to v.6.4.0.
 - [thread]: Bump `@zip.js/zip.js` to v.2.28.2.
+- [agents]: Use `AGENTS.md` directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.
+- [docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.
+- [bun]: Enforce 100% line and function coverage in `bunfig.toml`.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 
@@ -1880,7 +1883,7 @@ This release adds support for [bun](https://bun.sh/). Support for bun is stil un
 ### Development Breaking Changes
 
 - [bin]: Remove mb-run bin. It will be replaced by mb-run package.
-- [matter]: Add the matter.js renamed Semantic Tag Namespaces in [Matter.js 0.17 changes from 0.16](Matter.js%200.17.md).
+- [matter]: Add the matter.js renamed Semantic Tag Namespaces in [Matter.js 0.17 changes from 0.16](Matter.js-0.17.md).
 
 ### Development changes
 
@@ -1940,7 +1943,7 @@ This release adds support for [bun](https://bun.sh/). Support for bun is stil un
 - [systemcheck]: Show frontend snackbar errors for unsupported Node.js versions and network configuration issues detected by the SystemCheck worker.
 - [systemcheck]: Clarify excluded network interface guidance to mention the Mdns interface setting in the frontend.
 - [dockerversion]: Add snack bar message if a new Docker image exist.
-- [matter]: Add [Matter.js 0.17 changes from 0.16](Matter.js%200.17.md).
+- [matter]: Add [Matter.js 0.17 changes from 0.16](Matter.js-0.17.md).
 - [scripts]: Add scripts\install-experimental.mjs and scripts\npm-link.mjs.
 - [threads]: Add a check on the worker result and fix cleanup for errors.
 - [promises]: Enforce `@typescript-eslint/no-floating-promises` rule.
@@ -4155,7 +4158,7 @@ Modified clusters:
 
 ### Added
 
-- [edge]: Added guide [README-EDGE.md](README-EDGE.md).
+- [edge]: Added guide [README-EDGE.md](https://github.com/Luligu/matterbridge/blob/971ae9e10345045aa204421bbe1f3938131bdf88/README-EDGE.md).
 - [storage]: Added conversion from old matter storage to the new api format with fabrics, resumptionRecords, network, commissioning, operationalCredentials, acl and parts number. The conversion is triggered every time you shutdown or restart matterbridge till the new storage has been used with matterbridge edge.
 - [storage]: Added conversion for child endpoint numbers.
 - [storage]: Added conversion for childbridge mode.

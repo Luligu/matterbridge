@@ -5,7 +5,7 @@ tools: [read, search, edit, execute]
 agents: []
 ---
 
-Follow the repository instructions in .github/copilot-instructions.md.
+Follow the repository instructions in AGENTS.md.
 
 Execute the complete task directly as the current agent. Do not delegate, orchestrate, spawn, or request work from subagents, custom agents, or other sessions.
 

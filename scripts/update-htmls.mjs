@@ -1,24 +1,25 @@
 /**
  * update-htmls.mjs
- * Version: 1.0.7
+ * Version: 1.0.9
  *
- * Converts Markdown files to HTML using the marked library.
+ * Converts Markdown files to HTML using marked. Local Markdown links point to
+ * the rendered page or to the source file on GitHub if it has no HTML page.
  *
  * Usage:
  *   node scripts/update-htmls.mjs
  */
 
+import { statSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { JSDOM } from 'jsdom';
 import { Marked, TextRenderer } from 'marked';
 
 const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
 const MD_DIR = join(ROOT_DIR, '..');
-console.log(`Generating marked HTML files from ${MD_DIR}`);
 const DOCS_DIR = join(ROOT_DIR, '..', 'docs');
-console.log(`Generating marked HTML files in ${DOCS_DIR}`);
 const HEADER_PATH = join(ROOT_DIR, 'markedHeader.html');
 const FOOTER_PATH = join(ROOT_DIR, 'markedFooter.html');
 
@@ -99,6 +100,9 @@ const FILES_TO_RENDER = [
   { source: 'reflector/Reflector.md', target: 'reflector/Reflector.html' },
 ];
 
+const renderedPages = new Map(FILES_TO_RENDER.map(({ source, target }) => [source, target]));
+const githubSource = 'https://github.com/Luligu/matterbridge/blob/main/';
+
 /**
  * Render configured markdown documents with the shared header and footer.
  *
@@ -113,30 +117,79 @@ async function renderMarkdownFiles(header, footer) {
     const markdown = await readFile(markdownPath, 'utf8');
     const parser = createMarkdownParser();
     const body = await parser.parse(markdown);
+    const html = rewriteLocalLinks(header + body + footer, source).replace(/ΓåÆ/g, '->').replace(/Γ£à/g, '&#x2714;');
 
     await mkdir(dirname(targetPath), { recursive: true });
-    await writeFile(targetPath, `${header}${body}${footer}`, 'utf8');
+    await writeFile(targetPath, html, 'utf8');
     console.log(`Rendered ${source} to ${target}`);
   }
 }
 
 /**
- * Apply post-processing replacements to generated HTML files.
+ * Resolve a local Markdown path relative to its source, then link from the output page.
  *
- * @param {string[]} htmlFiles HTML files to update.
- * @returns {Promise<void>} Resolves when replacements are applied.
+ * @param {string} href Trimmed anchor destination.
+ * @param {string} source Repository-relative Markdown file containing the link.
+ * @returns {string | undefined} New destination, or undefined to leave the link alone.
  */
-async function applyReplacements(htmlFiles) {
-  for (const filePath of htmlFiles) {
-    const originalContent = await readFile(filePath, 'utf8');
-    let updatedContent = originalContent.replace(/\.md/g, '.html');
-    updatedContent = updatedContent.replace(/ΓåÆ/g, '->');
-    updatedContent = updatedContent.replace(/Γ£à/g, '&#x2714;');
+function resolveMarkdownLink(href, source) {
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)) return;
+  const path = href.split(/[?#]/, 1)[0];
+  if (!/\.md$/i.test(path)) return;
 
-    if (updatedContent !== originalContent) {
-      await writeFile(filePath, updatedContent, 'utf8');
-    }
+  let decoded;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return;
   }
+  if (/[\\:\0]/.test(decoded)) return;
+  const rootRelative = path.startsWith('/');
+  const file = posix.join(rootRelative ? '.' : posix.dirname(source), decoded).replace(/\.md$/i, '.md');
+  if (file.startsWith('../')) return;
+
+  const suffix = href.slice(path.length);
+  const target = renderedPages.get(file);
+  if (target) {
+    if (rootRelative) return '/' + target + suffix;
+    const relative = posix.relative(posix.dirname(renderedPages.get(source) ?? source), target);
+    const prefix = path.startsWith('./') && !relative.startsWith('../') ? './' : '';
+    return prefix + relative + suffix;
+  }
+  if (statSync(join(MD_DIR, file), { throwIfNoEntry: false })?.isFile()) {
+    return githubSource + file.split('/').map(encodeURIComponent).join('/') + suffix;
+  }
+}
+
+/**
+ * Update only real anchor attributes. Source offsets preserve the original markup
+ * outside those attributes, including comments, scripts, code and whitespace.
+ *
+ * @param {string} html Rendered HTML.
+ * @param {string} [source] Repository-relative source page.
+ * @returns {string} HTML with local Markdown links resolved.
+ */
+export function rewriteLocalLinks(html, source = 'README.md') {
+  const dom = new JSDOM(html, { includeNodeLocations: true });
+  const edits = [];
+  try {
+    for (const anchor of dom.window.document.querySelectorAll('a[href]')) {
+      const link = resolveMarkdownLink(anchor.getAttribute('href').trim(), source);
+      if (!link) continue;
+      const location = dom.nodeLocation(anchor)?.attrs?.href;
+      if (!location) continue;
+      const { startOffset, endOffset } = location;
+      const quote = html[endOffset - 1] === "'" ? "'" : '"';
+      const escaped = link.replaceAll('&', '&amp;').replaceAll(quote, quote === '"' ? '&quot;' : '&#39;');
+      edits.push({ startOffset, endOffset, value: 'href=' + quote + escaped + quote });
+    }
+  } finally {
+    dom.window.close();
+  }
+  for (const { startOffset, endOffset, value } of edits.sort((a, b) => b.startOffset - a.startOffset)) {
+    html = html.slice(0, startOffset) + value + html.slice(endOffset);
+  }
+  return html;
 }
 
 /**
@@ -145,17 +198,18 @@ async function applyReplacements(htmlFiles) {
  * @returns {Promise<void>} Resolves on success.
  */
 async function main() {
+  console.log(`Generating marked HTML files from ${MD_DIR}`);
+  console.log(`Generating marked HTML files in ${DOCS_DIR}`);
   const header = await readFile(HEADER_PATH, 'utf8');
   const footer = await readFile(FOOTER_PATH, 'utf8');
 
   await renderMarkdownFiles(header, footer);
-
-  const htmlFiles = FILES_TO_RENDER.map(({ target }) => join(DOCS_DIR, target));
-  await applyReplacements(htmlFiles);
 }
 
-main().catch((error) => {
-  const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
-  process.stderr.write(`Failed to generate marked HTML files: ${message}\n`);
-  process.exitCode = 1;
-});
+if (import.meta.main ?? resolve(process.argv[1] ?? '') === import.meta.filename) {
+  main().catch((error) => {
+    const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    process.stderr.write(`Failed to generate marked HTML files: ${message}\n`);
+    process.exitCode = 1;
+  });
+}
