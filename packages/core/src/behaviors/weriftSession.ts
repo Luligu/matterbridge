@@ -348,7 +348,6 @@ export class WeriftWebRtcSession {
         this.iceFailureTimeout = undefined;
         for (const transport of this.peerConnection.iceTransports) {
           const pair = transport.connection.nominated;
-          // v8 ignore start -- unreachable
           if (!pair) continue;
           const local = pair.localCandidate;
           const remote = pair.remoteCandidate;
@@ -357,7 +356,6 @@ export class WeriftWebRtcSession {
             `Selected ICE candidate pair: local=${local.host}:${local.port} (${local.type}/${local.transport}) ` +
               `remote=${remote.host}:${remote.port} (${remote.type}/${remote.transport})`,
           );
-          // v8 ignore stop
         }
       }
     });
@@ -801,24 +799,17 @@ export class WeriftWebRtcSession {
       this.logFfmpegStderr(generator, 'video');
       this.watchGeneratorExit(generator, 'video');
 
-      /* v8 ignore start -- requires the spawned ffmpeg process itself to fail after hasFfmpeg already verified
-       * it runs (e.g. the binary is removed between the check and this spawn), which this harness can't simulate
-       * without deleting real system binaries or mocking node:child_process. */
       generator.once('error', (error: unknown) => {
         this.log.warn(`Video generator failed: ${getErrorMessage(error)}`);
       });
-      /* v8 ignore stop */
 
       this.testVideoUdpDisposer = disposer;
       this.testVideoGenerator = generator;
       this.testVideoAttached = true;
       this.log.info(`Attached ${videoInput.description} video track (codec=${selectedMimeType}, payloadType=${selectedPayloadType}, sourcePort=${udpPort})`);
-      /* v8 ignore start -- requires a lower-level failure (UDP port allocation racing, werift/nonstandard media
-       * internals throwing) that isn't practically triggerable in this harness without mocking werift internals. */
     } catch (error) {
       this.log.warn(`Failed to attach ${videoInput.description} video track: ${getErrorMessage(error)}`);
     }
-    /* v8 ignore stop */
   }
 
   /**
@@ -1010,24 +1001,17 @@ export class WeriftWebRtcSession {
       this.logFfmpegStderr(generator, 'audio');
       this.watchGeneratorExit(generator, 'audio');
 
-      /* v8 ignore start -- requires the spawned ffmpeg process itself to fail after hasFfmpeg already verified
-       * it runs (e.g. the binary is removed between the check and this spawn), which this harness can't simulate
-       * without deleting real system binaries or mocking node:child_process. */
       generator.once('error', (error: unknown) => {
         this.log.warn(`Audio generator failed: ${getErrorMessage(error)}`);
       });
-      /* v8 ignore stop */
 
       this.testAudioUdpDisposer = disposer;
       this.testAudioGenerator = generator;
       this.testAudioAttached = true;
       this.log.info(`Attached ${audioInput.description} audio track (codec=${selectedMimeType}, payloadType=${selectedPayloadType}, sourcePort=${udpPort})`);
-      /* v8 ignore start -- requires a lower-level failure (UDP port allocation racing, werift/nonstandard media
-       * internals throwing) that isn't practically triggerable in this harness without mocking werift internals. */
     } catch (error) {
       this.log.warn(`Failed to attach ${audioInput.description} audio track: ${getErrorMessage(error)}`);
     }
-    /* v8 ignore stop */
   }
 
   /**

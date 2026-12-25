@@ -10,12 +10,13 @@
 
 const NAME = 'WeriftSession';
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
-import { loggerDebugSpy, loggerErrorSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/vitest/setup';
+import { loggerDebugSpy, loggerErrorSpy, loggerInfoSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/vitest/setup';
 import { getFreePortRange } from '@matterbridge/utils/port';
-import { RTCPeerConnection, RTCRtpCodecParameters, useH264, usePCMU } from 'werift';
+import { Candidate, CandidatePair, RTCPeerConnection, RTCRtpCodecParameters, StunProtocol, useH264, usePCMU } from 'werift';
+import { navigator } from 'werift/nonstandard';
 
 import { hasFfmpeg, runFfmpeg } from '../../src/behaviors/ffmpeg.js';
 import { type WeriftOfferOptions, WeriftWebRtcSession } from '../../src/behaviors/weriftSession.js';
@@ -140,6 +141,51 @@ describe('WeriftWebRtcSession', () => {
     // otherwise leak into every later test.
     vi.mocked(hasFfmpeg).mockImplementation(realHasFfmpeg);
     vi.mocked(runFfmpeg).mockReset();
+  });
+
+  it('should log the selected ICE route only after a pair is nominated', async () => {
+    const session = new WeriftWebRtcSession(1, options);
+    try {
+      const pc = session.peerConnection;
+      pc.addTransceiver('audio');
+      const { connection } = pc.iceTransports[0];
+      pc.iceConnectionStateChange.execute('connected');
+      expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('Selected ICE candidate pair'));
+      const protocol = new StunProtocol();
+      protocol.localCandidate = Candidate.fromSdp('1 1 udp 1 192.0.2.1 5000 typ host');
+      connection.nominated = new CandidatePair(protocol, Candidate.fromSdp('2 1 udp 1 192.0.2.2 6000 typ host'), true);
+      pc.iceConnectionStateChange.execute('completed');
+      expect(loggerInfoSpy).toHaveBeenCalledWith('Selected ICE candidate pair: local=192.0.2.1:5000 (host/udp) remote=192.0.2.2:6000 (host/udp)');
+    } finally {
+      await session.close();
+    }
+  });
+
+  it.each(['video', 'audio'] as const)('should report %s generator errors and negotiate even when media attachment fails', async (kind) => {
+    const generator = new ChildProcess();
+    vi.spyOn(generator, 'kill').mockReturnValue(true);
+    vi.mocked(runFfmpeg).mockReturnValueOnce(generator);
+    const offer = await (kind === 'video' ? createRemoteOfferSdp() : createRemoteAudioOfferSdp());
+    const session = new WeriftWebRtcSession(1, options);
+    try {
+      await session.createAnswer(offer);
+      generator.emit('error', new Error('encoder failed'));
+      expect(loggerWarnSpy).toHaveBeenCalledWith(`${kind === 'video' ? 'Video' : 'Audio'} generator failed: encoder failed`);
+    } finally {
+      await session.close();
+    }
+
+    const fallback = new WeriftWebRtcSession(2, options);
+    const media = vi.spyOn(navigator.mediaDevices, 'getUdpMedia').mockImplementationOnce(() => {
+      throw new Error('port unavailable');
+    });
+    try {
+      expect(await fallback.createAnswer(offer)).toContain(`m=${kind}`);
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining(`${kind} track: port unavailable`));
+    } finally {
+      media.mockRestore();
+      await fallback.close();
+    }
   });
 
   it('should gather local ICE candidates, defaulting a missing sdpMid/sdpMLineIndex to null and ignoring the end-of-candidates signal', async () => {

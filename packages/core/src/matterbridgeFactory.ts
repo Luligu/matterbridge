@@ -133,7 +133,6 @@ export async function getServerBehaviorFromClusterId(clusterId: ClusterId, featu
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     mod = (await import(`@matter/node/behaviors/${snakeCase(name)}`)) as Record<string, unknown>;
   } catch {
-    /* v8 ignore next -- Defensive: every known matter.js cluster resolves to a behavior module. */
     return undefined;
   }
 
@@ -183,7 +182,6 @@ export async function getClientBehaviorFromClusterId(clusterId: ClusterId): Prom
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     mod = (await import(`@matter/node/behaviors/${snakeCase(name)}`)) as Record<string, unknown>;
   } catch {
-    /* v8 ignore next -- Defensive: every known matter.js cluster resolves to a behavior module. */
     return undefined;
   }
 

@@ -12,10 +12,12 @@ const NAME = 'WebRtcTransportProviderServerBehavior';
 const MATTER_PORT = 6005;
 const MATTER_CREATE_ONLY = true;
 
-import { Node } from '@matter/main';
+import { ClientNode, Node } from '@matter/main';
+import { WebRtcTransportRequestorClient } from '@matter/node/behaviors/web-rtc-transport-requestor';
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { WebRtcTransportDefinitions } from '@matter/types/clusters/web-rtc-transport-definitions';
 import { WebRtcTransportProvider } from '@matter/types/clusters/web-rtc-transport-provider';
+import { StatusResponseError } from '@matter/types/common';
 import { EndpointNumber, FabricIndex, NodeId } from '@matter/types/datatype';
 import { Status, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 import {
@@ -25,11 +27,12 @@ import {
   createTestEnvironment,
   destroyTestEnvironment,
   flushServerNode,
+  server,
   startServerNode,
   stopServerNode,
 } from '@matterbridge/test-utils/vitest/matter';
 import { loggerDebugSpy, loggerErrorSpy, loggerFatalSpy, loggerInfoSpy, loggerNoticeSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/vitest/setup';
-import { MediaStreamTrack, RtpHeader, RtpPacket } from 'werift';
+import { MediaStreamTrack, RTCIceCandidate, RtpHeader, RtpPacket } from 'werift';
 
 import { MatterbridgeCameraAvStreamManagementServer } from '../../src/behaviors/cameraAvStreamManagementServer.js';
 import {
@@ -93,6 +96,60 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     await destroyTestEnvironment();
     // Restore all mocks
     vi.restoreAllMocks();
+  });
+
+  it('should defer peer commands, trickle only gathered ICE candidates and report end failures', async () => {
+    const endpoint = new Camera('Peer Commands', 'PEER-COMMANDS');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    const peer = new ClientNode({ owner: server, id: 'requestor' });
+    peer.construction.start();
+    await peer.construction;
+    const requestor = peer.endpoints.require(1);
+    const commands = { offer: vi.fn(), answer: vi.fn(), iceCandidates: vi.fn(), end: vi.fn() };
+    // Keep matter.js endpoint and behavior resolution, replacing only the outbound commands.
+    Object.assign(requestor.commands, { [WebRtcTransportRequestorClient.id]: commands });
+    const lookup = vi.spyOn(server.peers, 'forAddress').mockResolvedValue(peer);
+    try {
+      const fields = { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreams: [0] };
+      const remoteOffer = { ...fields, webRtcSessionId: null, sdp: 'v=0 o=- offer' };
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', fields);
+      expect(commands.offer).not.toHaveBeenCalled();
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', remoteOffer);
+      expect(commands.answer).not.toHaveBeenCalled();
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      const [offering, answering] = [...(internal?.sessions.values() ?? [])];
+      const candidate = 'candidate:1 1 udp 1 192.0.2.1 5000 typ host';
+      offering.peerConnection.onIceCandidate.execute(new RTCIceCandidate({ candidate }));
+      expect(answering.localIceCandidates).toEqual([]);
+      for (const webRtcSessionId of [0, 1]) {
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideIceCandidates', { webRtcSessionId, iceCandidates: [] });
+      }
+      expect(commands.iceCandidates).not.toHaveBeenCalled();
+      // Fill the five available slots and force the sixth session to be evicted.
+      for (let i = 2; i < 5; i++) await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', remoteOffer);
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', fields);
+      await vi.waitFor(() => expect(commands.end).toHaveBeenCalledTimes(1));
+      expect(commands.offer).toHaveBeenCalledTimes(1);
+      expect(commands.offer).toHaveBeenCalledWith({ webRtcSessionId: 0, sdp: offering.peerConnection.localDescription?.sdp });
+      expect(commands.answer).toHaveBeenCalledWith({ webRtcSessionId: 1, sdp: answering.peerConnection.localDescription?.sdp });
+      expect(commands.iceCandidates).toHaveBeenCalledTimes(1);
+      expect(commands.iceCandidates).toHaveBeenCalledWith({ webRtcSessionId: 0, iceCandidates: offering.localIceCandidates });
+      expect(commands.end).toHaveBeenCalledWith({ webRtcSessionId: 5, reason: WebRtcTransportDefinitions.WebRtcEndReason.OutOfResources });
+
+      commands.end.mockRejectedValueOnce(new StatusResponseError('already ended', Status.NotFound)).mockRejectedValueOnce(new Error('end failed')).mockRejectedValueOnce('offline');
+      await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
+      await vi.waitFor(() => expect(commands.end).toHaveBeenCalledTimes(6));
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+      expect(commands.end).toHaveBeenCalledWith({ webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.PrivacyMode });
+      expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('End answered NOT_FOUND'));
+      expect(loggerErrorSpy).toHaveBeenCalledTimes(2);
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('WebRtcTransportRequestor: end failed'));
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('WebRtcTransportRequestor: offline'));
+      loggerErrorSpy.mockClear();
+    } finally {
+      lookup.mockRestore();
+      await peer.close();
+    }
   });
 
   it('should reject new offers before allocation when the requested usage is private', async () => {

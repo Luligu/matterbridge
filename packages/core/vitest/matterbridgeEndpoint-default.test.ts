@@ -1825,6 +1825,19 @@ describe('Matterbridge ' + NAME, () => {
     });
   });
 
+  test('should default missing schedule features but reject a non-array schedule type list', () => {
+    const create = (types: Thermostat.ScheduleType[]): ReturnType<typeof thermostatOptions> =>
+      thermostatOptions('ThermoScheduleTypes', (d) =>
+        d.createDefaultSchedulesThermostatClusterServer(23, 21, 25, 2, 0, 48, 2, 50, undefined, undefined, undefined, undefined, null, [], types),
+      );
+    // @ts-expect-error Simulate plugin input missing the required feature bitmap.
+    expect(create([{ systemMode: Thermostat.SystemMode.Auto, numberOfSchedules: 2 }])).toMatchObject({
+      scheduleTypes: [{ scheduleTypeFeatures: { supportsSetpoints: true, supportsNames: true, supportsPresets: false, supportsOff: false } }],
+    });
+    // @ts-expect-error A JavaScript caller can pass null instead of a list.
+    expect(() => create(null)).toThrow(TypeError);
+  });
+
   test('createDefaultSchedulesThermostatClusterServer numberOfSchedules reflects scheduleTypes capacity', async () => {
     const scheduleTypes: Thermostat.ScheduleType[] = [
       {

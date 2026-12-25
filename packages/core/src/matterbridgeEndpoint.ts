@@ -2085,17 +2085,16 @@ export class MatterbridgeEndpoint extends Endpoint {
       this.log.debug(`- with deviceType: ${zb}${'0x' + definition.code.toString(16).padStart(4, '0')}${db}-${zb}${definition.name}${db}`);
     }
     if (alreadyAdded) return child;
-    // oxfmt-ignore
     if (this.lifecycle.isInstalled) {
       this.log.debug(`- with lifecycle installed`);
-      /* v8 ignore next cause is only a safety check and .add() doesn't throw synchronously */
-      void this.add(child).catch((error: unknown) => { inspectError(this.log, `addChildDeviceType: error adding (with lifecycle installed) child endpoint ${CYAN}${endpointName}${db}`, error); } );
+      void this.add(child).catch((error: unknown) => {
+        inspectError(this.log, `addChildDeviceType: error adding (with lifecycle installed) child endpoint ${CYAN}${endpointName}${db}`, error);
+      });
     } else {
       this.log.debug(`- with lifecycle NOT installed`);
       try {
         this.parts.add(child);
       } catch (error) {
-        /* v8 ignore next cause is only a safety check */
         inspectError(this.log, `addChildDeviceType: error adding (with lifecycle NOT installed) child endpoint ${CYAN}${endpointName}${db}`, error);
       }
     }
@@ -2170,17 +2169,16 @@ export class MatterbridgeEndpoint extends Endpoint {
     }
     addClusterServers(child, serverList);
     if (alreadyAdded) return child;
-    // oxfmt-ignore
     if (this.lifecycle.isInstalled) {
       this.log.debug(`- with lifecycle installed`);
-      /* v8 ignore next cause is only a safety check and .add() doesn't throw synchronously */
-      void this.add(child).catch( (error: unknown) => { inspectError(this.log, `addChildDeviceTypeWithClusterServer: error adding (with lifecycle installed) child endpoint ${CYAN}${endpointName}${db}`, error); } );
+      void this.add(child).catch((error: unknown) => {
+        inspectError(this.log, `addChildDeviceTypeWithClusterServer: error adding (with lifecycle installed) child endpoint ${CYAN}${endpointName}${db}`, error);
+      });
     } else {
       this.log.debug(`- with lifecycle NOT installed`);
       try {
         this.parts.add(child);
       } catch (error) {
-        /* v8 ignore next cause is only a safety check */
         inspectError(this.log, `addChildDeviceTypeWithClusterServer: error adding (with lifecycle NOT installed) child endpoint ${CYAN}${endpointName}${db}`, error);
       }
     }
@@ -3895,9 +3893,7 @@ export class MatterbridgeEndpoint extends Endpoint {
         // Thermostat.Feature.MatterScheduleConfiguration
         numberOfSchedules: Math.max(
           Array.isArray(schedules) ? schedules.length : /* v8 ignore next -- @preserve defensive: typed as a non-nullable array */ 0,
-          Array.isArray(scheduleTypes)
-            ? Math.max(0, ...scheduleTypes.map((st) => st.numberOfSchedules))
-            : /* v8 ignore next -- @preserve defensive: typed as a non-nullable array */ 0,
+          Array.isArray(scheduleTypes) ? Math.max(0, ...scheduleTypes.map((st) => st.numberOfSchedules)) : 0,
           1,
         ), // This attribute SHALL indicate the maximum number of entries supported by the Schedules attribute, and must be consistent with the per-type capacities advertised in scheduleTypes.
         numberOfScheduleTransitions,
@@ -3916,7 +3912,7 @@ export class MatterbridgeEndpoint extends Endpoint {
           // oxlint-disable-next-line typescript/no-misused-spread
           ...st,
           numberOfSchedules: /* v8 ignore next -- @preserve defensive: required by the Matter struct */ st.numberOfSchedules ?? 0,
-          scheduleTypeFeatures: /* v8 ignore next -- @preserve defensive: required by the Matter struct */ st.scheduleTypeFeatures ?? {
+          scheduleTypeFeatures: st.scheduleTypeFeatures ?? {
             supportsSetpoints: true,
             supportsNames: true,
             supportsPresets: false,

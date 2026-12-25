@@ -9,10 +9,12 @@ const MATTER_PORT = 12600;
 
 import { describe, expect, test } from 'bun:test';
 
+import { ClusterModel, Matter } from '@matter/model';
+import { getClusterNameById } from '@matter/types/cluster';
 import { BooleanState } from '@matter/types/clusters/boolean-state';
 import { Identify } from '@matter/types/clusters/identify';
 import { OnOff } from '@matter/types/clusters/on-off';
-import type { ClusterId } from '@matter/types/datatype';
+import { ClusterId } from '@matter/types/datatype';
 import { addBridgedDevice, aggregator } from '@matterbridge/test-utils/buntest/matter';
 import { loggerLogSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { LogLevel } from 'node-ansi-logger';
@@ -44,6 +46,19 @@ describe('Matterbridge ' + NAME + ' without a server node', () => {
     }
     expect(pascalCase('off_only')).toBe('OffOnly');
     expect([camelCase('on-off'), camelCase('level-control'), camelCase('Identify')]).toEqual(['onOff', 'levelControl', 'identify']);
+  });
+
+  test('should return undefined for a registered vendor cluster without a stock behavior module', async () => {
+    const id = ClusterId(0xfff1fc01);
+    const model = new ClusterModel({ id, name: 'TestVendorCluster' });
+    Matter.children.push(model);
+    try {
+      expect(getClusterNameById(id)).toBe(model.name);
+      expect(await getServerBehaviorFromClusterId(id)).toBeUndefined();
+      expect(await getClientBehaviorFromClusterId(id)).toBeUndefined();
+    } finally {
+      Matter.children.splice(Matter.children.indexOf(model), 1);
+    }
   });
 
   test('getServerBehaviorFromClusterId and getClientBehaviorFromClusterId resolve the stock matter.js behaviors', async () => {

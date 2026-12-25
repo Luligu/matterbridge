@@ -7,12 +7,13 @@
 const NAME = 'WeriftSession';
 
 import { afterEach, beforeEach, describe, expect, mock, setDefaultTimeout, spyOn, test, vi } from 'bun:test';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
-import { loggerDebugSpy, loggerErrorSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
+import { loggerDebugSpy, loggerErrorSpy, loggerInfoSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { getFreePortRange } from '@matterbridge/utils/port';
-import { RTCPeerConnection, RTCRtpCodecParameters, useH264, usePCMU } from 'werift';
+import { Candidate, CandidatePair, RTCPeerConnection, RTCRtpCodecParameters, StunProtocol, useH264, usePCMU } from 'werift';
+import { navigator } from 'werift/nonstandard';
 
 import type { WeriftOfferOptions } from '../../src/behaviors/weriftSession.js';
 import { waitFor } from '../bunUtils.js';
@@ -155,6 +156,45 @@ describe('WeriftWebRtcSession', () => {
     runFfmpeg.mockReset();
   });
 
+  test('should log the selected ICE route only after a pair is nominated', async () => {
+    await withSession(options, async (session) => {
+      const pc = session.peerConnection;
+      pc.addTransceiver('audio');
+      const { connection } = pc.iceTransports[0];
+      pc.iceConnectionStateChange.execute('connected');
+      expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('Selected ICE candidate pair'));
+      const protocol = new StunProtocol();
+      protocol.localCandidate = Candidate.fromSdp('1 1 udp 1 192.0.2.1 5000 typ host');
+      connection.nominated = new CandidatePair(protocol, Candidate.fromSdp('2 1 udp 1 192.0.2.2 6000 typ host'), true);
+      pc.iceConnectionStateChange.execute('completed');
+      expect(loggerInfoSpy).toHaveBeenCalledWith('Selected ICE candidate pair: local=192.0.2.1:5000 (host/udp) remote=192.0.2.2:6000 (host/udp)');
+    });
+  });
+
+  test.each(['video', 'audio'] as const)('should report %s generator errors and negotiate even when media attachment fails', async (kind) => {
+    const generator = new ChildProcess();
+    spyOn(generator, 'kill').mockReturnValue(true);
+    runFfmpeg.mockReturnValueOnce(generator);
+    const offer = await remoteOffer(kind);
+    await withSession(options, async (session) => {
+      await session.createAnswer(offer);
+      generator.emit('error', new Error('encoder failed'));
+      expect(loggerWarnSpy).toHaveBeenCalledWith(`${kind === 'video' ? 'Video' : 'Audio'} generator failed: encoder failed`);
+    });
+
+    const media = spyOn(navigator.mediaDevices, 'getUdpMedia').mockImplementationOnce(() => {
+      throw new Error('port unavailable');
+    });
+    try {
+      await withSession(options, async (session) => {
+        expect(await session.createAnswer(offer)).toContain(`m=${kind}`);
+        expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining(`${kind} track: port unavailable`));
+      });
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   test('local ICE candidates are gathered with a null default sdpMid/sdpMLineIndex, and a read-only copy is exposed', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false });
     expect(session.localIceCandidates).toEqual([]);
@@ -211,6 +251,21 @@ describe('WeriftWebRtcSession', () => {
     await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', null, 0)).resolves.toBeUndefined();
     await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', '0', null)).resolves.toBeUndefined();
     await session.close();
+  });
+
+  test('should log ICE and DTLS transport states when the diagnostics interval elapses', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await withSession(options, async (session) => {
+        session.peerConnection.addTransceiver('audio');
+        loggerDebugSpy.mockClear();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('iceTransportStates=[new]'));
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('dtlsTransportStates=[new]'));
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('the diagnostics snapshot logs the states and the packet counter deltas', async () => {

@@ -8,10 +8,12 @@ const NAME = 'Factory';
 const MATTER_PORT = 12600;
 const MATTER_CREATE_ONLY = true;
 
+import { ClusterModel, Matter } from '@matter/model';
+import { getClusterNameById } from '@matter/types/cluster';
 import { BooleanState } from '@matter/types/clusters/boolean-state';
 import { Identify } from '@matter/types/clusters/identify';
 import { OnOff } from '@matter/types/clusters/on-off';
-import type { ClusterId } from '@matter/types/datatype';
+import { ClusterId } from '@matter/types/datatype';
 import {
   addBridgedDevice,
   aggregator,
@@ -61,6 +63,19 @@ describe('Matterbridge ' + NAME, () => {
     // Restore all mocks
     vi.restoreAllMocks();
   }, 30000);
+
+  test('should return undefined for a registered vendor cluster without a stock behavior module', async () => {
+    const id = ClusterId(0xfff1fc01);
+    const model = new ClusterModel({ id, name: 'TestVendorCluster' });
+    Matter.children.push(model);
+    try {
+      expect(getClusterNameById(id)).toBe(model.name);
+      expect(await getServerBehaviorFromClusterId(id)).toBeUndefined();
+      expect(await getClientBehaviorFromClusterId(id)).toBeUndefined();
+    } finally {
+      Matter.children.splice(Matter.children.indexOf(model), 1);
+    }
+  });
 
   test('snakeCase converts PascalCase cluster names to matter.js behavior subpaths', () => {
     expect(snakeCase('OnOff')).toBe('on-off');

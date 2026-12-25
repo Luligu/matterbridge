@@ -251,8 +251,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @param {() => void | PromiseLike<void>} action - Invokes the command on the peer's WebRtcTransportRequestor.
    * @param {string} description - Human-readable description of the invoke, for the error log on failure.
    */
-  /* v8 ignore next 12 -- only reachable once a real peer WebRtcTransportRequestor can be reached; see the v8 ignore
-   * comments at this method's call sites. */
   #invokeDeferred(action: () => void | PromiseLike<void>, description: string): void {
     const device = this.endpoint.stateOf(MatterbridgeServer);
     // Captured now, for the same reason as in provideIceCandidates below: this behavior instance is ephemeral (see
@@ -288,8 +286,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @param {WeriftWebRtcSession} webRtcPeer - The werift session holding the gathered candidates.
    * @returns {Promise<void>} Resolves once the invoke has been sent, or immediately if there is nothing to send.
    */
-  /* v8 ignore next 12 -- only reachable once a real peer WebRtcTransportRequestor can be reached; see the v8 ignore
-   * comments at this method's call sites. */
   async #trickleLocalIceCandidates(requestorEndpoint: Endpoint, webRtcSessionId: number, webRtcPeer: WeriftWebRtcSession): Promise<void> {
     const iceCandidates = webRtcPeer.localIceCandidates;
     // Matter 1.6.1 Application Cluster § 11.5.6.6: the ICECandidates list is constrained to min 1, so an empty gathering sends nothing.
@@ -319,12 +315,9 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- this endpoint always belongs to the Matterbridge server node.
       const serverNode = Node.forEndpoint(this.endpoint) as ServerNode;
       const peerNode = await serverNode.peers.forAddress({ nodeId: peerNodeId, fabricIndex });
-      /* v8 ignore start -- requires a real commissioned fabric with a connectable peer node, which this project's
-       * vitest harness has no infrastructure to set up (no remote peer test helpers exist). */
       const peerEndpoint = peerNode.endpoints.require(peerEndpointId);
       peerEndpoint.behaviors.require(WebRtcTransportRequestorClient);
       return peerEndpoint;
-      /* v8 ignore stop */
     } catch (error) {
       this.endpoint
         .stateOf(MatterbridgeServer)
@@ -721,8 +714,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     device.log.notice(
       `MatterbridgeWebRtcTransportProviderServer: session ${webRtcSessionId} exceeds MAX_CONCURRENT_SESSIONS (${MAX_CONCURRENT_SESSIONS}); evicting with WebRtcEndReason.OutOfResources (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
-    /* v8 ignore next 6 -- requires a real connectable peer node, which this project's vitest harness has no
-     * infrastructure to set up (no remote peer test helpers exist). */
     if (requestorEndpoint) {
       this.#invokeDeferred(
         async () => requestorEndpoint.commandsOf(WebRtcTransportRequestorClient).end({ webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.OutOfResources }),
@@ -835,8 +826,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     const webRtcSessionId = session.id;
     const device = this.endpoint.stateOf(MatterbridgeServer);
     const requestorEndpoint = await this.#resolvePeerRequestorEndpoint(session.peerNodeId, session.fabricIndex, session.peerEndpointId);
-    /* v8 ignore next 18 -- requires a real connectable peer node, which this project's vitest harness has no
-     * infrastructure to set up (no remote peer test helpers exist). */
     if (requestorEndpoint) {
       const endpointLabel = `${this.endpoint.maybeId}.${this.endpoint.maybeNumber}`;
       this.#invokeDeferred(async () => {
@@ -954,8 +943,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       ...videoOptions,
     });
 
-    /* v8 ignore next 6 -- requires a real connectable peer node, which this project's vitest harness has no
-     * infrastructure to set up (no remote peer test helpers exist). */
     if (requestorEndpoint) {
       this.#invokeDeferred(async () => requestorEndpoint.commandsOf(WebRtcTransportRequestorClient).offer({ webRtcSessionId, sdp }), `Offer for session ${webRtcSessionId}`);
       device.log.info(
@@ -1098,8 +1085,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     });
 
     const requestorEndpoint = await this.#resolvePeerRequestorEndpoint(session.peerNodeId, session.fabricIndex, session.peerEndpointId);
-    /* v8 ignore next 6 -- requires a real connectable peer node, which this project's vitest harness has no
-     * infrastructure to set up (no remote peer test helpers exist). */
     if (requestorEndpoint) {
       this.#invokeDeferred(async () => requestorEndpoint.commandsOf(WebRtcTransportRequestorClient).answer({ webRtcSessionId, sdp }), `Answer for session ${webRtcSessionId}`);
       device.log.info(
@@ -1249,9 +1234,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
         this.internal.trickledSessions.add(request.webRtcSessionId);
         this.#invokeDeferred(async () => {
           const requestorEndpoint = await this.#resolvePeerRequestorEndpoint(session.peerNodeId, session.fabricIndex, session.peerEndpointId);
-          /* v8 ignore next -- requires a real connectable peer node, which this project's vitest harness has no
-           * infrastructure to set up (no remote peer test helpers exist); #resolvePeerRequestorEndpoint always
-           * returns undefined there, so only the falsy branch is reachable. */
           if (requestorEndpoint) await this.#trickleLocalIceCandidates(requestorEndpoint, request.webRtcSessionId, webRtcPeer);
         }, `ICECandidates for session ${request.webRtcSessionId}`);
       }
