@@ -521,7 +521,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     });
     await expect(
       endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), videoStreams: [0] }),
-    ).rejects.toThrow('No supported resolution for allocated video stream 0');
+    ).rejects.toThrow(`MatterbridgeWebRtcTransportProviderServer: no supported resolution for allocated video stream 0 (endpoint ${endpoint.maybeId}.${endpoint.maybeNumber})`);
     expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
     expect(endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams[0].referenceCount).toBe(0);
   });

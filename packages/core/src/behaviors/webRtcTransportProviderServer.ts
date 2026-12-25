@@ -466,7 +466,10 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       const bitrate = Math.min(stream.maxBitRate, Math.max(stream.minBitRate, point.minBitRate, target * 1000));
       return { videoResolution: resolution, videoBitrate: bitrate / 1000 };
     }
-    throw new StatusResponseError(`No supported resolution for allocated video stream ${videoStreamId}`, Status.DynamicConstraintError);
+    throw new StatusResponseError(
+      `MatterbridgeWebRtcTransportProviderServer: no supported resolution for allocated video stream ${videoStreamId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+      Status.DynamicConstraintError,
+    );
   }
 
   /**

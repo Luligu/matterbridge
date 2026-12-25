@@ -853,6 +853,8 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     expect(endpoint.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ privacy: false, watermark, onScreenDisplay: !watermark });
     const change = watermark ? { watermarkEnabled: true } : { osdEnabled: true };
     await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamModify', { videoStreamId: 0, ...change });
+    const overlays = watermark ? '(watermarkEnabled true, osdEnabled undefined)' : '(watermarkEnabled undefined, osdEnabled true)';
+    expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining(`modifying video stream 0 ${overlays} (endpoint ${endpoint.maybeId}.${endpoint.maybeNumber})`));
     const video = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0];
     expect(video?.watermarkEnabled).toBe(watermark ? true : undefined);
     expect(video?.osdEnabled).toBe(watermark ? undefined : true);
@@ -892,6 +894,9 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     });
     await expect(modifyVideo(0)).rejects.toThrow('video stream 0 is internal');
     await modifySnapshot(0);
+    expect(loggerInfoSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`modifying snapshot stream 0 (watermarkEnabled true, osdEnabled undefined) (endpoint ${endpoint.maybeId}.${endpoint.maybeNumber})`),
+    );
     expect(endpoint.stateOf(server).allocatedSnapshotStreams[0]).toMatchObject({ watermarkEnabled: true, osdEnabled: true });
   });
 

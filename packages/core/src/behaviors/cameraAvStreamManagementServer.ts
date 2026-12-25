@@ -468,6 +468,7 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
    * @param {CameraAvStreamManagement.VideoStreamModifyRequest} request - Stream identifier and overlay changes.
    */
   override videoStreamModify(request: CameraAvStreamManagement.VideoStreamModifyRequest): void {
+    const device = this.endpoint.stateOf(MatterbridgeServer);
     // Matter 1.6.1 § 11.2.8.6.4: Only existing, non-internal streams can be modified.
     const stream = this.state.allocatedVideoStreams.find((entry) => entry.videoStreamId === request.videoStreamId);
     if (!stream)
@@ -482,6 +483,9 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
       );
     }
     this.#validateOverlaySettings(request);
+    device.log.info(
+      `MatterbridgeCameraAvStreamManagementServer: modifying video stream ${request.videoStreamId} (watermarkEnabled ${request.watermarkEnabled}, osdEnabled ${request.osdEnabled}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+    );
     this.#modifyOverlays(stream, request);
     this.endpoint.emitCommand(CameraAvStreamManagement, 'videoStreamModify', request, this.context);
   }
@@ -731,6 +735,7 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
    * @param {SnapshotStreamModifyRequest} request - Stream identifier and overlay changes.
    */
   snapshotStreamModify(request: SnapshotStreamModifyRequest): void {
+    const device = this.endpoint.stateOf(MatterbridgeServer);
     // Matter 1.6.1 § 11.2.8.11: The .c+ choice requires at least one overlay before checking the stream.
     this.#validateOverlaySettings(request);
     // Matter 1.6.1 § 11.2.8.11.4: Software snapshots cannot be modified independently.
@@ -746,6 +751,9 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
         Status.DynamicConstraintError,
       );
     }
+    device.log.info(
+      `MatterbridgeCameraAvStreamManagementServer: modifying snapshot stream ${request.snapshotStreamId} (watermarkEnabled ${request.watermarkEnabled}, osdEnabled ${request.osdEnabled}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+    );
     this.#modifyOverlays(stream, request);
     this.endpoint.emitCommand(MatterbridgeCameraAvStreamManagementServer.id, 'snapshotStreamModify', request, this.context);
   }
