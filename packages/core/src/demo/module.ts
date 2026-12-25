@@ -1246,4 +1246,4 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   ep = new Doorbell('Doorbell', 'CAMERA-16-09', { id: 'Doorbell', number: EndpointNumber(16_09) });
   await registerDevice(ep, 'Doorbell', 'CAMERA-16-09');
 }
-// v8 ignore end
+// v8 ignore stop
