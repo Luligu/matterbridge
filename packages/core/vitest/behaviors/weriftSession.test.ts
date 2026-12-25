@@ -179,6 +179,28 @@ describe('WeriftWebRtcSession', () => {
     expect((session as unknown as { diagnosticsInterval?: NodeJS.Timeout }).diagnosticsInterval).toBeUndefined();
   });
 
+  it('should log the transport states of a negotiated session when the diagnostics interval elapses', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
+      await session.createOffer();
+      const iceStates = session.peerConnection.iceTransports.map((transport) => transport.state).join(',');
+      const dtlsStates = session.peerConnection.dtlsTransports.map((transport) => transport.state).join(',');
+      expect(iceStates).not.toBe('');
+      expect(dtlsStates).not.toBe('');
+      loggerDebugSpy.mockClear();
+
+      vi.advanceTimersByTime((WeriftWebRtcSession as unknown as { DIAGNOSTICS_INTERVAL_MS: number }).DIAGNOSTICS_INTERVAL_MS);
+
+      await vi.waitFor(() => expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`iceTransportStates=[${iceStates}]`)));
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`dtlsTransportStates=[${dtlsStates}]`));
+
+      await session.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should log the nominated pair and the packet counter deltas when a diagnostics snapshot is taken', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false });
     const snapshot = async (): Promise<void> => (session as unknown as { logDiagnosticsSnapshot: () => Promise<void> }).logDiagnosticsSnapshot();
