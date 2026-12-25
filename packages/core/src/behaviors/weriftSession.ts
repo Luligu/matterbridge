@@ -42,14 +42,12 @@ type AudioSource = 'none' | 'test' | 'microphone' | 'rtsp';
  */
 export interface WeriftOfferOptions {
   /**
-   * Whether to add a sendonly video transceiver to an offer this session generates. Read only by
-   * {@link WeriftWebRtcSession.createOffer}: an answer takes its transceivers from the remote offer instead.
+   * Whether to send video in a local offer or answer.
    * Overridden per request with the client's requested video streams.
    */
   offerVideo: boolean;
   /**
-   * Whether to add a sendonly audio transceiver to an offer this session generates. Read only by
-   * {@link WeriftWebRtcSession.createOffer}: an answer takes its transceivers from the remote offer instead.
+   * Whether to send audio in a local offer or answer.
    * Overridden per request with the client's requested audio streams.
    */
   offerAudio: boolean;
@@ -1108,7 +1106,7 @@ export class WeriftWebRtcSession {
     await this.withDescriptionOperation(async () => this.peerConnection.setRemoteDescription({ type: 'offer', sdp: offerSdp }));
     const hasVideoTransceiver = this.peerConnection.getTransceivers().some((transceiver) => transceiver.kind === 'video');
     this.log.debug(`Remote offer created video transceiver: ${hasVideoTransceiver}`);
-    if (hasVideoTransceiver) {
+    if (hasVideoTransceiver && this.options.offerVideo) {
       const preferredCodec = this.getPreferredInjectableVideoCodec();
       // No injectable codec when a remote offer arrives during a pending local offer: werift rolls the local offer
       // back (glare) and the locally added video transceiver survives without negotiated codecs.
@@ -1121,7 +1119,7 @@ export class WeriftWebRtcSession {
     }
     const hasAudioTransceiver = this.peerConnection.getTransceivers().some((transceiver) => transceiver.kind === 'audio');
     this.log.debug(`Remote offer created audio transceiver: ${hasAudioTransceiver}`);
-    if (hasAudioTransceiver) {
+    if (hasAudioTransceiver && this.options.offerAudio) {
       const preferredAudioCodec = this.getPreferredInjectableAudioCodec();
       if (preferredAudioCodec) {
         this.preferAudioCodecOnTransceivers(preferredAudioCodec.mimeType.toLowerCase());
@@ -1130,11 +1128,11 @@ export class WeriftWebRtcSession {
         this.log.warn('No injectable audio codec available on negotiated transceivers (supported: Opus)');
       }
     }
-    // Transceivers werift auto-creates from the remote offer default to a direction that answers "inactive" with
-    // port 0 when no local track is attached; a port-0 m-section is still listed in a=group:BUNDLE, which peers
-    // (e.g. Firefox) reject as invalid. Answering "sendonly" keeps the m-section active even with no track yet.
+    // Keep selected media sendonly even before a track is attached. Explicitly mark other sections inactive
+    // so a mixed offer cannot enable video on an audio-only session.
     for (const transceiver of this.peerConnection.getTransceivers()) {
-      transceiver.setDirection('sendonly');
+      const enabled = transceiver.kind === 'video' ? this.options.offerVideo : this.options.offerAudio;
+      transceiver.setDirection(enabled ? 'sendonly' : 'inactive');
     }
     const answer = await this.peerConnection.createAnswer();
     await this.withDescriptionOperation(async () => this.peerConnection.setLocalDescription(answer));

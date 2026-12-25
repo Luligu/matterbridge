@@ -22,6 +22,7 @@
     "*.cameraAvSettingsUserLevelManagement.mptzPosition"
   ],
   "patches": [
+    "MB_AudioDoorbell.py",
     "TC_DeviceBasicComposition.py",
     "TC_FAN_3_1.py",
     "TC_FAN_3_2.py",
@@ -4095,6 +4096,99 @@
       "endpoint": 16011,
       "args": ["--PICS /root/camera-av-settings-user-level-management.pics"],
       "resetBefore": true
+    },
+    {
+      "name": "AVSM attributes on AudioDoorbell",
+      "test": "TC_AVSM_2_1.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"],
+      "resetBefore": true
+    },
+    {
+      "name": "AVSM audio stream allocation on AudioDoorbell",
+      "test": "TC_AVSM_2_5.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"]
+    },
+    {
+      "name": "AVSM audio stream deallocation on AudioDoorbell",
+      "test": "TC_AVSM_2_6.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"]
+    },
+    {
+      "name": "AVSM SetStreamPriorities on AudioDoorbell",
+      "test": "TC_AVSM_2_11.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"]
+    },
+    {
+      "name": "AVSM writable attributes on AudioDoorbell",
+      "test": "TC_AVSM_2_12.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"]
+    },
+    {
+      "name": "AVSM audio stream allocation reuse on AudioDoorbell",
+      "test": "TC_AVSM_2_14.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"],
+      "resetBefore": true
+    },
+    {
+      "name": "AVSM allocated audio stream persistence on AudioDoorbell",
+      "test": "TC_AVSM_2_19.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"],
+      "resetBefore": true
+    },
+    {
+      "name": "WebRtcTransportProvider AVSM cluster presence on AudioDoorbell",
+      "test": "TC_WEBRTCP_2_6.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics"]
+    },
+    {
+      "name": "Matterbridge PICS and device composition on AudioDoorbell",
+      "test": "MB_AudioDoorbell.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics", "--tests test_profile"]
+    },
+    {
+      "name": "Matterbridge strict stream validation and hard privacy on AudioDoorbell",
+      "test": "MB_AudioDoorbell.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics", "--app-pipe /tmp/matterbridge-chip-test-app-pipe", "--tests test_validation"]
+    },
+    {
+      "name": "Matterbridge explicit audio with SolicitOffer on AudioDoorbell",
+      "test": "MB_AudioDoorbell.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics", "--tests test_solicit"]
+    },
+    {
+      "name": "Matterbridge explicit audio with ProvideOffer on AudioDoorbell",
+      "test": "MB_AudioDoorbell.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/audio-doorbell.pics", "--tests test_provide"]
+    },
+    {
+      "name": "Switch attributes on AudioDoorbell",
+      "test": "Test_TC_SWTCH_2_1",
+      "endpoint": 1605,
+      "args": ["--PICS /root/generic-switch-single.pics"]
+    },
+    {
+      "name": "Switch momentary switch functionality on AudioDoorbell",
+      "test": "TC_SWTCH.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/generic-switch-single.pics", "--app-pipe /tmp/matterbridge-chip-test-app-pipe", "--tests test_TC_SWTCH_2_3"]
+    },
+    {
+      "name": "Switch momentary switch long press on AudioDoorbell",
+      "test": "TC_SWTCH.py",
+      "endpoint": 1605,
+      "args": ["--PICS /root/generic-switch-single.pics", "--app-pipe /tmp/matterbridge-chip-test-app-pipe", "--tests test_TC_SWTCH_2_4"]
     },
     {
       "name": "Chime attributes on Chime",

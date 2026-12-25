@@ -774,6 +774,32 @@ answered on stdin, where canned input would fake the reboot rather than perform 
 `LevelControl` has no certification test for `StartUpCurrentLevel` at all, so that
 attribute is unexercised either way.
 
+## Endpoint 1605
+
+Run the AudioDoorbell group with `npm run chip:test:audio-doorbell` after `npm run chip:start`.
+Use `npm run chip:test -- --test MB_AudioDoorbell` for the Matterbridge regression cases alone.
+
+The demo endpoint implements Audio Doorbell revision 2 (Matter 1.6.1 Device Library § 16.5.4 and § 16.5.5).
+`docker/chip-test/audio-doorbell.pics` declares Audio as its only AV stream management feature. The endpoint
+exposes `HardPrivacyModeOn` and `StatusLightEnabled`. It has no soft privacy controls, speaker, brightness control,
+video or snapshot streams. It hosts the WebRTC Transport Provider and has WebRTC Transport Requestor and Chime clients.
+
+- The SDK cases cover AVSM attributes, audio allocation, deallocation, priorities, writable attributes, reuse
+  and persistence (`TC_AVSM_2_1`, `2_5`, `2_6`, `2_11`, `2_12`, `2_14` and `2_19`). The persistence test reboots twice.
+- `TC_WEBRTCP_2_6` verifies that the provider and AVSM share an endpoint. The SDK provider offer cases allocate
+  video even when their PICS prerequisites omit Video, so those cases stay on endpoint 1601.
+- The Switch cases use `generic-switch-single.pics` for the MomentarySwitch feature and InitialPress event.
+  Holding the button does not enable the optional LongPress event.
+
+`MB_AudioDoorbell.py` is a local CHIP controller test. The harness copies it from `docker/chip-test/patches/`
+under its own filename. It checks the PICS against live cluster lists, feature maps, attributes and commands.
+The validation case uses the standard Matter command sender for stream lists and hard privacy.
+The image's native WebRTC client sends the legacy `AudioStreamID` field for the two positive cases so it can
+register the requestor session and receive the actual SDP Offer and Answer callbacks. Both cases verify audio
+selection, reference counts, rejection of deallocation during use, and cleanup after `EndSession`.
+The entire group runs with the image's strict WebRTC setting. Both commands must reject missing stream IDs
+with `INVALID_COMMAND`. The compatibility fallback is covered in Vitest and Bun.
+
 ## Endpoint 1607
 
 Chime clusters:
@@ -788,7 +814,7 @@ Doorbell clusters:
 
 ## Patched CHIP tests
 
-Local copies under `docker/chip-test/patches/`, applied over the same-named upstream file inside the container
+The SDK patches below are local copies under `docker/chip-test/patches/`, applied over the same-named upstream file inside the container
 by `--start` (see `chipTests.json`'s `"patches"` array and chip-tests instructions §12). Each is a stopgap for a
 stale/buggy upstream test file, not a Matterbridge behavior change — remove the entry (and the file) once the
 corresponding upstream fix merges and a new `chip-test` image is published with it baked in.

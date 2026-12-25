@@ -243,6 +243,46 @@ describe('WeriftWebRtcSession', () => {
     await session.close();
   });
 
+  test('should mark unselected media inactive and skip ffmpeg injection when answering a mixed offer', async () => {
+    const remote = new RTCPeerConnection({ iceServers: [] });
+    let offerSdp: string;
+    try {
+      remote.addTransceiver('audio', { direction: 'recvonly' });
+      remote.addTransceiver('video', { direction: 'recvonly' });
+      const offer = await remote.createOffer();
+      await remote.setLocalDescription(offer);
+      offerSdp = remote.localDescription?.sdp ?? offer.sdp;
+    } finally {
+      await remote.close();
+    }
+
+    runFfmpeg.mockClear();
+    await withSession({ ...options, offerVideo: false, offerAudio: true }, async (session) => {
+      const answerSdp = await session.createAnswer(offerSdp);
+      const sections = answerSdp.split('m=');
+      expect(sections.find((section) => section.startsWith('audio'))).toContain('a=sendonly');
+      expect(sections.find((section) => section.startsWith('video'))).toContain('a=inactive');
+      expect(runFfmpeg).toHaveBeenCalledTimes(1);
+      const args = runFfmpeg.mock.calls[0]?.[0] ?? [];
+      expect(args).toContain('libopus');
+      expect(args).toContain('-vn');
+      expect(args.join(' ')).not.toContain('testsrc');
+    });
+
+    runFfmpeg.mockClear();
+    await withSession({ ...options, offerVideo: true, offerAudio: false }, async (session) => {
+      const answerSdp = await session.createAnswer(offerSdp);
+      const sections = answerSdp.split('m=');
+      expect(sections.find((section) => section.startsWith('video'))).toContain('a=sendonly');
+      expect(sections.find((section) => section.startsWith('audio'))).toContain('a=inactive');
+      expect(runFfmpeg).toHaveBeenCalledTimes(1);
+      const args = runFfmpeg.mock.calls[0]?.[0] ?? [];
+      expect(args.join(' ')).toContain('testsrc');
+      expect(args).toContain('-an');
+      expect(args).not.toContain('libopus');
+    });
+  });
+
   test('a remote answer applies to a local offer, and remote ICE candidates are accepted after it', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false });
     const offer = await session.createOffer();

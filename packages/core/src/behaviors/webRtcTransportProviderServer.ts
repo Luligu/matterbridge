@@ -147,13 +147,12 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
   declare internal: MatterbridgeWebRtcTransportProviderServer.Internal;
 
   /**
-   * Look up the camera by ID so optional features are not required.
+   * Look up stream management by ID. AudioDoorbell and Intercom use audio-only variants of the same server.
    *
    * @returns {MatterbridgeCameraAvStreamManagementServer | undefined} The concrete camera server, if present.
    */
   get #camera(): MatterbridgeCameraAvStreamManagementServer | undefined {
-    const features = this.endpoint.maybeFeaturesOf(MatterbridgeCameraAvStreamManagementServer.id);
-    return features?.video && features.audio && features.snapshot && features.imageControl ? this.agent.get(MatterbridgeCameraAvStreamManagementServer) : undefined;
+    return this.endpoint.behaviors.has(MatterbridgeCameraAvStreamManagementServer.id) ? this.agent.get(MatterbridgeCameraAvStreamManagementServer) : undefined;
   }
 
   /** Observe committed privacy changes on the camera that owns these transports. */
@@ -396,11 +395,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
   /**
    * Validates that a SolicitOffer/ProvideOffer request does not present both the deprecated `videoStreamId`/
    * `audioStreamId` fields and their modern `videoStreams`/`audioStreams` list counterparts for the same stream
-   * type, per Matter 1.6.1 Application Cluster § 11.5.6.1.10, § 11.5.6.3.5: "If the VideoStreams or
-   * AudioStreams fields are present, and the VideoStreamID or AudioStreamID fields are present: Fail the command
-   * with InvalidCommand." Applied unconditionally (independent of {@link #isStrictWebRtcTransport}): this is a
-   * basic request-shape check, not a semantic behavior change, and no real controller (SmartThings,
-   * python-matter-server; see "Real-World Client Traces" in chipTests.md) ever sends both forms at once.
+   * type, per Matter 1.6.1 Application Cluster § 11.5.6.1.10, § 11.5.6.3.12.
    *
    * @param {{ videoStreams?: number[]; audioStreams?: number[]; videoStreamId?: number | null; audioStreamId?: number | null }} request - The relevant fields of the SolicitOffer/ProvideOffer request.
    * @throws {StatusResponseError} With status InvalidCommand if both the deprecated and modern fields are present for video and/or audio.
@@ -411,6 +406,32 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       throw new StatusResponseError(
         `MatterbridgeWebRtcTransportProviderServer: videoStreams/audioStreams and the deprecated videoStreamId/audioStreamId fields are mutually exclusive (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
         Status.InvalidCommand,
+      );
+    }
+  }
+
+  /**
+   * Checks media support before accessing feature-specific stream lists, including for strict null IDs.
+   *
+   * @param {{ videoStreams?: number[]; audioStreams?: number[]; videoStreamId?: number | null; audioStreamId?: number | null }} request - The relevant fields of the SolicitOffer/ProvideOffer request.
+   * @throws {StatusResponseError} With status InvalidInState for an unsupported media kind.
+   */
+  #validateSupportedStreamKinds(request: { videoStreams?: number[]; audioStreams?: number[]; videoStreamId?: number | null; audioStreamId?: number | null }): void {
+    // A strict null ID selects an existing stream of that kind. Compatibility mode treats null as unspecified.
+    const camera = this.#camera;
+    if (!camera) return;
+    const strict = this.#isStrictWebRtcTransport();
+    const wantsVideo = strict
+      ? request.videoStreams !== undefined || request.videoStreamId !== undefined
+      : !!request.videoStreams?.length || typeof request.videoStreamId === 'number';
+    const wantsAudio = strict
+      ? request.audioStreams !== undefined || request.audioStreamId !== undefined
+      : !!request.audioStreams?.length || typeof request.audioStreamId === 'number';
+    // Matter 1.6.1 Application Cluster § 11.5.6.1.10 and § 11.5.6.3.12: Fail with INVALID_IN_STATE if a requested video or audio stream kind has no allocated streams (including when that media feature is unsupported).
+    if ((!camera.features.video && wantsVideo) || (!camera.features.audio && wantsAudio)) {
+      throw new StatusResponseError(
+        `MatterbridgeWebRtcTransportProviderServer: requested stream type is unsupported (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+        Status.InvalidInState,
       );
     }
   }
@@ -445,7 +466,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     const { videoResolution, videoBitrate } = this.state.weriftOfferOptions;
     const videoStreamId = videoStreams?.[0];
     const camera = this.#camera;
-    if (videoStreamId === undefined || (videoResolution && videoResolution !== 'auto') || !camera) return {};
+    if (videoStreamId === undefined || (videoResolution && videoResolution !== 'auto') || !camera?.features.video) return {};
     const { allocatedVideoStreams, rateDistortionTradeOffPoints } = camera.state;
     const stream = allocatedVideoStreams.find((allocatedStream) => allocatedStream.videoStreamId === videoStreamId);
     if (!stream) return {};
@@ -518,16 +539,16 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     const camera = this.#camera;
     if (!camera) return {};
     // Allocate within the same transaction that locked privacy and the session list.
-    const { state } = camera;
+    const { features, state } = camera;
 
-    let videoStreamId = this.#selectExistingVideoStreamId(streamUsage);
-    if (videoStreamId === undefined && state.rateDistortionTradeOffPoints.length > 0) {
+    let videoStreamId = features.video ? this.#selectExistingVideoStreamId(streamUsage) : undefined;
+    if (features.video && videoStreamId === undefined && state.rateDistortionTradeOffPoints.length > 0) {
       const request = defaultVideoStreamRequest(state.rateDistortionTradeOffPoints, streamUsage, state.videoSensorParams.maxFps);
       ({ videoStreamId } = camera.videoStreamAllocate(request));
     }
 
-    let audioStreamId = this.#selectExistingAudioStreamId(streamUsage);
-    if (audioStreamId === undefined && state.microphoneCapabilities.supportedCodecs.length > 0) {
+    let audioStreamId = features.audio ? this.#selectExistingAudioStreamId(streamUsage) : undefined;
+    if (features.audio && audioStreamId === undefined && state.microphoneCapabilities.supportedCodecs.length > 0) {
       const { microphoneCapabilities } = state;
       ({ audioStreamId } = camera.audioStreamAllocate({
         streamUsage,
@@ -541,8 +562,6 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
 
     return {
       videoStreams: videoStreamId === undefined ? undefined : [videoStreamId],
-      /* v8 ignore next -- microphoneCapabilities.supportedCodecs is schema-enforced to have at least 1 entry
-       * whenever the Audio feature is present, and WebRTC cameras always enable Audio. */
       audioStreams: audioStreamId === undefined ? undefined : [audioStreamId],
     };
   }
@@ -732,13 +751,16 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @returns {void}
    */
   #updateStreamReferenceCounts(videoStreams: readonly number[] | null | undefined, audioStreams: readonly number[] | null | undefined, change: 1 | -1): void {
-    const state = this.#camera?.state;
-    if (!state) return;
-    for (const stream of state.allocatedVideoStreams) {
-      if (videoStreams?.includes(stream.videoStreamId)) stream.referenceCount = Math.max(0, stream.referenceCount + change);
+    const camera = this.#camera;
+    if (camera?.features.video && videoStreams?.length) {
+      for (const stream of camera.state.allocatedVideoStreams) {
+        if (videoStreams.includes(stream.videoStreamId)) stream.referenceCount = Math.max(0, stream.referenceCount + change);
+      }
     }
-    for (const stream of state.allocatedAudioStreams) {
-      if (audioStreams?.includes(stream.audioStreamId)) stream.referenceCount = Math.max(0, stream.referenceCount + change);
+    if (camera?.features.audio && audioStreams?.length) {
+      for (const stream of camera.state.allocatedAudioStreams) {
+        if (audioStreams.includes(stream.audioStreamId)) stream.referenceCount = Math.max(0, stream.referenceCount + change);
+      }
     }
   }
 
@@ -861,9 +883,11 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @throws {StatusResponseError} With status InvalidInState if privacy blocks the requested usage.
    * @throws {StatusResponseError} With status ConstraintError if neither videoStreams nor audioStreams is provided or automatically assignable (see {@link #autoAssignStreams}).
    * @throws {StatusResponseError} With status InvalidCommand if both a deprecated single-id field and its modern list counterpart are present (see {@link #validateNoConflictingStreamFields}).
+   * @throws {StatusResponseError} With status InvalidInState for an unsupported media kind (see {@link #validateSupportedStreamKinds}).
    */
   override async solicitOffer(request: WebRtcTransportProvider.SolicitOfferRequest): Promise<WebRtcTransportProvider.SolicitOfferResponse> {
     await this.#lockSessionState();
+    // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Fail SolicitOffer with INVALID_IN_STATE if hard or soft privacy blocks the requested stream usage.
     this.#checkPrivacy(request.streamUsage);
     // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Fail with INVALID_COMMAND if the VideoStreams or AudioStreams fields are present together with the deprecated VideoStreamID or AudioStreamID fields.
     this.#validateNoConflictingStreamFields(request);
@@ -879,9 +903,13 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
       }
       // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Fail SolicitOffer with DYNAMIC_CONSTRAINT_ERROR if StreamUsage is not found in StreamUsagePriorities.
       this.#validateStreamUsage(request.streamUsage);
+      // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Fail SolicitOffer with INVALID_IN_STATE if a requested video or audio stream kind has no allocated streams (including when unsupported).
+      this.#validateSupportedStreamKinds(request);
       // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Resolve the requested stream lists, failing with INVALID_IN_STATE, ALREADY_EXISTS or DYNAMIC_CONSTRAINT_ERROR as the allocated-streams checks require.
       ({ videoStreams, audioStreams } = this.#resolveStrictStreamLists(request, request.streamUsage));
     } else {
+      // Matter 1.6.1 Application Cluster § 11.5.6.1.10: Fail SolicitOffer with INVALID_IN_STATE if an explicitly requested video or audio stream kind is unsupported.
+      this.#validateSupportedStreamKinds(request);
       ({ videoStreams, audioStreams } = this.#resolveStreamLists(request));
       if (!videoStreams?.length && !audioStreams?.length) {
         ({ videoStreams, audioStreams } = this.#autoAssignStreams(request.streamUsage));
@@ -980,6 +1008,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
    * @throws {StatusResponseError} With status InvalidInState if privacy blocks a new session.
    * @throws {StatusResponseError} With status ConstraintError if webRtcSessionId is null and neither videoStreams nor audioStreams is provided or automatically assignable (see {@link #autoAssignStreams}).
    * @throws {StatusResponseError} With status InvalidCommand if webRtcSessionId is null and both a deprecated single-id field and its modern list counterpart are present (see {@link #validateNoConflictingStreamFields}).
+   * @throws {StatusResponseError} With status InvalidInState for new sessions with an unsupported media kind (see {@link #validateSupportedStreamKinds}).
    */
   override async provideOffer(request: WebRtcTransportProvider.ProvideOfferRequest): Promise<WebRtcTransportProvider.ProvideOfferResponse> {
     const device = this.endpoint.stateOf(MatterbridgeServer);
@@ -987,6 +1016,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     await this.#lockSessionState();
     let webRtcSessionId = request.webRtcSessionId;
     if (webRtcSessionId === null) {
+      // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Fail ProvideOffer with INVALID_IN_STATE if hard or soft privacy blocks the requested stream usage.
       this.#checkPrivacy(request.streamUsage ?? StreamUsage.LiveView);
       // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Fail with INVALID_COMMAND if the VideoStreams or AudioStreams fields are present together with the deprecated VideoStreamID or AudioStreamID fields.
       this.#validateNoConflictingStreamFields(request);
@@ -1002,9 +1032,13 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
         }
         // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Fail ProvideOffer with DYNAMIC_CONSTRAINT_ERROR if StreamUsage is not found in StreamUsagePriorities.
         this.#validateStreamUsage(request.streamUsage ?? StreamUsage.LiveView);
+        // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Fail ProvideOffer with INVALID_IN_STATE if a requested video or audio stream kind has no allocated streams (including when unsupported).
+        this.#validateSupportedStreamKinds(request);
         // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Resolve the requested stream lists, failing with INVALID_IN_STATE, ALREADY_EXISTS or DYNAMIC_CONSTRAINT_ERROR as the allocated-streams checks require.
         ({ videoStreams, audioStreams } = this.#resolveStrictStreamLists(request, request.streamUsage ?? StreamUsage.LiveView));
       } else {
+        // Matter 1.6.1 Application Cluster § 11.5.6.3.12: Fail ProvideOffer with INVALID_IN_STATE if an explicitly requested video or audio stream kind is unsupported.
+        this.#validateSupportedStreamKinds(request);
         ({ videoStreams, audioStreams } = this.#resolveStreamLists(request));
         if (!videoStreams?.length && !audioStreams?.length) {
           ({ videoStreams, audioStreams } = this.#autoAssignStreams(request.streamUsage ?? StreamUsage.LiveView));
@@ -1076,8 +1110,7 @@ export class MatterbridgeWebRtcTransportProviderServer extends WebRtcTransportPr
     const session = this.state.currentSessions.find((s) => s.id === webRtcSessionId)!;
     const webRtcPeer = this.internal.sessions.get(webRtcSessionId) ?? this.#createWebRtcPeer(webRtcSessionId);
     this.internal.sessions.set(webRtcSessionId, webRtcPeer);
-    // The remote offer drives which transceivers exist here, so the kinds are recorded on the session rather than used
-    // to add transceivers; the capture resolution is applied the same way as in #solicitOffer above.
+    // The remote offer creates the transceivers. Enable only media selected for this session.
     const sdp = await webRtcPeer.createAnswer(request.sdp, {
       offerVideo: !!session.videoStreams?.length,
       offerAudio: !!session.audioStreams?.length,

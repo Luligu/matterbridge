@@ -31,6 +31,10 @@ If you like this project and find it useful, please consider giving it a star on
 
 ## [3.11.10] - 2027-01-01
 
+### Added
+
+- [chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.
+
 ### Changed
 
 - [matterbridge]: Bump `marked` to v.18.4.4.
@@ -43,6 +47,11 @@ If you like this project and find it useful, please consider giving it a star on
 - [agents]: Use `AGENTS.md` directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.
 - [docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.
 - [bun]: Enforce 100% line and function coverage in `bunfig.toml`.
+
+### Fixed
+
+- [core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.
+- [core]: Keep unselected media inactive when answering WebRTC offers.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

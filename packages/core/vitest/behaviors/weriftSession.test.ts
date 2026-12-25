@@ -363,6 +363,52 @@ describe('WeriftWebRtcSession', () => {
     await session.close();
   });
 
+  it('should mark unselected media inactive and skip ffmpeg injection when answering a mixed offer', async () => {
+    const remote = new RTCPeerConnection({ iceServers: [] });
+    let offerSdp: string;
+    try {
+      remote.addTransceiver('audio', { direction: 'recvonly' });
+      remote.addTransceiver('video', { direction: 'recvonly' });
+      const offer = await remote.createOffer();
+      await remote.setLocalDescription(offer);
+      offerSdp = remote.localDescription?.sdp ?? offer.sdp;
+    } finally {
+      await remote.close();
+    }
+
+    vi.mocked(runFfmpeg).mockClear();
+    const audioOnly = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: true });
+    try {
+      const answerSdp = await audioOnly.createAnswer(offerSdp);
+      const sections = answerSdp.split('m=');
+      expect(sections.find((section) => section.startsWith('audio'))).toContain('a=sendonly');
+      expect(sections.find((section) => section.startsWith('video'))).toContain('a=inactive');
+      expect(runFfmpeg).toHaveBeenCalledTimes(1);
+      const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
+      expect(args).toContain('libopus');
+      expect(args).toContain('-vn');
+      expect(args.join(' ')).not.toContain('testsrc');
+    } finally {
+      await audioOnly.close();
+    }
+
+    vi.mocked(runFfmpeg).mockClear();
+    const videoOnly = new WeriftWebRtcSession(2, { ...options, offerVideo: true, offerAudio: false });
+    try {
+      const answerSdp = await videoOnly.createAnswer(offerSdp);
+      const sections = answerSdp.split('m=');
+      expect(sections.find((section) => section.startsWith('video'))).toContain('a=sendonly');
+      expect(sections.find((section) => section.startsWith('audio'))).toContain('a=inactive');
+      expect(runFfmpeg).toHaveBeenCalledTimes(1);
+      const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
+      expect(args.join(' ')).toContain('testsrc');
+      expect(args).toContain('-an');
+      expect(args).not.toContain('libopus');
+    } finally {
+      await videoOnly.close();
+    }
+  });
+
   it('should apply a real remote SDP answer to a local offer', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false });
     const offerSdp = await session.createOffer();

@@ -378,7 +378,12 @@ A controller that does not allocate its own stream ends up on the default stream
   Matterbridge then reuses an allocated stream with the same stream usage, or the first allocated one. It allocates a new
   one, with the same range as the default stream 0, only when none exists.
 
-The plugin `videoResolution` setting decides what happens next:
+Stream selection follows the endpoint's Camera AV Stream Management features. Cameras can select video and audio.
+`Intercom` and `AudioDoorbell` select audio only. Both enforce hard privacy and keep the audio stream in use until
+the last session releases it. An explicit request for an unsupported stream type fails with `INVALID_IN_STATE`.
+When the remote SDP offers both media types, the answer marks any unselected media section inactive.
+
+For video streams, the plugin `videoResolution` setting decides what happens next:
 
 | Plugin `videoResolution` | Default stream 0 present (normal)                             | No allocated stream (`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` and nothing persisted)                                 |
 | ------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
