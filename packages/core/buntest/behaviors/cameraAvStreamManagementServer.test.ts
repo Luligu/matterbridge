@@ -332,6 +332,43 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     await expect(audioOnly.invokeBehaviorCommand(AV, 'setStreamPriorities', { streamPriorities: [StreamUsage.Recording, StreamUsage.LiveView] })).rejects.toThrow(priorityError);
   });
 
+  test.each([true, false])('should expose independent overlay controls when watermark is %s', async (watermark) => {
+    const endpoint = new Camera(`Camera Overlay ${watermark}`, `CAMERA-OVERLAY-${watermark}`, { watermark, osd: !watermark, privacy: false });
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    expect(endpoint.getAttribute(AV.id, 'featureMap')).toMatchObject({ privacy: false, watermark, onScreenDisplay: !watermark });
+    const change = watermark ? { watermarkEnabled: true } : { osdEnabled: true };
+    await endpoint.invokeBehaviorCommand(AV, 'videoStreamModify', { videoStreamId: 0, ...change });
+    const [stream] = streams(endpoint, 'allocatedVideoStreams');
+    expect([stream.watermarkEnabled, stream.osdEnabled]).toEqual(watermark ? [true, undefined] : [undefined, true]);
+    await expect(endpoint.invokeBehaviorCommand(AV, 'videoStreamModify', { videoStreamId: 0, watermarkEnabled: false, osdEnabled: false })).rejects.toThrow(
+      'unsupported overlay settings',
+    );
+    expect(streams(endpoint, 'allocatedVideoStreams')[0]).toMatchObject(change);
+    await expect(endpoint.act(async (agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).snapshotStreamModify({ snapshotStreamId: 0, ...change }))).rejects.toThrow(
+      'requires a hardware encoder',
+    );
+  });
+
+  test('should reject missing and internal streams and preserve omitted hardware snapshot settings', async () => {
+    const endpoint = new Camera('Camera Modify', 'CAMERA-MODIFY');
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    const server = MatterbridgeCameraAvStreamManagementServer;
+    const modifyVideo = async (videoStreamId: number): Promise<unknown> => endpoint.invokeBehaviorCommand(AV, 'videoStreamModify', { videoStreamId, osdEnabled: true });
+    const modifySnapshot = async (snapshotStreamId: number): Promise<void> =>
+      endpoint.act(async (agent) => agent.get(server).snapshotStreamModify({ snapshotStreamId, watermarkEnabled: true }));
+    await expect(modifyVideo(1)).rejects.toThrow('video stream 1 not found');
+    await expect(modifySnapshot(1)).rejects.toThrow('snapshot stream 1 not found');
+
+    const state = endpoint.stateOf(server);
+    await endpoint.setStateOf(server, {
+      allocatedVideoStreams: state.allocatedVideoStreams.map((stream) => ({ ...stream, streamUsage: StreamUsage.Internal })),
+      allocatedSnapshotStreams: state.allocatedSnapshotStreams.map((stream) => ({ ...stream, hardwareEncoder: true, osdEnabled: true })),
+    });
+    await expect(modifyVideo(0)).rejects.toThrow('video stream 0 is internal');
+    await modifySnapshot(0);
+    expect(streams(endpoint, 'allocatedSnapshotStreams')[0]).toMatchObject({ watermarkEnabled: true, osdEnabled: true });
+  });
+
   test('should validate snapshot overlay fields before checking the encoder', async () => {
     const endpoint = new Camera('Camera Snapshot Modify', 'CAMERA-SNAPSHOT-MODIFY');
     expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();

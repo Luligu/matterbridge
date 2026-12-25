@@ -479,6 +479,7 @@ describe('WeriftWebRtcSession', () => {
 
     // [label, audio options, platform, track attached, error logged]
     test.each([
+      ['audioSource omitted', { audioSource: undefined }, undefined, false, undefined],
       ['audioSource none', { audioSource: 'none' }, undefined, false, undefined],
       ['an unsupported audioSource', { audioSource: 'unsupported' }, undefined, false, undefined],
       [
@@ -586,6 +587,32 @@ describe('WeriftWebRtcSession', () => {
       expect([state(session).testVideoAttached, state(session).testVideoGenerator]).toEqual([false, undefined]);
     });
   });
+  describe('media pause', () => {
+    test('a track attached while paused stays detached until media is resumed', async () => {
+      await withSession({ ...options, offerAudio: false }, async (session) => {
+        const tracks = (): unknown[] => session.peerConnection.getSenders().flatMap((sender) => (sender.track ? [sender.track] : []));
+        const addTrack = spyOn(session.peerConnection, 'addTrack');
+        await session.setMediaPaused(true);
+        await session.createOffer();
+        expect(addTrack).toHaveBeenCalledTimes(1);
+        expect(tracks()).toEqual([]);
+        await session.setMediaPaused(false);
+        expect(tracks()).toHaveLength(1);
+        expect(tracks()[0]).toBe(addTrack.mock.calls[0]?.[0]);
+      });
+    });
+
+    test('resuming without a pause leaves the attached track in place', async () => {
+      await withSession({ ...options, offerAudio: false }, async (session) => {
+        await session.createOffer();
+        const tracks = session.peerConnection.getSenders().map((sender) => sender.track);
+        expect(tracks.some((track) => track)).toBe(true);
+        await session.setMediaPaused(false);
+        session.peerConnection.getSenders().forEach((sender, index) => expect(sender.track).toBe(tracks[index]));
+      });
+    });
+  });
+
   describe('generator lifecycle and auto-close', () => {
     type Session = InstanceType<typeof WeriftWebRtcSession>;
     type Generators = { testVideoGenerator?: ChildProcess; testAudioGenerator?: ChildProcess; testAudioAttached: boolean };
@@ -606,6 +633,16 @@ describe('WeriftWebRtcSession', () => {
       await session.createOffer();
       return session;
     };
+
+    test('a stopped generator that never spawned is logged with an unknown pid', async () => {
+      const kill = vi.fn();
+      loggerDebugSpy.mockClear();
+      await withSession({ ...options, offerVideo: false, offerAudio: false }, async (session) => {
+        (session as unknown as { testVideoGenerator?: unknown }).testVideoGenerator = { pid: undefined, kill };
+      });
+      expect(kill).toHaveBeenCalledWith('SIGTERM');
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopping ffmpeg video generator (pid unknown)'));
+    });
 
     test('a generator stopped by close is logged without a warning, one killed while attached warns', async () => {
       streaming('setInterval(() => {}, 1000)');

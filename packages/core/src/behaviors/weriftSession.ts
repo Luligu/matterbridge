@@ -357,7 +357,7 @@ export class WeriftWebRtcSession {
             `Selected ICE candidate pair: local=${local.host}:${local.port} (${local.type}/${local.transport}) ` +
               `remote=${remote.host}:${remote.port} (${remote.type}/${remote.transport})`,
           );
-          // v8 ignore end
+          // v8 ignore stop
         }
       }
     });

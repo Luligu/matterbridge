@@ -242,6 +242,27 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softRecordingPrivacyModeEnabled: false, softLivestreamPrivacyModeEnabled: false });
   });
 
+  test('should stop media and release references even if the private peer fails to close', async () => {
+    const endpoint = await addCamera('Privacy Close');
+    await solicit(endpoint);
+    clearExpectedWarnings(NO_VIDEO_CODEC);
+    const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+    const [peer] = [...(internal?.sessions.values() ?? [])];
+    const sender = peer.peerConnection.addTrack(new MediaStreamTrack({ kind: 'video' }));
+    const close = spyOn(peer, 'close').mockRejectedValueOnce(new Error('close failed'));
+    try {
+      await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
+      await waitFor(() => sessions(endpoint).length === 0);
+      expect(sender.track).toBeNull();
+      expect(referenceCount(endpoint, 'allocatedVideoStreams')).toBe(0);
+      logged(loggerErrorSpy, 'failed to close private session 0');
+      loggerErrorSpy.mockClear();
+    } finally {
+      close.mockRestore();
+      await peer.close();
+    }
+  });
+
   test('with nothing allocated, automatic assignment creates a new video and audio stream', async () => {
     device = new Camera('WebRtc Behavior', 'WEBRTC-BEHAVIOR', { maxConcurrentEncoders: 10 });
     expect(device.behaviors.has(MatterbridgeWebRtcTransportProviderServer)).toBeTruthy();

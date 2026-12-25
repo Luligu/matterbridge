@@ -179,6 +179,42 @@ describe('WeriftWebRtcSession', () => {
     expect((session as unknown as { diagnosticsInterval?: NodeJS.Timeout }).diagnosticsInterval).toBeUndefined();
   });
 
+  it('should log the nominated pair and the packet counter deltas when a diagnostics snapshot is taken', async () => {
+    const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false });
+    const snapshot = async (): Promise<void> => (session as unknown as { logDiagnosticsSnapshot: () => Promise<void> }).logDiagnosticsSnapshot();
+    const getStats = vi.spyOn(session.peerConnection, 'getStats');
+
+    // No previous snapshot and no stats: the summary falls back to none and the deltas to n/a.
+    getStats.mockResolvedValueOnce(new Map() as never);
+    loggerDebugSpy.mockClear();
+    await snapshot();
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('nominatedPair(packetsSent=0 Δn/a, packetsReceived=0 Δn/a)'));
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('outboundRtp[none] (totalPacketsSent Δn/a)'));
+
+    // Only the nominated pair is reported, and an outbound RTP stream without kind or counter counts as unknown and 0.
+    getStats.mockResolvedValueOnce(
+      new Map<string, unknown>([
+        ['p0', { type: 'candidate-pair', nominated: false, packetsSent: 99 }],
+        ['p1', { type: 'candidate-pair', nominated: true, packetsSent: 5, packetsReceived: 3 }],
+        ['o1', { type: 'outbound-rtp', kind: 'video', packetsSent: 7 }],
+        ['o2', { type: 'outbound-rtp' }],
+      ]) as never,
+    );
+    loggerDebugSpy.mockClear();
+    await snapshot();
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('nominatedPair(packetsSent=5 Δ+5, packetsReceived=3 Δ+3)'));
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('outboundRtp[video:packetsSent=7, unknown:packetsSent=0] (totalPacketsSent Δ+7)'));
+
+    // Counters going back produce a negative delta.
+    getStats.mockResolvedValueOnce(new Map<string, unknown>([['p1', { type: 'candidate-pair', nominated: true }]]) as never);
+    loggerDebugSpy.mockClear();
+    await snapshot();
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('nominatedPair(packetsSent=0 Δ-5, packetsReceived=0 Δ-3)'));
+
+    getStats.mockRestore();
+    await session.close();
+  });
+
   it('should create a real SDP offer with a video transceiver when video is requested', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false });
 
@@ -756,6 +792,20 @@ describe('WeriftWebRtcSession', () => {
       Object.defineProperty(process, 'platform', { value: originalPlatform });
     });
 
+    it('should not inject a track when audioSource is omitted', async () => {
+      // @ts-expect-error Exercise a missing option from an untyped caller.
+      options.audioSource = undefined;
+      const session = new WeriftWebRtcSession(1, { ...options });
+      loggerDebugSpy.mockClear();
+
+      const answerSdp = await session.createAnswer(await createRemoteAudioOfferSdp());
+
+      expect(answerSdp).toContain('m=audio');
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Audio injection disabled by options.audioSource=none'));
+
+      await session.close();
+    });
+
     it('should fall back to no injected track when audioSource is unsupported', async () => {
       // @ts-expect-error Exercise invalid configuration supplied by an untyped caller.
       options.audioSource = 'unsupported';
@@ -1083,6 +1133,38 @@ describe('WeriftWebRtcSession', () => {
     });
   });
 
+  describe('media pause', () => {
+    it('should keep a track attached while paused detached until media is resumed', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
+      const tracks = (): unknown[] => session.peerConnection.getSenders().flatMap((sender) => (sender.track ? [sender.track] : []));
+      const addTrack = vi.spyOn(session.peerConnection, 'addTrack');
+
+      await session.setMediaPaused(true);
+      await session.createOffer();
+      expect(addTrack).toHaveBeenCalledTimes(1);
+      expect(tracks()).toEqual([]);
+
+      await session.setMediaPaused(false);
+      expect(tracks()).toHaveLength(1);
+      expect(tracks()[0]).toBe(addTrack.mock.calls[0]?.[0]);
+
+      await session.close();
+    });
+
+    it('should leave the attached track in place when media is resumed without having been paused', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
+      await session.createOffer();
+      const tracks = session.peerConnection.getSenders().map((sender) => sender.track);
+      expect(tracks.some((track) => track)).toBe(true);
+
+      await session.setMediaPaused(false);
+
+      session.peerConnection.getSenders().forEach((sender, index) => expect(sender.track).toBe(tracks[index]));
+
+      await session.close();
+    });
+  });
+
   describe('ffmpeg generator exit logging', () => {
     type GeneratorState = { testVideoGenerator?: ChildProcess; testAudioGenerator?: ChildProcess };
 
@@ -1118,6 +1200,18 @@ describe('WeriftWebRtcSession', () => {
 
       expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`Stopping ffmpeg video generator (pid ${generator?.pid})`));
       expect(loggerWarnSpy).not.toHaveBeenCalledWith(expect.stringContaining('exited unexpectedly'));
+    });
+
+    it('should log an unknown pid when the stopped generator never spawned', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false });
+      const kill = vi.fn();
+      (session as unknown as { testVideoGenerator?: unknown }).testVideoGenerator = { pid: undefined, kill };
+      loggerDebugSpy.mockClear();
+
+      await session.close();
+
+      expect(kill).toHaveBeenCalledWith('SIGTERM');
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopping ffmpeg video generator (pid unknown)'));
     });
 
     it('should warn when a video generator is killed while its track is attached', async () => {
