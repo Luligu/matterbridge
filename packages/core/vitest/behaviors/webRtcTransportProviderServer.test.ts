@@ -12,6 +12,8 @@ const NAME = 'WebRtcTransportProviderServerBehavior';
 const MATTER_PORT = 6005;
 const MATTER_CREATE_ONLY = true;
 
+import { spawn } from 'node:child_process';
+
 import { ClientNode, Node } from '@matter/main';
 import { WebRtcTransportRequestorClient } from '@matter/node/behaviors/web-rtc-transport-requestor';
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
@@ -47,6 +49,13 @@ import { FloodlightCamera } from '../../src/devices/floodlightCamera.js';
 import { bridgedNode, camera } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
 import { internalFor } from '../../src/matterbridgeEndpointHelpers.js';
+
+// The webcam used by these tests doesn't exist, so the real ffmpeg would exit with a warning at a random moment. Replace it
+// with an idle node process that runs until the session kills it.
+vi.mock('../../src/behaviors/ffmpeg.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/behaviors/ffmpeg.js')>();
+  return { ...actual, hasFfmpeg: vi.fn(() => true), runFfmpeg: vi.fn(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])) };
+});
 
 // Setup the test environment
 await setupTest(NAME, false);

@@ -7,7 +7,8 @@
 const NAME = 'WebRtcTransportProviderServerBehavior';
 const MATTER_PORT = 6005;
 
-import { afterEach, describe, expect, setDefaultTimeout, spyOn, test, vi } from 'bun:test';
+import { afterEach, describe, expect, mock, setDefaultTimeout, spyOn, test, vi } from 'bun:test';
+import { spawn } from 'node:child_process';
 
 import { ClientNode, Node } from '@matter/main';
 import { WebRtcTransportRequestorClient } from '@matter/node/behaviors/web-rtc-transport-requestor';
@@ -38,6 +39,12 @@ import { advanceTimersByTimeAsync, useServerNode, waitFor } from '../bunUtils.js
 
 await setupTest(NAME, false);
 setDefaultTimeout(30_000);
+
+// The webcam used by these tests doesn't exist, so the real ffmpeg would exit with a warning at a random moment. Replace it
+// with an idle process that runs until the session kills it.
+const ffmpegModule = await import('../../src/behaviors/ffmpeg.js');
+const runFfmpeg = vi.fn(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']));
+await mock.module('../../src/behaviors/ffmpeg.js', () => ({ ...ffmpegModule, hasFfmpeg: vi.fn(() => true), runFfmpeg }));
 
 const AV = CameraAvStreamManagement;
 const WEBRTC = WebRtcTransportProvider;
