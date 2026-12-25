@@ -29,6 +29,20 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+## [3.11.10] - 2027-01-01
+
+### Changed
+
+- [matterbridge]: Bump `marked` to v.18.4.4.
+- [matterbridge]: Bump `oxlint` to v.1.99.0.
+- [matterbridge]: Bump `oxfmt` to v.0.84.0.
+- [frontend]: Bump `globals` to v.17.15.1.
+- [frontend]: Bump `vite` to v.8.4.6.
+- [frontend]: Bump `@vitejs/plugin-react` to v.6.4.0.
+- [thread]: Bump `@zip.js/zip.js` to v.2.28.2.
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.9] - 2026-12-25
 
 ### Added

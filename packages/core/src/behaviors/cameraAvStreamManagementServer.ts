@@ -926,7 +926,6 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
  * matter.js's own Behavior subclasses declare State this way (see e.g. @matter/node's SubscriptionsServer.ts); it's
  * how the framework resolves `this.state`'s type, so an ES module can't replace it.
  */
-/* v8 ignore start */
 // oxlint-disable-next-line typescript-eslint/no-namespace
 export namespace MatterbridgeCameraAvStreamManagementServer {
   /** Snapshot capture configuration in addition to the standard CameraAvStreamManagement attributes. */
@@ -939,8 +938,9 @@ export namespace MatterbridgeCameraAvStreamManagementServer {
     /** Webcam device identifier or RTSP url for `snapshotSource` `webcam`/`rtsp`; ignored for `test`. */
     snapshotSourceDevice?: string = undefined;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */
 
 /**
  * Initial state accepted by {@link createDefaultCameraAvStreamManagementClusterServer}.

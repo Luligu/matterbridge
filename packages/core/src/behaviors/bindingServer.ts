@@ -115,7 +115,6 @@ export class MatterbridgeBindingServer extends BindingServer {
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeBindingServer {
   /**
    * Internal state for binding behavior.
@@ -132,5 +131,6 @@ export namespace MatterbridgeBindingServer {
   export class State extends BindingBehavior.State {
     clientList: ClusterId[] = [];
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

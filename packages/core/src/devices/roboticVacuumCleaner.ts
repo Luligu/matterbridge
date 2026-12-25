@@ -631,7 +631,6 @@ export class MatterbridgeRvcOperationalStateServer extends MatterbridgeRvcOperat
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeRvcOperationalStateServer {
   /** Internal state retained across RVC operational commands. */
   export class Internal extends MatterbridgeRvcOperationalStateServerBase.Internal {
@@ -644,5 +643,6 @@ export namespace MatterbridgeRvcOperationalStateServer {
     /** Start of the current paused interval. */
     pausedSinceMs: number | undefined;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

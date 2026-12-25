@@ -297,7 +297,6 @@ export class MatterbridgePumpConfigurationAndControlServer extends PumpConfigura
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgePumpConfigurationAndControlServer {
   /**
    * Internal state for MatterbridgePumpConfigurationAndControlServer.
@@ -306,5 +305,6 @@ export namespace MatterbridgePumpConfigurationAndControlServer {
     /** Last known LevelControl CurrentLevel, used to restore the pump's speed on OnOff.on. */
     lastLevel?: number;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

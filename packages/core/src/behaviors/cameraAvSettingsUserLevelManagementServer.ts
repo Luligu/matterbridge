@@ -618,7 +618,6 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeCameraAvSettingsUserLevelManagementServer {
   /**
    * Internal state for MatterbridgeCameraAvSettingsUserLevelManagementServer.
@@ -639,8 +638,9 @@ export namespace MatterbridgeCameraAvSettingsUserLevelManagementServer {
      */
     movementTarget?: CameraAvSettingsUserLevelManagement.Mptz;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */
 
 /**
  * Initial state accepted by {@link createDefaultCameraAvSettingsUserLevelManagementClusterServer}.

@@ -368,7 +368,6 @@ export class MatterbridgeClosureControlServer extends MatterbridgeClosureControl
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeClosureControlServer {
   export class Internal extends MatterbridgeClosureControlServerBase.Internal {
     /** Pending timer that simulates completion of an in-progress MoveTo; cancelled by Stop or a new MoveTo. */
@@ -405,8 +404,9 @@ export namespace MatterbridgeClosureControlServer {
     /** Simulated position, in percent hundredths (0-10000), reached when the closure is moved to the Pedestrian position. Default: 50_00 (50%). */
     pedestrianPosition = 50_00;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */
 
 export interface ClosureOptions {
   /** Identify time in seconds. Default: 0 */

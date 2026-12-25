@@ -339,7 +339,6 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeSmokeCoAlarmServer {
   /**
    * Internal state for MatterbridgeSmokeCoAlarmServer.
@@ -360,5 +359,6 @@ export namespace MatterbridgeSmokeCoAlarmServer {
      */
     syncedExpressedState?: SmokeCoAlarm.ExpressedState;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

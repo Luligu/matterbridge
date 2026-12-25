@@ -886,6 +886,6 @@ export namespace MatterbridgeTlsCertificateManagementServer {
       };
     }
   }
-  /* v8 ignore next -- compiler-generated fallback (`Foo || (Foo = {})`) for namespace/class declaration merging;
-   * the class is always already defined by the time this runs, so the assignment branch is structurally unreachable. */
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
