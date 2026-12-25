@@ -123,21 +123,21 @@ describe('getNpmPackageVersion', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = JSON.stringify(mockNpmResponse);
 
-    expect(getNpmPackageVersion('test-package', 'nonexistent', 5000)).rejects.toThrow('Tag "nonexistent" not found for package "test-package"');
+    await expect(getNpmPackageVersion('test-package', 'nonexistent', 5000)).rejects.toThrow('Tag "nonexistent" not found for package "test-package"');
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/test-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
   it('should reject on non-200 status code (404)', async () => {
     mockedGetStatusCode = 404;
 
-    expect(getNpmPackageVersion('nonexistent-package', 'latest', 5000)).rejects.toThrow('Failed to fetch data. Status code: 404');
+    await expect(getNpmPackageVersion('nonexistent-package', 'latest', 5000)).rejects.toThrow('Failed to fetch data. Status code: 404');
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/nonexistent-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
   it('should reject on 500 server error', async () => {
     mockedGetStatusCode = 500;
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Failed to fetch data. Status code: 500');
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Failed to fetch data. Status code: 500');
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/test-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -145,7 +145,7 @@ describe('getNpmPackageVersion', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = 'not-valid-json{';
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow(/Failed to parse response JSON/);
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow(/Failed to parse response JSON/);
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/test-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -153,7 +153,7 @@ describe('getNpmPackageVersion', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = '';
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow(/Failed to parse response JSON/);
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow(/Failed to parse response JSON/);
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/test-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -161,7 +161,7 @@ describe('getNpmPackageVersion', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = '{"dist-tags": {"latest": "1.0.0",}}';
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow(/Failed to parse response JSON/);
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow(/Failed to parse response JSON/);
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/test-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -169,7 +169,7 @@ describe('getNpmPackageVersion', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = JSON.stringify({ versions: { '1.0.0': {} } });
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Tag "latest" not found for package "test-package"');
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Tag "latest" not found for package "test-package"');
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/test-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -177,7 +177,7 @@ describe('getNpmPackageVersion', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = JSON.stringify({ 'dist-tags': {} });
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Tag "latest" not found for package "test-package"');
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Tag "latest" not found for package "test-package"');
     expect(mockedGet).toHaveBeenCalledWith('https://registry.npmjs.org/test-package', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -237,7 +237,7 @@ describe('getNpmPackageVersion', () => {
       return mockReq as unknown as ClientRequest;
     });
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Request failed: Network connection failed');
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Request failed: Network connection failed');
   });
 
   it('should ignore duplicate response end events after resolve', async () => {
@@ -260,7 +260,7 @@ describe('getNpmPackageVersion', () => {
       return mockReq as unknown as ClientRequest;
     });
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).resolves.toBe('2.1.0');
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).resolves.toBe('2.1.0');
   });
 
   it('should ignore request errors after rejection', async () => {
@@ -284,7 +284,7 @@ describe('getNpmPackageVersion', () => {
       return mockReq as unknown as ClientRequest;
     });
 
-    expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Failed to fetch data. Status code: 500');
+    await expect(getNpmPackageVersion('test-package', 'latest', 5000)).rejects.toThrow('Failed to fetch data. Status code: 500');
 
     errorHandler?.(new Error('late network error'));
   });

@@ -156,7 +156,7 @@ describe('MatterbridgeThermostatServer', () => {
       expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `MatterbridgeThermostatServer: setting preset to ${logged} ${label}`);
       expectState(handle === null ? null : Array.from(handle), heating, cooling);
     }
-    expect(device.invokeBehaviorCommand('Thermostat', 'setActivePresetRequest', { presetHandle: Uint8Array.from([9]) })).rejects.toThrow('Requested PresetHandle not found');
+    await expect(device.invokeBehaviorCommand('Thermostat', 'setActivePresetRequest', { presetHandle: Uint8Array.from([9]) })).rejects.toThrow('Requested PresetHandle not found');
     expectState(null, 1900, 2700);
     expect(calls.map((call) => hex((call.request as { presetHandle: unknown }).presetHandle))).toEqual(['00', '01', null, '09']);
     expect(calls.every((call) => call.cluster === 'thermostat' && call.endpoint === device)).toBe(true);
@@ -182,8 +182,8 @@ describe('MatterbridgeThermostatServer', () => {
     const request = { presetHandle: Uint8Array.from([1]), effectiveTime: null, expirationInMinutes: 1 };
     const unknownPreset = { ...request, presetHandle: Uint8Array.from([9]) };
     const tooLate = { ...request, effectiveTime: now / 1000 + 86_401 };
-    expect(device.invokeBehaviorCommand('Thermostat', 'addThermostatSuggestion', unknownPreset)).rejects.toMatchObject({ code: Status.NotFound });
-    expect(device.invokeBehaviorCommand('Thermostat', 'addThermostatSuggestion', tooLate)).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(device.invokeBehaviorCommand('Thermostat', 'addThermostatSuggestion', unknownPreset)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(device.invokeBehaviorCommand('Thermostat', 'addThermostatSuggestion', tooLate)).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(device.getAttribute(Thermostat.id, 'thermostatSuggestions')).toEqual([]);
 
     await device.invokeBehaviorCommand('Thermostat', 'addThermostatSuggestion', request);
@@ -196,7 +196,7 @@ describe('MatterbridgeThermostatServer', () => {
 
     const unknownId = { uniqueId: (suggestion.uniqueId + 1) % 256 };
     const removeRequest = { uniqueId: suggestion.uniqueId };
-    expect(device.invokeBehaviorCommand('Thermostat', 'removeThermostatSuggestion', unknownId)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(device.invokeBehaviorCommand('Thermostat', 'removeThermostatSuggestion', unknownId)).rejects.toMatchObject({ code: Status.NotFound });
     await device.invokeBehaviorCommand('Thermostat', 'removeThermostatSuggestion', removeRequest);
     expect(device.getAttribute(Thermostat.id, 'currentThermostatSuggestion')).toBeNull();
     expect(adds.map((call) => call.request)).toEqual([unknownPreset, tooLate, request]);
@@ -229,7 +229,9 @@ describe('MatterbridgeThermostatServer', () => {
     await device.invokeBehaviorCommand('Thermostat', 'setActiveScheduleRequest', request);
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, `MatterbridgeThermostatServer: setting schedule to 0x01 (endpoint ${device.id}.${device.number})`);
     expect(active()).toBe('01');
-    expect(device.invokeBehaviorCommand('Thermostat', 'setActiveScheduleRequest', { scheduleHandle: Uint8Array.from([9]) })).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(device.invokeBehaviorCommand('Thermostat', 'setActiveScheduleRequest', { scheduleHandle: Uint8Array.from([9]) })).rejects.toMatchObject({
+      code: Status.InvalidCommand,
+    });
     expect(active()).toBe('01');
     expect(calls).toHaveLength(2);
     // Only the accepted request is announced, with the handle it carried at the time.

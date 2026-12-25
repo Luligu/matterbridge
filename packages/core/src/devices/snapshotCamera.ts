@@ -97,7 +97,7 @@ export class SnapshotCamera extends MatterbridgeEndpoint {
    *  - maxConcurrentEncoders: 1
    *  - maxEncodedPixelRate: 10000000
    *  - maxContentBufferSize: 1024
-   *  - snapshotCapabilities: [{ resolution: 640x480 }, { resolution: 1280x720 }, { resolution: 1920x1080 }], each with maxFrameRate: 10, imageCodec: ImageCodec.Jpeg, requiresEncodedPixels: false
+   *  - snapshotCapabilities: [{ resolution: 320x240 }, { resolution: 640x360 }, { resolution: 640x480 }, { resolution: 1280x720 }, { resolution: 1280x960 }, { resolution: 1920x1080 }], each with maxFrameRate: 10, imageCodec: ImageCodec.Jpeg, requiresEncodedPixels: false
    *  - maxNetworkBandwidth: 10000
    *  - supportedStreamUsages: [StreamUsage.Recording]
    *  - streamUsagePriorities: [StreamUsage.Recording]
@@ -117,8 +117,11 @@ export class SnapshotCamera extends MatterbridgeEndpoint {
       maxEncodedPixelRate = 10000000,
       maxContentBufferSize = 1024,
       snapshotCapabilities = [
+        { resolution: { width: 320, height: 240 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
+        { resolution: { width: 640, height: 360 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
         { resolution: { width: 640, height: 480 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
         { resolution: { width: 1280, height: 720 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
+        { resolution: { width: 1280, height: 960 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
         { resolution: { width: 1920, height: 1080 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
       ],
       maxNetworkBandwidth = 10000,

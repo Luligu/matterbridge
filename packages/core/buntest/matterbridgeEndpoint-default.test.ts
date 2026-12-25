@@ -871,7 +871,7 @@ describe('Matterbridge ' + NAME, () => {
     await add(device);
 
     // Default minCoolSetpointLimit is 0°C => 0 in Matter format (°C * 100)
-    expect(device.setAttribute(Thermostat.id, 'occupiedCoolingSetpoint', -100)).rejects.toThrow(/Constraint/i);
+    await expect(device.setAttribute(Thermostat.id, 'occupiedCoolingSetpoint', -100)).rejects.toThrow(/Constraint/i);
   });
 
   test('createDefaultThermostatClusterServer mutable with occupancy and outdoorTemperature', async () => {
@@ -2129,7 +2129,7 @@ describe('Matterbridge ' + NAME, () => {
     expect((device.getAttribute(FanControl.id, 'featureMap') as Record<string, boolean>).airflowDirection).toBe(false);
     expect(device.getAttribute(FanControl.id, 'fanMode')).toBe(FanControl.FanMode.Off);
     // The featureless MatterbridgeFanControlServer rejects a FanMode outside the OffHigh FanModeSequence (Matter 1.6.1 Application Cluster § 4.4.6.1).
-    expect(device.setAttribute(FanControl.id, 'fanMode', FanControl.FanMode.Low)).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(device.setAttribute(FanControl.id, 'fanMode', FanControl.FanMode.Low)).rejects.toMatchObject({ code: Status.ConstraintError });
     await device.setAttribute(FanControl.id, 'fanMode', FanControl.FanMode.High);
     // Matter 1.6.1 Application Cluster § 4.4.6.3.1: FanMode High moves PercentSetting into the High range, which spans 1-100 for the OffHigh sequence.
     expect(device.getAttribute(FanControl.id, 'percentSetting')).toBeGreaterThan(0);

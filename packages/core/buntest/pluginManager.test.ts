@@ -262,10 +262,10 @@ describe('PluginManager', () => {
     ).toBeTruthy();
     expect(plugins.has('matterbridge-mock1')).toBe(false);
 
-    expect(
+    await expect(
       testServer.fetch({ type: 'plugins_set_latest_version', src: testServer.name, dst: 'plugins', params: { plugin: {} as ApiPlugin, version: '1.0.0' } }, 5000),
     ).rejects.toThrow();
-    expect(
+    await expect(
       testServer.fetch({ type: 'plugins_set_dev_version', src: testServer.name, dst: 'plugins', params: { plugin: {} as ApiPlugin, version: '1.0.0' } }, 5000),
     ).rejects.toThrow();
 
@@ -329,8 +329,8 @@ describe('PluginManager', () => {
     plugins.clear();
     const context = matterbridge.nodeContext;
     matterbridge.nodeContext = undefined;
-    expect(plugins.saveToStorage()).rejects.toThrow(new Error('PluginManager.saveToStorage: node context is not available.'));
-    expect(plugins.loadFromStorage()).rejects.toThrow(new Error('PluginManager.loadFromStorage: node context is not available.'));
+    await expect(plugins.saveToStorage()).rejects.toThrow(new Error('PluginManager.saveToStorage: node context is not available.'));
+    await expect(plugins.loadFromStorage()).rejects.toThrow(new Error('PluginManager.loadFromStorage: node context is not available.'));
     matterbridge.nodeContext = context;
   });
 
@@ -555,7 +555,7 @@ describe('PluginManager', () => {
       homepage: 'https://example.com',
       private: true,
     };
-    expect(testServer.fetch({ type: 'plugins_set', src: testServer.name, dst: 'plugins', params: { plugin: { name: mockPlugin4.name, started: true } } })).rejects.toThrow(
+    await expect(testServer.fetch({ type: 'plugins_set', src: testServer.name, dst: 'plugins', params: { plugin: { name: mockPlugin4.name, started: true } } })).rejects.toThrow(
       `Plugin ${mockPlugin4.name} not found`,
     );
     plugins.set(mockPlugin4);
@@ -607,7 +607,7 @@ describe('PluginManager', () => {
     expect((await testServer.fetch({ type: 'plugins_getschema', src: testServer.name, dst: 'plugins', params: { name: 'matterbridge-mockschema' } })).result.schema).toEqual(
       schema,
     );
-    expect(testServer.fetch({ type: 'plugins_setschema', src: testServer.name, dst: 'plugins', params: { name: 'matterbridge-unknown', schema } })).rejects.toThrow();
+    await expect(testServer.fetch({ type: 'plugins_setschema', src: testServer.name, dst: 'plugins', params: { name: 'matterbridge-unknown', schema } })).rejects.toThrow();
 
     // plugins_getconfig: found returns the (currently undefined) configJson, not found returns undefined
     expect(
@@ -623,7 +623,9 @@ describe('PluginManager', () => {
     expect((await testServer.fetch({ type: 'plugins_getconfig', src: testServer.name, dst: 'plugins', params: { name: 'matterbridge-mockschema' } })).result.config).toEqual(
       setConfig,
     );
-    expect(testServer.fetch({ type: 'plugins_setconfig', src: testServer.name, dst: 'plugins', params: { name: 'matterbridge-unknown', config: setConfig } })).rejects.toThrow();
+    await expect(
+      testServer.fetch({ type: 'plugins_setconfig', src: testServer.name, dst: 'plugins', params: { name: 'matterbridge-unknown', config: setConfig } }),
+    ).rejects.toThrow();
 
     // plugins_saveconfigfromjson: found returns success, not found rejects
     const config = { name: 'matterbridge-mockschema', type: 'Unknown', version: '1.0.0' } as unknown as PlatformConfig;
@@ -637,7 +639,7 @@ describe('PluginManager', () => {
         })
       ).result.success,
     ).toBe(true);
-    expect(
+    await expect(
       testServer.fetch({ type: 'plugins_saveconfigfromjson', src: testServer.name, dst: 'plugins', params: { name: 'matterbridge-unknown', config, restartRequired: false } }),
     ).rejects.toThrow();
 
@@ -1732,7 +1734,7 @@ describe('PluginManager', () => {
     // Test save config error from plugin
     const config = plugin.platform.config;
     plugin.platform.config = undefined as unknown as PlatformConfig;
-    expect(plugins.saveConfigFromPlugin(plugin)).rejects.toThrow(`Error saving config file for plugin ${plg}${plugin.name}${er}: config not found`);
+    await expect(plugins.saveConfigFromPlugin(plugin)).rejects.toThrow(`Error saving config file for plugin ${plg}${plugin.name}${er}: config not found`);
     plugin.platform.config = config;
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, `Error saving config file for plugin ${plg}${plugin.name}${er}: config not found`);
     loggerLogSpy.mockClear();
@@ -1741,7 +1743,7 @@ describe('PluginManager', () => {
     spyOn(fs, 'writeFile').mockImplementationOnce(() => {
       throw new Error('Test error');
     });
-    expect(plugins.saveConfigFromPlugin(plugin)).rejects.toThrow();
+    await expect(plugins.saveConfigFromPlugin(plugin)).rejects.toThrow();
     expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.ERROR, expect.stringContaining(`Error saving config file`));
     loggerLogSpy.mockClear();
 

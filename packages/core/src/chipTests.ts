@@ -3,7 +3,7 @@
  * @description This file contains the CHIP test helpers of Matterbridge.
  * @author Luca Liguori
  * @created 2026-08-16
- * @version 1.1.1
+ * @version 1.1.3
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -33,6 +33,7 @@ import { BasicInformationServer } from '@matter/node/behaviors/basic-information
 import { BridgedDeviceBasicInformationServer } from '@matter/node/behaviors/bridged-device-basic-information';
 import { GeneralDiagnosticsServer } from '@matter/node/behaviors/general-diagnostics';
 import { BooleanStateConfiguration } from '@matter/types/clusters/boolean-state-configuration';
+import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { ClosureControl } from '@matter/types/clusters/closure-control';
 import { CommodityMetering } from '@matter/types/clusters/commodity-metering';
 import { CommodityPrice } from '@matter/types/clusters/commodity-price';
@@ -71,6 +72,8 @@ type ChipTestAppPipeCommand = {
   Name?: string;
   EndpointId?: number;
   NewState?: boolean;
+  Value?: boolean;
+  Unmounted?: number;
   Occupancy?: number;
   SensorFault?: number;
   SoilMoistureValue?: number;
@@ -935,7 +938,7 @@ async function applyBooleanStateConfigurationTestEventTrigger(endpoint: Matterbr
 async function handleClosureControlTestEventTrigger(eventTrigger: bigint): Promise<boolean> {
   if (!chipTestMatterbridge || chipTestActiveEndpointId === undefined) return false;
   const endpoint = getChipTestEndpoint(chipTestMatterbridge, chipTestActiveEndpointId);
-  if (!endpoint || !endpoint.hasClusterServer(ClosureControl.id)) return false;
+  if (!endpoint?.hasClusterServer(ClosureControl.id)) return false;
 
   await applyClosureControlTestEventTrigger(endpoint, eventTrigger, chipTestMatterbridge.log);
   return true;
@@ -1474,7 +1477,7 @@ async function handleDeviceEnergyManagementTestEventTrigger(eventTrigger: bigint
   }
   if (!chipTestMatterbridge || chipTestActiveEndpointId === undefined) return false;
   const endpoint = getChipTestEndpoint(chipTestMatterbridge, chipTestActiveEndpointId);
-  if (!endpoint || !endpoint.hasClusterServer(DeviceEnergyManagement.id)) return false;
+  if (!endpoint?.hasClusterServer(DeviceEnergyManagement.id)) return false;
   const log = chipTestMatterbridge.log;
 
   switch (eventTrigger) {
@@ -1618,6 +1621,22 @@ async function handleChipTestAppPipeCommand(matterbridge: Matterbridge, command:
   }
 
   switch (command.Name) {
+    case 'SetHardPrivacyModeOn': {
+      if (typeof command.Value !== 'boolean' || !endpoint.hasAttributeServer(CameraAvStreamManagement, 'hardPrivacyModeOn')) {
+        matterbridge.log.warn(`Ignoring invalid SetHardPrivacyModeOn CHIP test app pipe command on endpoint ${endpointId}`);
+        return;
+      }
+      await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', command.Value, matterbridge.log);
+      return;
+    }
+    case 'SetUnmounted': {
+      if (typeof command.Unmounted !== 'number' || !endpoint.hasAttributeServer(SmokeCoAlarm, 'unmounted')) {
+        matterbridge.log.warn(`Ignoring invalid SetUnmounted CHIP test app pipe command on endpoint ${endpointId}`);
+        return;
+      }
+      await endpoint.setAttribute(SmokeCoAlarm, 'unmounted', command.Unmounted !== 0, matterbridge.log);
+      return;
+    }
     case 'Reset': {
       if (!endpoint.behaviors.has(MatterbridgeRvcRunModeServer) || !endpoint.behaviors.has(MatterbridgeRvcOperationalStateServer)) {
         matterbridge.log.warn(`Ignoring RVC Reset CHIP test app pipe command on non-RVC endpoint ${endpointId}`);

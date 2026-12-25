@@ -10,6 +10,7 @@ const MATTER_CREATE_ONLY = true;
 
 import { ChimeClient } from '@matter/node/behaviors/chime';
 import { WebRtcTransportRequestorClient } from '@matter/node/behaviors/web-rtc-transport-requestor';
+import { CameraAvSettingsUserLevelManagement } from '@matter/types/clusters/camera-av-settings-user-level-management';
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { Chime } from '@matter/types/clusters/chime';
 import { FixedLabel } from '@matter/types/clusters/fixed-label';
@@ -18,7 +19,7 @@ import { PowerSource } from '@matter/types/clusters/power-source';
 import { Switch } from '@matter/types/clusters/switch';
 import { WebRtcTransportRequestor } from '@matter/types/clusters/web-rtc-transport-requestor';
 import { EndpointNumber } from '@matter/types/datatype';
-import { Namespace, StreamUsage } from '@matter/types/globals';
+import { Namespace, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 import {
   addBridgedDevice,
   aggregator,
@@ -87,6 +88,7 @@ describe('VideoDoorbell', () => {
     expect(cameraChild).toBeDefined();
     expect(cameraChild?.hasClusterServer(Identify.id)).toBeFalsy();
     expect(cameraChild?.hasClusterServer(CameraAvStreamManagement.id)).toBeTruthy();
+    expect(cameraChild?.hasClusterServer(CameraAvSettingsUserLevelManagement.id)).toBeFalsy();
 
     // The required WebRtcTransportRequestor client cluster is added automatically on the Camera child endpoint and
     // should not trigger a "no client behavior found" warning.
@@ -229,16 +231,15 @@ describe('VideoDoorbell', () => {
         'binding(0x1e).clusterRevision(0xfffd)=1',
         'binding(0x1e).featureMap(0xfffc)={  }',
         'binding(0x1e).generatedCommandList(0xfff8)=[  ]',
-        'cameraAvStreamManagement(0x551).acceptedCommandList(0xfff9)=[ 0, 2, 3, 6, 7, 10, 11, 12 ]',
+        'cameraAvStreamManagement(0x551).acceptedCommandList(0xfff9)=[ 0, 2, 3, 5, 6, 7, 9, 10, 11, 12 ]',
         'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[ { audioStreamId: 0, streamUsage: 3, audioCodec: 0, channelCount: 1, sampleRate: 48000, bitRate: 32000, bitDepth: 16, referenceCount: 0 } ]',
-        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[ { snapshotStreamId: 0, imageCodec: 0, frameRate: 10, minResolution: { width: 640, height: 480 }, maxResolution: { width: 1920, height: 1080 }, quality: 90, referenceCount: 0, encodedPixels: false, hardwareEncoder: false, watermarkEnabled: undefined, osdEnabled: undefined } ]',
-        'cameraAvStreamManagement(0x551).allocatedVideoStreams(0xf)=[ { videoStreamId: 0, streamUsage: 3, videoCodec: 0, minFrameRate: 1, maxFrameRate: 60, minResolution: { width: 640, height: 360 }, maxResolution: { width: 1920, height: 1080 }, minBitRate: 1000000, maxBitRate: 4000000, keyFrameInterval: 4000, watermarkEnabled: undefined, osdEnabled: undefined, referenceCount: 0 } ]',
-        'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 21, 24, 29, 30, 31, 32, 33, 34, 35, 36, 39, 40, 65528, 65529, 65531, 65532, 65533 ]',
+        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[ { snapshotStreamId: 0, imageCodec: 0, frameRate: 10, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, quality: 90, referenceCount: 0, encodedPixels: false, hardwareEncoder: false, watermarkEnabled: false, osdEnabled: false } ]',
+        'cameraAvStreamManagement(0x551).allocatedVideoStreams(0xf)=[ { videoStreamId: 0, streamUsage: 3, videoCodec: 0, minFrameRate: 1, maxFrameRate: 60, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, minBitRate: 1000000, maxBitRate: 4000000, keyFrameInterval: 4000, watermarkEnabled: false, osdEnabled: false, referenceCount: 0 } ]',
+        'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 24, 29, 30, 31, 32, 33, 34, 35, 36, 39, 40, 65528, 65529, 65531, 65532, 65533 ]',
         'cameraAvStreamManagement(0x551).clusterRevision(0xfffd)=2',
         'cameraAvStreamManagement(0x551).currentFrameRate(0xc)=30',
-        'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: true, video: true, snapshot: true, privacy: false, speaker: false, imageControl: true, watermark: false, onScreenDisplay: false, localStorage: false, highDynamicRange: false, nightVision: false }',
+        'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: true, video: true, snapshot: true, privacy: true, speaker: false, imageControl: true, watermark: true, onScreenDisplay: true, localStorage: false, highDynamicRange: false, nightVision: false }',
         'cameraAvStreamManagement(0x551).generatedCommandList(0xfff8)=[ 1, 4, 8, 13 ]',
-        'cameraAvStreamManagement(0x551).hardPrivacyModeOn(0x15)=false',
         'cameraAvStreamManagement(0x551).imageFlipHorizontal(0x23)=false',
         'cameraAvStreamManagement(0x551).imageFlipVertical(0x24)=false',
         'cameraAvStreamManagement(0x551).imageRotation(0x22)=0',
@@ -252,11 +253,13 @@ describe('VideoDoorbell', () => {
         'cameraAvStreamManagement(0x551).microphoneMinLevel(0x20)=0',
         'cameraAvStreamManagement(0x551).microphoneMuted(0x1d)=false',
         'cameraAvStreamManagement(0x551).microphoneVolumeLevel(0x1e)=128',
-        'cameraAvStreamManagement(0x551).minViewportResolution(0x4)={ width: 640, height: 360 }',
-        'cameraAvStreamManagement(0x551).rateDistortionTradeOffPoints(0x5)=[ { codec: 0, resolution: { width: 640, height: 480 }, minBitRate: 250000 }, { codec: 0, resolution: { width: 1280, height: 720 }, minBitRate: 500000 }, { codec: 0, resolution: { width: 1920, height: 1080 }, minBitRate: 1000000 } ]',
-        'cameraAvStreamManagement(0x551).snapshotCapabilities(0xa)=[ { resolution: { width: 640, height: 480 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined }, { resolution: { width: 1280, height: 720 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined }, { resolution: { width: 1920, height: 1080 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined } ]',
+        'cameraAvStreamManagement(0x551).minViewportResolution(0x4)={ width: 320, height: 240 }',
+        'cameraAvStreamManagement(0x551).rateDistortionTradeOffPoints(0x5)=[ { codec: 0, resolution: { width: 1920, height: 1080 }, minBitRate: 1000000 }, { codec: 0, resolution: { width: 1280, height: 960 }, minBitRate: 700000 }, { codec: 0, resolution: { width: 1280, height: 720 }, minBitRate: 500000 }, { codec: 0, resolution: { width: 640, height: 480 }, minBitRate: 250000 }, { codec: 0, resolution: { width: 640, height: 360 }, minBitRate: 200000 }, { codec: 0, resolution: { width: 320, height: 240 }, minBitRate: 150000 } ]',
+        'cameraAvStreamManagement(0x551).snapshotCapabilities(0xa)=[ { resolution: { width: 320, height: 240 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined }, { resolution: { width: 640, height: 360 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined }, { resolution: { width: 640, height: 480 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined }, { resolution: { width: 1280, height: 720 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined }, { resolution: { width: 1280, height: 960 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined }, { resolution: { width: 1920, height: 1080 }, maxFrameRate: 10, imageCodec: 0, requiresEncodedPixels: false, requiresHardwareEncoder: undefined } ]',
+        'cameraAvStreamManagement(0x551).softLivestreamPrivacyModeEnabled(0x14)=false',
+        'cameraAvStreamManagement(0x551).softRecordingPrivacyModeEnabled(0x13)=false',
         'cameraAvStreamManagement(0x551).statusLightBrightness(0x28)=0',
-        'cameraAvStreamManagement(0x551).statusLightEnabled(0x27)=false',
+        'cameraAvStreamManagement(0x551).statusLightEnabled(0x27)=true',
         'cameraAvStreamManagement(0x551).streamUsagePriorities(0x12)=[ 3, 1 ]',
         'cameraAvStreamManagement(0x551).supportedStreamUsages(0xe)=[ 3, 1 ]',
         'cameraAvStreamManagement(0x551).videoSensorParams(0x2)={ sensorWidth: 1920, sensorHeight: 1080, maxFps: 60, maxHdrfps: undefined }',
@@ -463,5 +466,93 @@ describe('VideoDoorbell', () => {
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
     const cameraChild = device.getChildEndpointById('Camera');
     expect(cameraChild?.stateOf(MatterbridgeWebRtcTransportProviderServer).weriftOfferOptions).toEqual(weriftOfferOptions);
+  });
+
+  it('should create a video doorbell device with ptz enabled on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Ptz', 'VIDEO-DOORBELL-PTZ', { cameraOptions: { ptz: true } });
+    const cameraChild = device.getChildEndpointById('Camera');
+    expect(cameraChild?.hasClusterServer(CameraAvSettingsUserLevelManagement.id)).toBeTruthy();
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMin')).toBe(-170);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMax')).toBe(170);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMin')).toBe(-20);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMax')).toBe(90);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'zoomMax')).toBe(10);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 0, tilt: 0, zoom: 1 });
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'maxPresets')).toBe(5);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'movementState')).toBe(CameraAvSettingsUserLevelManagement.PhysicalMovement.Idle);
+  });
+
+  it('should default pan when only tilt and zoom are set on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Ptz Defaults', 'VIDEO-DOORBELL-PTZ-DEFAULTS', { cameraOptions: { ptz: true, mptzPosition: { tilt: -5, zoom: 3 } } });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 0, tilt: -5, zoom: 3 });
+  });
+
+  it('should create a video doorbell device with ptz enabled and custom ranges on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Ptz Custom', 'VIDEO-DOORBELL-PTZ-CUSTOM', {
+      cameraOptions: {
+        ptz: true,
+        panMin: -90,
+        panMax: 90,
+        tiltMin: -10,
+        tiltMax: 45,
+        zoomMax: 4,
+        mptzPosition: { pan: 10, tilt: 5, zoom: 2 },
+        maxPresets: 8,
+      },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMin')).toBe(-90);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'panMax')).toBe(90);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMin')).toBe(-10);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'tiltMax')).toBe(45);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'zoomMax')).toBe(4);
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'mptzPosition')).toEqual({ pan: 10, tilt: 5, zoom: 2 });
+    expect(cameraChild?.getAttribute(CameraAvSettingsUserLevelManagement, 'maxPresets')).toBe(8);
+  });
+
+  it('should create a video doorbell device with custom status light options on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Status Light', 'VIDEO-DOORBELL-STATUS-LIGHT', {
+      cameraOptions: {
+        statusLightEnabled: false,
+        statusLightBrightness: ThreeLevelAuto.Low,
+      },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'statusLightEnabled')).toBe(false);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'statusLightBrightness')).toBe(ThreeLevelAuto.Low);
+  });
+
+  it('should create a video doorbell device with night vision enabled on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Night Vision', 'VIDEO-DOORBELL-NIGHT-VISION', {
+      cameraOptions: { nightVision: true },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ nightVision: true });
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVisionUsesInfrared')).toBe(true);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVision')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'nightVisionIllum')).toBe(CameraAvStreamManagement.TriStateAuto.Auto);
+  });
+
+  it('should create a video doorbell device with local storage enabled on the camera child', async () => {
+    const device = new VideoDoorbell('Video Doorbell Storage', 'VIDEO-DOORBELL-STORAGE', {
+      cameraOptions: { storage: true },
+    });
+    const cameraChild = device.getChildEndpointById('Camera');
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ localStorage: true });
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'localVideoRecordingEnabled')).toBe(true);
+    expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'localSnapshotRecordingEnabled')).toBe(true);
   });
 });

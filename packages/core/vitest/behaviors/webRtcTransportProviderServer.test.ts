@@ -17,7 +17,7 @@ import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-strea
 import { WebRtcTransportDefinitions } from '@matter/types/clusters/web-rtc-transport-definitions';
 import { WebRtcTransportProvider } from '@matter/types/clusters/web-rtc-transport-provider';
 import { EndpointNumber, FabricIndex, NodeId } from '@matter/types/datatype';
-import { StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
+import { Status, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 import {
   addBridgedDevice,
   aggregator,
@@ -29,6 +29,7 @@ import {
   stopServerNode,
 } from '@matterbridge/test-utils/vitest/matter';
 import { loggerDebugSpy, loggerErrorSpy, loggerFatalSpy, loggerInfoSpy, loggerNoticeSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/vitest/setup';
+import { MediaStreamTrack, RtpHeader, RtpPacket } from 'werift';
 
 import { MatterbridgeCameraAvStreamManagementServer } from '../../src/behaviors/cameraAvStreamManagementServer.js';
 import {
@@ -37,6 +38,7 @@ import {
   createDefaultWebRtcTransportProviderClusterServer,
   MatterbridgeWebRtcTransportProviderServer,
 } from '../../src/behaviors/webRtcTransportProviderServer.js';
+import type { WeriftSessionHooks, WeriftWebRtcSession } from '../../src/behaviors/weriftSession.js';
 import { Camera } from '../../src/devices/camera.js';
 import { FloodlightCamera } from '../../src/devices/floodlightCamera.js';
 import { bridgedNode, camera } from '../../src/matterbridgeDeviceTypes.js';
@@ -93,6 +95,116 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     vi.restoreAllMocks();
   });
 
+  it('should reject new offers before allocation when the requested usage is private', async () => {
+    const endpoint = new Camera('Privacy', 'PRIVACY', { hardPrivacyModeOn: true, watermark: false });
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    const check = async (streamUsage: StreamUsage): Promise<void> => {
+      const request = { streamUsage, originatingEndpointId: EndpointNumber(1) };
+      await expect(endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).solicitOffer(request))).rejects.toMatchObject({
+        code: Status.InvalidInState,
+      });
+      await expect(
+        endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ ...request, webRtcSessionId: null, sdp: '' })),
+      ).rejects.toMatchObject({ code: Status.InvalidInState });
+    };
+    for (const usage of [StreamUsage.LiveView, StreamUsage.Recording, StreamUsage.Analysis]) await check(usage);
+    expect(await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', false)).toBe(true);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'softRecordingPrivacyModeEnabled', true);
+    await check(StreamUsage.Recording);
+    await check(StreamUsage.Analysis);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'softLivestreamPrivacyModeEnabled', true);
+    await check(StreamUsage.LiveView);
+    await expect(endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ webRtcSessionId: null, sdp: '' }))).rejects.toMatchObject({
+      code: Status.InvalidInState,
+    });
+    await expect(endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ webRtcSessionId: 99, sdp: '' }))).rejects.toMatchObject({
+      code: Status.NotFound,
+    });
+    expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toHaveLength(1);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toHaveLength(1);
+  });
+
+  it('should pause media for hard privacy and end only sessions affected by soft privacy', async () => {
+    const endpoint = new Camera('Privacy Sessions', 'PRIVACY-SESSIONS', { hardPrivacyModeOn: false });
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    for (const streamUsage of [StreamUsage.LiveView, StreamUsage.Recording, StreamUsage.Analysis]) {
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreams: [0],
+        audioStreams: [0],
+      });
+    }
+    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+    const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+    const [live, recording, analysis] = [...(internal?.sessions.values() ?? [])];
+    const video = new MediaStreamTrack({ kind: 'video' });
+    const audio = new MediaStreamTrack({ kind: 'audio' });
+    const videoSender = live.peerConnection.addTrack(video);
+    const audioSender = recording.peerConnection.addTrack(audio);
+    const sendVideo = vi.spyOn(videoSender, 'sendRtp').mockResolvedValue();
+    const sendAudio = vi.spyOn(audioSender, 'sendRtp').mockResolvedValue();
+    const packet = new RtpPacket(new RtpHeader(), Buffer.from([1]));
+    video.writeRtp(packet);
+    audio.writeRtp(packet);
+    expect(sendVideo).toHaveBeenCalledTimes(1);
+    expect(sendAudio).toHaveBeenCalledTimes(1);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+    await vi.waitFor(() => expect(videoSender.track).toBeNull());
+    expect(audioSender.track).toBeNull();
+    video.writeRtp(packet);
+    audio.writeRtp(packet);
+    expect(sendVideo).toHaveBeenCalledTimes(1);
+    expect(sendAudio).toHaveBeenCalledTimes(1);
+    expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toHaveLength(3);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', false);
+    await vi.waitFor(() => expect(videoSender.track).toBe(video));
+    expect(audioSender.track).toBe(audio);
+    video.writeRtp(packet);
+    audio.writeRtp(packet);
+    expect(sendVideo).toHaveBeenCalledTimes(2);
+    expect(sendAudio).toHaveBeenCalledTimes(2);
+    sendVideo.mockRestore();
+    sendAudio.mockRestore();
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softRecordingPrivacyModeEnabled: true });
+    await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toHaveLength(1));
+    expect(recording.peerConnection.signalingState).toBe('closed');
+    expect(analysis.peerConnection.signalingState).toBe('closed');
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
+    await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', false);
+    await vi.waitFor(() => expect(videoSender.track).toBe(video));
+    expect(internal?.sessions.size).toBe(1);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
+    await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+    expect(internal?.sessions.size).toBe(0);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(0);
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softRecordingPrivacyModeEnabled: false, softLivestreamPrivacyModeEnabled: false });
+  });
+
+  it('should stop media and release references even if the private peer fails to close', async () => {
+    const endpoint = new Camera('Privacy Close', 'PRIVACY-CLOSE');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) });
+    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+    const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+    const [peer] = [...(internal?.sessions.values() ?? [])];
+    const sender = peer.peerConnection.addTrack(new MediaStreamTrack({ kind: 'video' }));
+    const close = vi.spyOn(peer, 'close').mockRejectedValueOnce(new Error('close failed'));
+    try {
+      await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
+      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+      expect(sender.track).toBeNull();
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('failed to close private session 0'));
+      loggerErrorSpy.mockClear();
+    } finally {
+      close.mockRestore();
+      await peer.close();
+    }
+  });
+
   it('should create and register a camera device using the MatterbridgeWebRtcTransportProviderServer behavior', async () => {
     // maxConcurrentEncoders is raised above the default of 1 because this shared device accumulates auto-allocated
     // and explicitly allocated video streams across many tests in this file.
@@ -106,8 +218,22 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     // MatterbridgeCameraAvStreamManagementServer#initialize), so #autoAssignStreams()'s own "create a new stream"
     // fallback is normally never reached (there's always something to select instead). Deallocate everything first
     // to exercise that fallback explicitly.
-    const endpoint = new Camera('WebRtc Auto Create', 'WEBRTC-AUTO-CREATE');
+    const endpoint = new Camera('WebRtc Auto Create', 'WEBRTC-AUTO-CREATE', {
+      rateDistortionTradeOffPoints: [
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1024, height: 768 }, minBitRate: 300_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.Hevc, resolution: { width: 320, height: 240 }, minBitRate: 100_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
+      ],
+    });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    const bounds = {
+      videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+      minResolution: { width: 1024, height: 720 },
+      maxResolution: { width: 1280, height: 768 },
+      minBitRate: 500_000,
+      maxBitRate: 2_000_000,
+    };
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining(bounds)]);
     await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
     await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
     await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
@@ -117,6 +243,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     const response = await endpoint.act(async (agent) =>
       agent.get(MatterbridgeWebRtcTransportProviderServer).solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
     );
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining(bounds)]);
     expect(response.webRtcSessionId).toBe(0);
 
     clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
@@ -614,6 +741,89 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       await device.setStateOf(MatterbridgeWebRtcTransportProviderServer, { weriftOfferOptions: originalOptions });
     }
   });
+
+  it('rejects an incompatible persisted allocation without creating a session or taking a reference', async () => {
+    const endpoint = new Camera('Unavailable Video Mode', 'UNAVAILABLE-VIDEO-MODE', {
+      rateDistortionTradeOffPoints: [
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.Hevc, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
+      ],
+    });
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    const [stream] = endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams;
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, {
+      allocatedVideoStreams: [{ ...stream, videoCodec: CameraAvStreamManagement.VideoCodec.H264, minResolution: { width: 800, height: 600 } }],
+    });
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), videoStreams: [0] }),
+    ).rejects.toThrow(`MatterbridgeWebRtcTransportProviderServer: no supported resolution for allocated video stream 0 (endpoint ${endpoint.maybeId}.${endpoint.maybeNumber})`);
+    expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+    expect(endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams[0].referenceCount).toBe(0);
+  });
+
+  it.each([
+    [{ width: 1920, height: 1080 }, '1920x1080', 2_000_000],
+    [{ width: 1280, height: 960 }, '1280x960', 2_000_000],
+    [{ width: 1024, height: 768 }, '640x480', 2_000_000],
+    [{ width: 640, height: 360 }, '640x360', 2_000_000],
+    [{ width: 320, height: 240 }, '320x240', 2_000_000],
+    [{ width: 1280, height: 960 }, '1280x720', 500_000],
+  ])(
+    'should capture the webcam at the largest supported resolution fitting the allocated stream maxResolution %o (%s) when videoResolution is auto',
+    async (maxResolution, expected, maxBitRate) => {
+      const originalOptions = device.stateOf(MatterbridgeWebRtcTransportProviderServer).weriftOfferOptions;
+      // A copy: the state list is a live view, so restoring the list itself would keep the injected stream.
+      const originalStreams = device.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams.map((stream) => ({ ...stream }));
+      const videoStreamId = 100;
+      await device.setStateOf(MatterbridgeWebRtcTransportProviderServer, {
+        weriftOfferOptions: { ...originalOptions, videoSource: 'webcam', videoSourceDevice: 'test-webcam-device', videoResolution: 'auto', videoBitrate: 800 },
+      });
+      await device.setStateOf(MatterbridgeCameraAvStreamManagementServer, {
+        allocatedVideoStreams: [
+          ...originalStreams,
+          {
+            videoStreamId,
+            streamUsage: StreamUsage.LiveView,
+            videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+            minFrameRate: 15,
+            maxFrameRate: 30,
+            minResolution: { width: 160, height: 120 },
+            maxResolution,
+            minBitRate: 150_000,
+            maxBitRate,
+            keyFrameInterval: 4000,
+            referenceCount: 0,
+          },
+        ],
+      });
+
+      try {
+        await expect(
+          device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+            streamUsage: StreamUsage.LiveView,
+            originatingEndpointId: EndpointNumber(1),
+            videoStreams: [videoStreamId],
+          }),
+        ).resolves.toBeUndefined();
+
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`local webcam (test-webcam-device, ${expected})`));
+        const expectedBitrate = expected === '1920x1080' ? 1000 : Math.min(800, maxBitRate / 1000);
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`bitrateKbps=${expectedBitrate}`));
+        clearExpectedWarnings(
+          'No injectable video codec available on negotiated transceivers',
+          'Cannot inject video stream: missing dependency ffmpeg',
+          'ffmpeg could not be resolved on this host',
+        );
+
+        const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
+        const webRtcSessionId = currentSessions[currentSessions.length - 1].id;
+        await device.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
+      } finally {
+        await device.setStateOf(MatterbridgeCameraAvStreamManagementServer, { allocatedVideoStreams: originalStreams });
+        await device.setStateOf(MatterbridgeWebRtcTransportProviderServer, { weriftOfferOptions: originalOptions });
+      }
+    },
+  );
 
   it('should still solicit an offer when the requested video stream id has no matching allocated stream', async () => {
     await expect(
@@ -1362,6 +1572,210 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     await expect(
       endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
     ).resolves.toBeUndefined();
+  });
+
+  describe('self-closed sessions', () => {
+    type Hooks = { hooks: WeriftSessionHooks };
+
+    async function solicitPeer(endpoint: Camera): Promise<{ webRtcSessionId: number; webRtcPeer: WeriftWebRtcSession }> {
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+      ).resolves.toBeUndefined();
+      clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      const [webRtcSessionId, webRtcPeer] = [...(internal?.sessions.entries() ?? [])].at(-1) ?? [];
+      if (webRtcSessionId === undefined || !webRtcPeer) throw new Error('no werift session was created');
+      return { webRtcSessionId, webRtcPeer };
+    }
+
+    it('should release a session whose DTLS transport the peer closed without EndSession', async () => {
+      const endpoint = new Camera('WebRtc Self Close', 'WEBRTC-SELF-CLOSE');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
+      const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
+
+      // The peer connection is closed at once, but the session stays listed during the grace period.
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toHaveLength(1);
+      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(0);
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      expect(internal?.sessions.size).toBe(0);
+      expect(loggerInfoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `MatterbridgeWebRtcTransportProviderServer: released self-closed webRTC session ${webRtcSessionId} (dtlsClosed, end reason ${WebRtcTransportDefinitions.WebRtcEndReason.UserHangup})`,
+        ),
+      );
+      // The session is gone, so a late EndSession from the peer is answered with NOT_FOUND.
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
+      ).rejects.toThrow(`webRTC session ${webRtcSessionId} is not present in currentSessions`);
+    });
+
+    it('should let an EndSession sent right after the DTLS close end the session, without a second release', async () => {
+      const endpoint = new Camera('WebRtc Self Close Race', 'WEBRTC-SELF-CLOSE-RACE');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+      const onSelfClose = vi.spyOn((webRtcPeer as unknown as Hooks).hooks, 'onSelfClose');
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+
+      // The controller closes its connection, then sends EndSession, as a controller that hangs up properly does.
+      (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
+      ).resolves.toBeUndefined();
+
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      // Past the grace period: the cancelled notification never fires, so the session is not released a second time.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(onSelfClose).not.toHaveBeenCalled();
+      expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining(`released self-closed webRTC session ${webRtcSessionId}`));
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+    });
+
+    it('should wait for a concurrent offer to commit before releasing a self-closed session', async () => {
+      const endpoint = new Camera('WebRtc Concurrent Release', 'WEBRTC-CONCURRENT-RELEASE');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      try {
+        const second = await endpoint.act(async (agent) => {
+          const provider = agent.get(MatterbridgeWebRtcTransportProviderServer);
+          const offer = await provider.solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) });
+          // Both behavior locks are still held until this actor returns.
+          (webRtcPeer.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
+          expect(internal?.sessions.get(webRtcSessionId)).toBe(webRtcPeer);
+          return offer;
+        });
+        clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+        await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')?.map((session) => session.id)).toEqual([second.webRtcSessionId]));
+        expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
+        expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(1);
+        expect([...(internal?.sessions.keys() ?? [])]).toEqual([second.webRtcSessionId]);
+      } finally {
+        await closeWebRtcSessions(endpoint);
+      }
+    });
+
+    it.each(['EndSession', 'shutdown'])('should wait for a self-close when %s releases the other session', async (action) => {
+      const endpoint = new Camera(`WebRtc Overlap ${action}`, `WEBRTC-OVERLAP-${action.toUpperCase()}`);
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcPeer: first } = await solicitPeer(endpoint);
+      const { webRtcSessionId: secondId } = await solicitPeer(endpoint);
+
+      (first.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
+      if (action === 'shutdown') await closeWebRtcSessions(endpoint);
+      else {
+        await endpoint.act(async (agent) =>
+          agent.get(MatterbridgeWebRtcTransportProviderServer).endSession({ webRtcSessionId: secondId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
+        );
+      }
+
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(0);
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      expect(internal?.sessions.size).toBe(0);
+    });
+
+    it('should release a self-closed session on a provider without stream management', async () => {
+      const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcSelfCloseProviderOnly' });
+      createDefaultWebRtcTransportProviderClusterServer(endpoint);
+      endpoint.addRequiredClusterServers();
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        audioStreams: [0],
+      });
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      const peer = internal?.sessions.get(0);
+      if (!peer) throw new Error('no werift session was created');
+      (peer.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
+      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+      expect(internal?.sessions.size).toBe(0);
+    });
+
+    it.each([
+      ['dtlsFailed', WebRtcTransportDefinitions.WebRtcEndReason.IceFailed],
+      ['iceFailed', WebRtcTransportDefinitions.WebRtcEndReason.MediaTimeout],
+      ['answerTimeout', WebRtcTransportDefinitions.WebRtcEndReason.InviteTimeout],
+      ['connectTimeout', WebRtcTransportDefinitions.WebRtcEndReason.IceFailed],
+    ] as const)('should release a session that closed itself with %s and map it to end reason %s', async (reason, endReason) => {
+      const endpoint = new Camera(`WebRtc Self Close ${reason}`, `WEBRTC-SELF-CLOSE-${reason.toUpperCase()}`);
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+
+      (webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(webRtcPeer, reason);
+
+      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
+      expect(loggerInfoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`MatterbridgeWebRtcTransportProviderServer: released self-closed webRTC session ${webRtcSessionId} (${reason}, end reason ${endReason})`),
+      );
+      await webRtcPeer.close();
+    });
+
+    it('should ignore a self-close of a session already ended or no longer in currentSessions', async () => {
+      const endpoint = new Camera('WebRtc Self Close Ended', 'WEBRTC-SELF-CLOSE-ENDED');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const ended = await solicitPeer(endpoint);
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', {
+        webRtcSessionId: ended.webRtcSessionId,
+        reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup,
+      });
+      const orphan = await solicitPeer(endpoint);
+      const kept = await solicitPeer(endpoint);
+      // Drops the orphan from currentSessions only, as if it had been removed without its werift session.
+      await endpoint.setAttribute(
+        WebRtcTransportProvider,
+        'currentSessions',
+        (endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? []).filter((session) => session.id !== orphan.webRtcSessionId),
+      );
+      loggerInfoSpy.mockClear();
+
+      (ended.webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(ended.webRtcPeer, 'dtlsClosed');
+      (orphan.webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(orphan.webRtcPeer, 'dtlsClosed');
+
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      await vi.waitFor(() => expect(internal?.sessions.has(orphan.webRtcSessionId)).toBe(false));
+      expect(internal?.sessions.get(kept.webRtcSessionId)).toBe(kept.webRtcPeer);
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')?.map((session) => session.id)).toEqual([kept.webRtcSessionId]);
+      expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('released self-closed webRTC session'));
+
+      await orphan.webRtcPeer.close();
+      await closeWebRtcSessions(endpoint);
+    });
+
+    it('should log an error when a self-closed session cannot be released', async () => {
+      const endpoint = new Camera('WebRtc Self Close Error', 'WEBRTC-SELF-CLOSE-ERROR');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      const { webRtcSessionId, webRtcPeer } = await solicitPeer(endpoint);
+      const actSpy = vi.spyOn(endpoint, 'act').mockRejectedValueOnce(new Error('act failed')).mockRejectedValueOnce('act rejected');
+
+      (webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(webRtcPeer, 'dtlsClosed');
+      (webRtcPeer as unknown as Hooks).hooks.onSelfClose?.(webRtcPeer, 'dtlsFailed');
+
+      await vi.waitFor(() => {
+        expect(loggerErrorSpy).toHaveBeenCalledWith(
+          expect.stringContaining(`MatterbridgeWebRtcTransportProviderServer: failed to release self-closed webRTC session ${webRtcSessionId} (dtlsClosed): act failed`),
+        );
+        expect(loggerErrorSpy).toHaveBeenCalledWith(
+          expect.stringContaining(`MatterbridgeWebRtcTransportProviderServer: failed to release self-closed webRTC session ${webRtcSessionId} (dtlsFailed): act rejected`),
+        );
+      });
+      loggerErrorSpy.mockClear();
+      actSpy.mockRestore();
+      await closeWebRtcSessions(endpoint);
+    });
   });
 
   describe('closeWebRtcSessions', () => {

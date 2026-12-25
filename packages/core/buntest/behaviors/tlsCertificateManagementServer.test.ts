@@ -220,21 +220,23 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
 
   test('should fail every command with UnsupportedAccess when there is no accessing fabric', async () => {
     const certificate = createCertificate();
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate, caid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
-    expect(withCertificates((tls) => tls.findRootCertificate({ caid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
-    expect(withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: certificateFingerprint(certificate) }), null)).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate, caid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withCertificates((tls) => tls.findRootCertificate({ caid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: certificateFingerprint(certificate) }), null)).rejects.toMatchObject({
       code: Status.UnsupportedAccess,
     });
-    expect(withCertificates((tls) => tls.removeRootCertificate({ caid: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
-    expect(withCertificates((tls) => tls.clientCsr({ nonce: nonce(), ccdid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
-    expect(withCertificates((tls) => tls.provisionClientCertificate({ ccdid: 0, clientCertificate: certificate, intermediateCertificates: [] }), null)).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.removeRootCertificate({ caid: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withCertificates((tls) => tls.clientCsr({ nonce: nonce(), ccdid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withCertificates((tls) => tls.provisionClientCertificate({ ccdid: 0, clientCertificate: certificate, intermediateCertificates: [] }), null)).rejects.toMatchObject(
+      {
+        code: Status.UnsupportedAccess,
+      },
+    );
+    await expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: certificateFingerprint(certificate) }), null)).rejects.toMatchObject({
       code: Status.UnsupportedAccess,
     });
-    expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: null }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
-    expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: certificateFingerprint(certificate) }), null)).rejects.toMatchObject({
-      code: Status.UnsupportedAccess,
-    });
-    expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
+    await expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid: 0 }), null)).rejects.toMatchObject({ code: Status.UnsupportedAccess });
   });
 
   test('should provision, update and find root certificates per fabric (TC-TLSCERT-2.2)', async () => {
@@ -245,7 +247,7 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     expect(certificateState().provisionedRootCertificates).toEqual([{ caid: 0, fabricIndex: FABRIC_1 }]);
 
     // The same certificate again is AlreadyExists
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: rootCertificate[0], caid: null }))).rejects.toMatchObject({ code: Status.AlreadyExists });
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: rootCertificate[0], caid: null }))).rejects.toMatchObject({ code: Status.AlreadyExists });
 
     // FindRootCertificate returns the certificate payload
     expect(await withCertificates((tls) => tls.findRootCertificate({ caid: null }))).toEqual({
@@ -259,12 +261,12 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     });
 
     // The second fabric sees nothing and cannot update the CAID of the first fabric
-    expect(withCertificates((tls) => tls.findRootCertificate({ caid: null }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: rootCertificate[2], caid: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.findRootCertificate({ caid: null }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: rootCertificate[2], caid: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
 
     // The second fabric gets a CAID unique on the node
     expect(await withCertificates((tls) => tls.provisionRootCertificate({ certificate: rootCertificate[2], caid: null }), FABRIC_2)).toEqual({ caid: 1 });
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: rootCertificate[2], caid: 1 }), FABRIC_2)).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: rootCertificate[2], caid: 1 }), FABRIC_2)).rejects.toMatchObject({
       code: Status.AlreadyExists,
     });
     expect(certificateState().provisionedRootCertificates).toEqual([
@@ -298,11 +300,11 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     }
     // CAIDs are not reused right after a removal: they continue from the last one allocated
     expect(caids).toEqual([2, 3, 4, 5, 6]);
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: null }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: null }))).rejects.toMatchObject({
       code: Status.ResourceExhausted,
     });
     // Matter 1.6.1 Core § 14.4.6.1: an invalid certificate is DynamicConstraintError before the MaxRootCertificates check
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: null }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: null }))).rejects.toMatchObject({
       code: Status.DynamicConstraintError,
     });
     // The limit is per fabric
@@ -313,26 +315,26 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
   });
 
   test('should reject bad ProvisionRootCertificate arguments (TC-TLSCERT-2.4)', async () => {
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate({ padding: 3000 }), caid: null }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate({ padding: 3000 }), caid: null }))).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: null }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: null }))).rejects.toMatchObject({
       code: Status.DynamicConstraintError,
     });
-    expect(
+    await expect(
       withCertificates((tls) =>
         tls.provisionRootCertificate({ certificate: createCertificate({ notBefore: Date.now() - 2 * DAY_MS, notAfter: Date.now() - DAY_MS }), caid: null }),
       ),
     ).rejects.toMatchObject({ code: Status.DynamicConstraintError });
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: 10 }))).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: 10 }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: createCertificate(), caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
     // Matter 1.6.1 Core § 14.4.6.1: the constraints come first, then an invalid certificate is DynamicConstraintError before the CAID lookup
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
-    expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: 10 }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionRootCertificate({ certificate: randomBytes(100), caid: 10 }))).rejects.toMatchObject({
       code: Status.DynamicConstraintError,
     });
     expect(certificateState().provisionedRootCertificates).toEqual([]);
@@ -343,29 +345,31 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     const { caid } = await withCertificates((tls) => tls.provisionRootCertificate({ certificate, caid: null }));
 
     // FindRootCertificate
-    expect(withCertificates((tls) => tls.findRootCertificate({ caid: caid + 1 }))).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withCertificates((tls) => tls.findRootCertificate({ caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withCertificates((tls) => tls.findRootCertificate({ caid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.findRootCertificate({ caid: caid + 1 }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.findRootCertificate({ caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withCertificates((tls) => tls.findRootCertificate({ caid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
 
     // LookupRootCertificate
     expect(await withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: certificateFingerprint(certificate) }))).toEqual({ caid });
-    expect(withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: certificateFingerprint(certificate) }), FABRIC_2)).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: certificateFingerprint(certificate) }), FABRIC_2)).rejects.toMatchObject({
       code: Status.NotFound,
     });
-    expect(withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: new Uint8Array(0) }))).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: Buffer.concat([certificateFingerprint(certificate), randomBytes(33)]) }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: new Uint8Array(0) }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(
+      withCertificates((tls) => tls.lookupRootCertificate({ fingerprint: Buffer.concat([certificateFingerprint(certificate), randomBytes(33)]) })),
+    ).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
 
     // RemoveRootCertificate: without the TLS Client Management cluster no TLS endpoint can use the certificate
-    expect(withCertificates((tls) => tls.removeRootCertificate({ caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withCertificates((tls) => tls.removeRootCertificate({ caid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.removeRootCertificate({ caid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withCertificates((tls) => tls.removeRootCertificate({ caid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
     await withCertificates((tls) => tls.removeRootCertificate({ caid }));
-    expect(withCertificates((tls) => tls.removeRootCertificate({ caid }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.removeRootCertificate({ caid }))).rejects.toMatchObject({ code: Status.NotFound });
   });
 
   test('should generate client CSRs and limit them to MaxClientCertificates (TC-TLSCERT-2.8)', async () => {
-    expect(withCertificates((tls) => tls.clientCsr({ nonce: randomBytes(33), ccdid: null }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withCertificates((tls) => tls.clientCsr({ nonce: randomBytes(33), ccdid: null }))).rejects.toMatchObject({ code: Status.ConstraintError });
 
     const myNonce = [nonce(), nonce(), nonce()];
     const response = await withCertificates((tls) => tls.clientCsr({ nonce: myNonce[0], ccdid: null }));
@@ -385,7 +389,7 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
 
     // MaxClientCertificates is 2 per fabric
     expect((await withCertificates((tls) => tls.clientCsr({ nonce: myNonce[1], ccdid: null }))).ccdid).toBe(1);
-    expect(withCertificates((tls) => tls.clientCsr({ nonce: myNonce[2], ccdid: null }))).rejects.toMatchObject({ code: Status.ResourceExhausted });
+    await expect(withCertificates((tls) => tls.clientCsr({ nonce: myNonce[2], ccdid: null }))).rejects.toMatchObject({ code: Status.ResourceExhausted });
     expect((await withCertificates((tls) => tls.clientCsr({ nonce: myNonce[2], ccdid: null }), FABRIC_2)).ccdid).toBe(2);
 
     // A CSR for an existing CCDID reuses its key pair, for the certificate rotation
@@ -397,8 +401,8 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
         .equals(csr.publicKey.export({ type: 'spki', format: 'der' })),
     ).toBe(true);
     expect(verifyNonceSignature(csr.publicKey, myNonce[2], rotation.nonceSignature)).toBe(true);
-    expect(withCertificates((tls) => tls.clientCsr({ nonce: myNonce[2], ccdid: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withCertificates((tls) => tls.clientCsr({ nonce: myNonce[2], ccdid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withCertificates((tls) => tls.clientCsr({ nonce: myNonce[2], ccdid: 0 }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.clientCsr({ nonce: myNonce[2], ccdid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
 
     // Clean up
     await withCertificates((tls) => tls.removeClientCertificate({ ccdid: 0 }));
@@ -455,7 +459,7 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     const clientCertificate = createCertificate({ signerKey: intermediateKey, publicKey });
 
     // A pending client certificate is not found by fingerprint
-    expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: certificateFingerprint(clientCertificate) }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: certificateFingerprint(clientCertificate) }))).rejects.toMatchObject({
       code: Status.NotFound,
     });
 
@@ -469,32 +473,32 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     });
 
     // The same certificate again is AlreadyExists
-    expect(withCertificates((tls) => tls.provisionClientCertificate({ ccdid, clientCertificate, intermediateCertificates: [] }))).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.provisionClientCertificate({ ccdid, clientCertificate, intermediateCertificates: [] }))).rejects.toMatchObject({
       code: Status.AlreadyExists,
     });
 
     // FindClientCertificate
-    expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: ccdid + 1 }))).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withCertificates((tls) => tls.findClientCertificate({ ccdid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: ccdid + 1 }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.findClientCertificate({ ccdid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
     expect(await withCertificates((tls) => tls.findClientCertificate({ ccdid: null }), FABRIC_2)).toEqual({
       certificateDetails: [{ ccdid: other.ccdid, clientCertificate: null, intermediateCertificates: [], fabricIndex: FABRIC_2 }],
     });
     await withCertificates((tls) => tls.removeClientCertificate({ ccdid: other.ccdid }), FABRIC_2);
-    expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: null }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
-    expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: null }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.findClientCertificate({ ccdid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
 
     // LookupClientCertificate
     expect(await withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: certificateFingerprint(clientCertificate) }))).toEqual({ ccdid });
-    expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: certificateFingerprint(clientCertificate) }), FABRIC_2)).rejects.toMatchObject({
+    await expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: certificateFingerprint(clientCertificate) }), FABRIC_2)).rejects.toMatchObject({
       code: Status.NotFound,
     });
-    expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: randomBytes(65) }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withCertificates((tls) => tls.lookupClientCertificate({ fingerprint: randomBytes(65) }))).rejects.toMatchObject({ code: Status.ConstraintError });
 
     // RemoveClientCertificate removes the certificate and its key pair
-    expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid: MAX_TLS_CERTIFICATE_ID + 1 }))).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid }), FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
     await withCertificates((tls) => tls.removeClientCertificate({ ccdid }));
-    expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid }))).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid }))).rejects.toMatchObject({ code: Status.NotFound });
     expect(certificateState().clientCertificateStore).toEqual([]);
   });
 
@@ -553,19 +557,19 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
     const provision = async (request: { ccdid?: number; clientCertificate?: Uint8Array; intermediateCertificates?: Uint8Array[] }, fabric = FABRIC_1): Promise<void> => {
       await withCertificates((tls) => tls.provisionClientCertificate({ ccdid, clientCertificate, intermediateCertificates: [], ...request }), fabric);
     };
-    expect(provision({ ccdid: MAX_TLS_CERTIFICATE_ID + 1 })).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(provision({ clientCertificate: bigCertificate })).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(provision({ intermediateCertificates: [bigCertificate] })).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(provision({ intermediateCertificates: Array.from({ length: 11 }, () => createCertificate()) })).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(provision({ clientCertificate: badCertificate })).rejects.toMatchObject({ code: Status.DynamicConstraintError });
-    expect(provision({ clientCertificate: createCertificate() })).rejects.toMatchObject({ code: Status.DynamicConstraintError });
-    expect(provision({ intermediateCertificates: [badCertificate] })).rejects.toMatchObject({ code: Status.DynamicConstraintError });
-    expect(provision({ ccdid: ccdid + 1 })).rejects.toMatchObject({ code: Status.NotFound });
-    expect(provision({}, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(provision({ ccdid: MAX_TLS_CERTIFICATE_ID + 1 })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(provision({ clientCertificate: bigCertificate })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(provision({ intermediateCertificates: [bigCertificate] })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(provision({ intermediateCertificates: Array.from({ length: 11 }, () => createCertificate()) })).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(provision({ clientCertificate: badCertificate })).rejects.toMatchObject({ code: Status.DynamicConstraintError });
+    await expect(provision({ clientCertificate: createCertificate() })).rejects.toMatchObject({ code: Status.DynamicConstraintError });
+    await expect(provision({ intermediateCertificates: [badCertificate] })).rejects.toMatchObject({ code: Status.DynamicConstraintError });
+    await expect(provision({ ccdid: ccdid + 1 })).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(provision({}, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
     // Matter 1.6.1 Core § 14.4.6.10: an unknown CCDID is NotFound before the certificate validity checks
-    expect(provision({ ccdid: ccdid + 1, clientCertificate: badCertificate })).rejects.toMatchObject({ code: Status.NotFound });
-    expect(provision({ clientCertificate: createCertificate() }, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
-    expect(provision({ intermediateCertificates: [badCertificate] }, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(provision({ ccdid: ccdid + 1, clientCertificate: badCertificate })).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(provision({ clientCertificate: createCertificate() }, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
+    await expect(provision({ intermediateCertificates: [badCertificate] }, FABRIC_2)).rejects.toMatchObject({ code: Status.NotFound });
 
     // Up to 10 intermediate certificates are accepted
     const intermediates = Array.from({ length: 10 }, () => createCertificate());
@@ -589,8 +593,8 @@ describe('MatterbridgeTlsCertificateManagementServer', () => {
       FABRIC_1,
     );
 
-    expect(withCertificates((tls) => tls.removeRootCertificate({ caid }))).rejects.toMatchObject({ code: Status.InvalidInState });
-    expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid }))).rejects.toMatchObject({ code: Status.InvalidInState });
+    await expect(withCertificates((tls) => tls.removeRootCertificate({ caid }))).rejects.toMatchObject({ code: Status.InvalidInState });
+    await expect(withCertificates((tls) => tls.removeClientCertificate({ ccdid }))).rejects.toMatchObject({ code: Status.InvalidInState });
 
     // Once the TLS endpoint is removed the certificates can be removed
     await withBehavior(MatterbridgeTlsClientManagementServer, (tls) => tls.removeEndpoint({ endpointId }), FABRIC_1);

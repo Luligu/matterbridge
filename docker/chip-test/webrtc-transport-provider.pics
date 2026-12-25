@@ -1,11 +1,10 @@
 # Camera endpoint 1601: Camera and MatterbridgeWebRtcTransportProviderServer.
-# These are the PICS gates consumed by the WEBRTCP Python tests; other capabilities
-# are checked against the live FeatureMap and AttributeList.
+# Matter 1.6.1 feature map, attributes and commands exposed by ep 1601 in packages/core/src/demo/module.ts.
 PICS_SDK_CI_ONLY=1
 WEBRTCP.S=1
 WEBRTCP.C=0
 WEBRTCP.S.F00=0 # Metadata: createDefaultWebRtcTransportProviderClusterServer() requires the behavior with no features
-WEBRTCP.S.F02=0 # SFrame End-to-End Encryption: not a Matter 1.6.0 feature (the XML only defines bit 0, METADATA)
+WEBRTCP.S.F02=0 # Matter 1.6.1 §11.5.4 and WebRTC_Provider.xml define only bit 0 (METADATA) and omit SFrame encryption.
 WEBRTCP.S.A0000=1 # CurrentSessions
 WEBRTCP.S.C00.Rsp=1 # SolicitOffer
 WEBRTCP.S.C01.Tx=1 # SolicitOfferResponse
@@ -14,15 +13,36 @@ WEBRTCP.S.C03.Tx=1 # ProvideOfferResponse
 WEBRTCP.S.C04.Rsp=1 # ProvideAnswer
 WEBRTCP.S.C05.Rsp=1 # ProvideICECandidates
 WEBRTCP.S.C06.Rsp=1 # EndSession
-# TC_WEBRTCP_2_18..2_21 gate the provider's ProvideAnswer/ProvideICECandidates on these WEBRTCR keys
-# instead of the WEBRTCP.S.C04/C05 ones. Kept in sync with the WEBRTCP values above.
-WEBRTCR.S.C04.Rsp=1 # ProvideAnswer
-WEBRTCR.S.C05.Rsp=1 # ProvideICECandidates
-# CameraAvStreamManagement gates used by the WEBRTCP tests; see camera-av-stream-management.pics.
+# WebRtcTransportRequestor client on endpoint 1601 (added by addWebRtcTransportRequestorClient()).
+WEBRTCR.S=0
+WEBRTCR.C=1
+WEBRTCR.C.C00.Tx=1 # Offer
+WEBRTCR.C.C01.Tx=1 # Answer (also referenced by TC_WEBRTCP_2_17)
+WEBRTCR.C.C02.Tx=1 # ICECandidates
+WEBRTCR.C.C03.Tx=1 # End
+# Upstream test quirks: TC_WEBRTCP_2_18..2_21 gate provider ProvideAnswer/ProvideICECandidates and requestor Answer on
+# these WEBRTCR keys. Kept in sync with the WEBRTCP/WEBRTCR values above.
+WEBRTCR.C.C01.Rsp=1 # Answer (TC_WEBRTCP_2_21)
+WEBRTCR.S.C04.Rsp=1 # ProvideAnswer (TC_WEBRTCP_2_18..2_19)
+WEBRTCR.S.C05.Rsp=1 # ProvideICECandidates (TC_WEBRTCP_2_20..2_21)
+# CameraAvStreamManagement gates on endpoint 1601; see camera-av-stream-management.pics.
 AVSM.S=1
 AVSM.S.F00=1 # Audio
 AVSM.S.F01=1 # Video
-AVSM.S.A0013=0 # SoftRecordingPrivacyModeEnabled: mandatory on PRIV, and the camera does not enable the Privacy feature
-AVSM.S.A0015=1 # HardPrivacyModeOn: optional, set by createDefaultCameraAvStreamManagementClusterServer()
+AVSM.S.F02=1 # Snapshot
+AVSM.S.F03=1 # Privacy
+AVSM.S.F04=0 # Speaker
+AVSM.S.F05=1 # ImageControl
+AVSM.S.F06=1 # Watermark
+AVSM.S.F07=1 # OnScreenDisplay
+AVSM.S.F08=1 # LocalStorage
+AVSM.S.F09=0 # HighDynamicRange
+AVSM.S.F0A=1 # NightVision
+AVSM.S.A0013=1 # SoftRecordingPrivacyModeEnabled
+AVSM.S.A0014=1 # SoftLivestreamPrivacyModeEnabled
+AVSM.S.A0015=1 # HardPrivacyModeOn simulated by the CHIP test app pipe
+AVSM.S.A0027=1 # StatusLightEnabled
+AVSM.S.A0028=1 # StatusLightBrightness
 # PowerSource gate used by TC_WEBRTCP_2_1 and TC_WEBRTCP_2_11 to require a battery-powered camera.
-PS.S.F01=0 # Battery: the Camera device type on endpoint 1601 has no PowerSource cluster
+PS.S.F00=1 # Wired
+PS.S.F01=0 # Battery: endpoint 1601 uses wired power

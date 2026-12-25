@@ -30,6 +30,34 @@ TIMESYNC.C=1
 
 # TLS Certificate Management: MatterbridgeTlsCertificateManagementServer (packages/core/src/behaviors/tlsCertificateManagementServer.ts)
 TLSCERT.S=1
+TLSCERT.C=0
+TLSCERT.S.A0000=1 # MaxRootCertificates
+TLSCERT.S.A0001=1 # ProvisionedRootCertificates
+TLSCERT.S.A0002=1 # MaxClientCertificates
+TLSCERT.S.A0003=1 # ProvisionedClientCertificates
+TLSCERT.S.C00.Rsp=1 # ProvisionRootCertificate
+TLSCERT.S.C01.Tx=1 # ProvisionRootCertificateResponse
+TLSCERT.S.C02.Rsp=1 # FindRootCertificate
+TLSCERT.S.C03.Tx=1 # FindRootCertificateResponse
+TLSCERT.S.C04.Rsp=1 # LookupRootCertificate
+TLSCERT.S.C05.Tx=1 # LookupRootCertificateResponse
+TLSCERT.S.C06.Rsp=1 # RemoveRootCertificate
+TLSCERT.S.C07.Rsp=1 # ClientCSR
+TLSCERT.S.C08.Tx=1 # ClientCSRResponse
+TLSCERT.S.C09.Rsp=1 # ProvisionClientCertificate
+TLSCERT.S.C0A.Rsp=1 # FindClientCertificate
+TLSCERT.S.C0B.Tx=1 # FindClientCertificateResponse
+TLSCERT.S.C0C.Rsp=1 # LookupClientCertificate
+TLSCERT.S.C0D.Tx=1 # LookupClientCertificateResponse
+TLSCERT.S.C0E.Rsp=1 # RemoveClientCertificate
 
 # TLS Client Management: MatterbridgeTlsClientManagementServer (packages/core/src/behaviors/tlsClientManagementServer.ts)
 TLSCLIENT.S=1
+TLSCLIENT.C=0
+TLSCLIENT.S.A0000=1 # MaxProvisioned
+TLSCLIENT.S.A0001=1 # ProvisionedEndpoints
+TLSCLIENT.S.C00.Rsp=1 # ProvisionEndpoint
+TLSCLIENT.S.C01.Tx=1 # ProvisionEndpointResponse
+TLSCLIENT.S.C02.Rsp=1 # FindEndpoint
+TLSCLIENT.S.C03.Tx=1 # FindEndpointResponse
+TLSCLIENT.S.C04.Rsp=1 # RemoveEndpoint

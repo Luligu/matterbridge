@@ -29,6 +29,77 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+## [3.11.9] - 2026-12-25
+
+### Added
+
+- [camera]: Advertise `Privacy` by default (`privacy: true`); recording and livestream privacy both start off.
+- [camera]: Advertise `Watermark` and `OnScreenDisplay` by default (`watermark: true`, `osd: true`); both stream settings start off and do not render overlays.
+- [camera]: Support an independent physical privacy switch that pauses WebRTC media and blocks new sessions and snapshots.
+- [chip-test]: Enable the four WebRTC privacy tests and simulate the physical switch with `SetHardPrivacyModeOn`.
+- [webrtc]: Support six video resolutions: 1920x1080, 1280x720 and 640x360 (16:9), 1280x960, 640x480 and 320x240 (4:3).
+- [camera]: Advertise all six H.264 resolutions in `RateDistortionTradeOffPoints`, largest first, on Camera, VideoDoorbell and FloodlightCamera.
+- [snapshot]: Advertise all six JPEG resolutions in `SnapshotCapabilities` on Camera, VideoDoorbell, FloodlightCamera and SnapshotCamera.
+- [webrtc]: Release streams and send `End` on DTLS failure, 5 seconds after DTLS closes without `EndSession`, or after 30 seconds without connecting.
+- [webrtc]: Allow 5 seconds for an established ICE connection to recover from failure before ending the session with `MediaTimeout`.
+- [camera]: Add `statusLightEnabled` (default `true`, was `false`) and `statusLightBrightness` (default `ThreeLevelAuto.Auto`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions`.
+- [camera]: Add optional `nightVision` option (default `false`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions` (`NightVisionUsesInfrared: true`, `NightVision: Auto`, `NightVisionIllum: Auto`), enabled on demo endpoint 1601.
+- [camera]: Add optional `storage` option (default `false`) to `CameraOptions` and `CameraAvStreamManagementClusterOptions` (`LocalStorage` / `STOR`, with `LocalVideoRecordingEnabled: true` and `LocalSnapshotRecordingEnabled: true`), enabled on demo endpoint 1601.
+- [core]: Add the optional `unmounted` parameter to `createDefaultSmokeCOAlarmClusterServer()`, exposing the `Unmounted` attribute, enabled on demo endpoint 709.
+- [chip-test]: Really unmount endpoint 709 in `TC_SMOKECO_2_7` through the `SetUnmounted` app-pipe command.
+
+### Changed
+
+- [webrtc]: The fallback video resolution is 640x360 (was 640x480).
+- [webrtc]: In `auto` mode, select the largest advertised resolution matching the stream's codec, size and bitrate limits.
+- [webrtc]: Keep the automatic encoder bitrate within the allocation and at or above the selected mode's minimum.
+- [webrtc]: In `auto` mode, reject incompatible saved allocations with `DYNAMIC_CONSTRAINT_ERROR` before creating a session.
+- [webrtc]: Letterbox an RTSP camera into the resolution, keeping its aspect ratio (was stretched).
+- [snapshot]: Letterbox a snapshot into the requested resolution, keeping the source aspect ratio (was stretched).
+- [snapshot]: Preserve odd JPEG dimensions and report the actual image size after proportional fallback scaling.
+- [camera]: Calculate width and height bounds independently for the selected codec at startup and during WebRTC allocation.
+- [camera]: Lower the default `MinViewportResolution` from 640x360 to 320x240 for Camera, FloodlightCamera and VideoDoorbell.
+- [camera]: Use the fixed stream or source aspect ratio for digital PTZ, including when zooming out from the minimum viewport.
+- [camera]: Camera and the camera children of VideoDoorbell and FloodlightCamera now omit `HardPrivacyModeOn` unless `hardPrivacyModeOn` is explicitly `false` or `true` (was always `false`).
+- [demoDevices]: Camera endpoint 1601 exposes `HardPrivacyModeOn` in both demo and CHIP test runs, initially `false`.
+- [tests]: Extend Vitest and Bun coverage for camera capabilities, WebRTC selection, snapshot scaling and digital PTZ.
+- [chip-test]: Update the WebRTC SFrame and deferred offer skip comments and the SFrame PICS note for Matter 1.6.1.
+- [chip-test]: Sync camera PICS files (AVSM, AVSUM, WEBRTCP and root-camera) with all features, attributes and commands exposed by the demo endpoints.
+- [docs]: Document [camera feature defaults](https://matterbridge.io/Camera.html#camera-feature-defaults), resolution selection, persisted streams and dashboard behavior.
+- [frontend]: Bump `@types/react` to v.19.3.4.
+- [frontend]: Bump `react-router` to v.8.5.5.
+- [frontend]: Bump `vite` to v.8.4.4.
+- [frontend]: Migrate the deprecated rolldown `manualChunks` to `codeSplitting.groups`, producing the same vendor chunks.
+- [matterbridge]: Bump `typescript` to v.7.1.2.
+- [matterbridge]: Bump `oxlint` to v.1.98.0.
+- [matterbridge]: Bump `oxlint-tsgolint` to v.7.1.2000.
+- [matterbridge]: Bump `oxfmt` to v.0.83.0.
+- [matterbridge]: Bump `marked` to v.18.4.2.
+- [thread]: Bump `@zip.js/zip.js` to v.2.27.0.
+- [core]: Bump `ws` to v.8.23.4.
+- [matterbridge]: Disable the oxlint 1.98 `no-unused-private-class-members` rule on 11 private members it now reports.
+- [matterbridge]: Bump `@types/bun` to v.1.5.0.
+- [bun]: Await the 452 `expect(...).rejects` / `.resolves` assertions in the Bun tests: Bun 1.5.0 no longer settles them before the next line.
+- [bun]: Add a "Changes in Bun 1.5.0" section to [README-BUN.md](./README-BUN.md): awaited `.rejects` / `.resolves`, the full `vi` API, the Node-like `ws` client and the coverage figures.
+- [bun]: Add a "bun lint" section to [README-BUN.md](./README-BUN.md): why the Bun 1.5.0 built-in linter does not yet match oxlint with the same config, and how `bun fmt` and `bun check` compare with oxfmt and `tsc`.
+- [agents]: Update the testing rule to v.1.0.9 (aligned with the mb-run template) with the Bun 1.5.0 differences from Vitest: `.rejects` / `.resolves` need `await`, `vi` now covers the Vitest API, `mock.module` also swaps the modules already imported, `mockReset` differs between `vi.fn` and `mock()`, coverage ignore comments do nothing, `vi.stubGlobal` cannot replace `Bun`, and `ws` behaves as in Node.
+- [agents]: Allow the Docker Hub hosts (`hub.docker.com`, `auth.docker.io`, `registry-1.docker.io`, `production.cloudfront.docker.com`) in the Claude settings (v.1.0.13), the Codex config (v.1.0.10) and the VS Code chat URL auto-approve list.
+
+### Fixed
+
+- [dgram]: Rejoin additional multicast groups after network interface changes.
+- [dgram]: Rejoin multicast groups and reselect the outgoing interface when an IPv4 address moves to another interface.
+- [core]: Prevent duplicate `_matterc._udp` advertisements when an uncommissioned node starts.
+- [camera]: Reset the `ReferenceCount` of the restored streams at startup, so a count saved while sessions were open no longer blocks deallocation.
+- [camera]: Reject `SnapshotStreamModify` without overlay fields with `INVALID_COMMAND` before checking the encoder.
+- [chip-test]: Patch `TC_AVSM_2_3` step 6 to require `DYNAMIC_CONSTRAINT_ERROR` for software snapshots per Matter 1.6.1.
+- [webrtc]: Prevent stale sessions and stream references when cleanup overlaps another offer, hangup or plugin shutdown.
+- [camera]: Wire `cameraOptions.ptz` and its PTZ options onto the Camera child endpoint of `FloodlightCamera` and `VideoDoorbell`.
+- [camera]: Default missing axes in `mptzPosition` so cameras initialize with partial or empty PTZ positions.
+- [core]: Keep an explicit SmokeCOAlarm `Inoperative` state across self-tests and alarms, and return to `HardwareFault` when a faulty sensor is mounted again.
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.8] - 2026-12-18
 
 ### Development News

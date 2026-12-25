@@ -46,7 +46,7 @@ describe('getGlobalNodeModules()', () => {
   });
 
   it('resolves with trimmed global modules path', async () => {
-    expect(getGlobalNodeModules()).resolves.toBe('/usr/lib/node_modules');
+    await expect(getGlobalNodeModules()).resolves.toBe('/usr/lib/node_modules');
   });
 
   it('rejects on exec error', async () => {
@@ -56,13 +56,13 @@ describe('getGlobalNodeModules()', () => {
       }
       return {} as ChildProcess;
     });
-    expect(getGlobalNodeModules()).rejects.toThrow('fail');
+    await expect(getGlobalNodeModules()).rejects.toThrow('fail');
   });
 
   it('returns the global Bun modules path when running on Bun', async () => {
     isBunSpy.mockReturnValue(true);
     mockedExec.mockClear();
-    expect(getGlobalNodeModules()).resolves.toBe(runtimeBun.getGlobalBunModules());
+    await expect(getGlobalNodeModules()).resolves.toBe(runtimeBun.getGlobalBunModules());
     expect(mockedExec).not.toHaveBeenCalled();
   });
 });

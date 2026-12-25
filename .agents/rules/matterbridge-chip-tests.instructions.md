@@ -1,5 +1,5 @@
 ---
-description: 'How the CHIP conformance test harness works for the Matterbridge repo itself v.2.1.0'
+description: 'How the CHIP conformance test harness works for the Matterbridge repo itself v.2.1.2'
 ---
 
 # CHIP Conformance Test Harness
@@ -88,7 +88,7 @@ device tree:
   behavior or shutdown depend on them, and don't assume a specific TestEventTrigger/app-pipe case is
   implemented without checking `chipTests.ts` — it currently only implements the SmokeCOAlarm TestEventTrigger
   cases and a handful of app-pipe commands (`SetBooleanState`, `SetBooleanStateSensorFault`,
-  `SimulateConfigurationVersionChange`, `SetOccupancy`, `SetSimulatedSoilMoisture`, `LongPress`); anything else falls
+  `SimulateConfigurationVersionChange`, `SetOccupancy`, `SetSimulatedSoilMoisture`, `LongPress`, `SetHardPrivacyModeOn`, `SetUnmounted`); anything else falls
   through to `GeneralDiagnosticsServer`'s default `InvalidCommand` response or a logged-and-ignored warning.
 
 ### TestEventTrigger (`GeneralDiagnostics.TestEventTrigger`, endpoint 0)
@@ -129,7 +129,7 @@ To add a new trigger-backed CHIP test:
 
 The app-pipe is a separate test backchannel from `TestEventTrigger`. Some Python CHIP tests call
 `write_to_app_pipe()`/`--app-pipe` and write one JSON command per line into a named pipe. The command payload
-can include fields such as `Name`, `EndpointId`, `NewState`, `Occupancy`, `SensorFault`, or
+can include fields such as `Name`, `EndpointId`, `NewState`, `Value`, `Unmounted`, `Occupancy`, `SensorFault`, or
 `SoilMoistureValue`. Matterbridge creates the pipe only when `MATTERBRIDGE_CHIP_TEST` is set, via
 `createChipTestAppPipe()` called from the CHIP-test bootstrap. It's Linux-only test glue; do not use it for
 production behavior and do not make normal runtime shutdown depend on it.

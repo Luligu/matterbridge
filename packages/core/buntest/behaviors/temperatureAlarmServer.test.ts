@@ -144,7 +144,7 @@ describe('MatterbridgeTemperatureAlarmServer', () => {
     expect(state()).toEqual(alarms('criticalUnderTemperatureAlarm'));
     expect(notifications).toEqual([{ active: noAlarm, inactive: alarms('criticalOverTemperatureAlarm'), state: alarms('criticalUnderTemperatureAlarm'), mask: criticalAlarms }]);
     // Resetting an unsupported alarm is FAILURE and leaves State untouched.
-    expect(sensor.invokeBehaviorCommand(TemperatureAlarm, 'reset', { alarms: alarms('minorOverTemperatureAlarm') })).rejects.toMatchObject({ code: Status.Failure });
+    await expect(sensor.invokeBehaviorCommand(TemperatureAlarm, 'reset', { alarms: alarms('minorOverTemperatureAlarm') })).rejects.toMatchObject({ code: Status.Failure });
     expect(state()).toEqual(alarms('criticalUnderTemperatureAlarm'));
 
     // ModifyEnabledAlarms: the handler sees the old Mask, then the Mask changes and the alarm it disables clears.
@@ -163,7 +163,7 @@ describe('MatterbridgeTemperatureAlarmServer', () => {
     expect(state()).toEqual(noAlarm);
     expect(notifications).toEqual([{ active: noAlarm, inactive: alarms('criticalUnderTemperatureAlarm'), state: noAlarm, mask: maskRequest.mask }]);
     // Enabling an unsupported alarm is INVALID_COMMAND and leaves the Mask untouched.
-    expect(sensor.invokeBehaviorCommand(TemperatureAlarm, 'modifyEnabledAlarms', { mask: alarms('majorUnderTemperatureAlarm') })).rejects.toMatchObject({
+    await expect(sensor.invokeBehaviorCommand(TemperatureAlarm, 'modifyEnabledAlarms', { mask: alarms('majorUnderTemperatureAlarm') })).rejects.toMatchObject({
       code: Status.InvalidCommand,
     });
     expect(sensor.getAttribute(TemperatureAlarm.id, 'mask')).toEqual(maskRequest.mask);

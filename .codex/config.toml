@@ -1,4 +1,4 @@
-# Codex config v.1.0.9
+# Codex config v.1.0.10
 
 approval_policy = "on-request"
 approvals_reviewer = "auto_review"
@@ -31,6 +31,10 @@ allow_local_binding = true
 "matterbridge.io" = "allow"
 "www.rfc-editor.org" = "allow"
 "www.ietf.org" = "allow"
+"hub.docker.com" = "allow"
+"auth.docker.io" = "allow"
+"registry-1.docker.io" = "allow"
+"production.cloudfront.docker.com" = "allow"
 
 [permissions.matterbridge_sandbox_restricted.network.unix_sockets]
 "/var/run/docker.sock" = "allow"

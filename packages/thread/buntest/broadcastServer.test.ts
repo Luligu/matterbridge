@@ -87,7 +87,7 @@ describe('BroadcastServer', () => {
     expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringMatching(/Broadcast channel is closed/));
     vi.clearAllMocks();
 
-    expect(server.fetch({ type: 'test_simple', src: 'frontend', dst: 'manager' })).rejects.toThrow(/Broadcast channel is closed/);
+    await expect(server.fetch({ type: 'test_simple', src: 'frontend', dst: 'manager' })).rejects.toThrow(/Broadcast channel is closed/);
     vi.clearAllMocks();
 
     // @ts-expect-error: access private method for test
@@ -455,7 +455,7 @@ describe('BroadcastServer', () => {
     setTimeout(() => {
       (server as any).broadcastChannel.onmessage({ data: { id: 666666, timestamp: Date.now(), type: 'test', src: 'frontend', dst: 'manager', error: 'Nope' } });
     }, 10);
-    expect(server.fetch(requestMsg)).rejects.toThrow(/Fetch received error response Nope/);
+    await expect(server.fetch(requestMsg)).rejects.toThrow(/Fetch received error response Nope/);
   });
 
   test('fetch: should reject malformed response', async () => {
@@ -471,7 +471,7 @@ describe('BroadcastServer', () => {
       (server as any).broadcastChannel.onmessage({ data: { id: 777777, timestamp: Date.now(), type: 'test', src: 'frontend', dst: 'manager' } });
     }, 10);
     try {
-      expect(server.fetch(requestMsg)).rejects.toThrow(/Fetch received malformed response/);
+      await expect(server.fetch(requestMsg)).rejects.toThrow(/Fetch received malformed response/);
     } finally {
       guardSpy.mockRestore();
     }
@@ -479,14 +479,14 @@ describe('BroadcastServer', () => {
 
   test('fetch: should reject on timeout', async () => {
     const requestMsg = { id: 222222, type: 'test', src: 'frontend', dst: 'manager', params: { userId: 1 } } as const;
-    expect(server.fetch(requestMsg, 10)).rejects.toThrow(/Fetch timeout/);
+    await expect(server.fetch(requestMsg, 10)).rejects.toThrow(/Fetch timeout/);
   });
 
   test('fetch: should reject on timeout from another thread', async () => {
     // Use a separate BroadcastServer instance to simulate another worker
     const { BroadcastServer } = await import('../src/broadcastServer.js');
     const testServer = new BroadcastServer('manager', log, NAME);
-    expect(testServer.fetch({ id: 123456, type: 'test', src: 'frontend', dst: 'manager', params: { userId: 1 } }, 10)).rejects.toThrow(/Fetch timeout/);
+    await expect(testServer.fetch({ id: 123456, type: 'test', src: 'frontend', dst: 'manager', params: { userId: 1 } }, 10)).rejects.toThrow(/Fetch timeout/);
     testServer.close();
   });
 
@@ -496,7 +496,7 @@ describe('BroadcastServer', () => {
     setTimeout(() => {
       (server as any).broadcastChannel.onmessage({ data: wrongResponse });
     }, 10);
-    expect(server.fetch(requestMsg, 20)).rejects.toThrow(/Fetch timeout/);
+    await expect(server.fetch(requestMsg, 20)).rejects.toThrow(/Fetch timeout/);
   });
 
   test('fetch: should handle multiple fetches independently', async () => {
@@ -546,7 +546,7 @@ describe('BroadcastServer', () => {
   test('fetch: should reject when the provided id is already pending', async () => {
     const requestMsg = { id: 999001, type: 'test', src: 'frontend', dst: 'manager', params: { userId: 1 } } as const;
     const pending = server.fetch(requestMsg);
-    expect(server.fetch(requestMsg)).rejects.toThrow(/Fetch id 999001 is already pending/);
+    await expect(server.fetch(requestMsg)).rejects.toThrow(/Fetch id 999001 is already pending/);
     (server as any).broadcastChannel.onmessage({ data: { id: 999001, timestamp: Date.now(), type: 'test', src: 'frontend', dst: 'manager', result: { name: 'A', age: 1 } } });
     expect((await pending).result).toEqual({ name: 'A', age: 1 });
   });
@@ -567,7 +567,7 @@ describe('BroadcastServer', () => {
     const testServer = new BroadcastServer('manager', log, NAME);
     const pending = testServer.fetch({ id: 999002, type: 'test', src: 'frontend', dst: 'manager', params: { userId: 1 } }, 1000);
     testServer.close();
-    expect(pending).rejects.toThrow(/Broadcast channel is closed/);
+    await expect(pending).rejects.toThrow(/Broadcast channel is closed/);
     expect((testServer as any).pendingFetches.size).toBe(0);
   });
 

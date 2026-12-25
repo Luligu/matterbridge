@@ -649,7 +649,7 @@ describe('Coap', () => {
     });
 
     it('should reject a unicast request when no response arrives within the timeout', async () => {
-      expect(coap.request({ address: '192.168.1.100', port: 5684, timeout: 10 })).rejects.toThrow('CoAP request to 192.168.1.100:5684 timed out after 10 ms');
+      await expect(coap.request({ address: '192.168.1.100', port: 5684, timeout: 10 })).rejects.toThrow('CoAP request to 192.168.1.100:5684 timed out after 10 ms');
     });
 
     it('should collect all the responses of a multicast request until the timeout', async () => {
@@ -673,7 +673,7 @@ describe('Coap', () => {
     it('should reject without sending when the signal is already aborted', async () => {
       const controller = new AbortController();
       controller.abort(new Error('aborted before'));
-      expect(coap.request({ address: '192.168.1.100', signal: controller.signal })).rejects.toThrow('aborted before');
+      await expect(coap.request({ address: '192.168.1.100', signal: controller.signal })).rejects.toThrow('aborted before');
       expect(mockSocket.send).not.toHaveBeenCalled();
     });
 
@@ -705,7 +705,7 @@ describe('Coap', () => {
       mockSocket.send.mockImplementationOnce(((...args: any[]) => (args[5] as (error: Error | null) => void)(new Error('send failed'))) as any);
       const errorListener = vi.fn();
       coap.on('error', errorListener);
-      expect(coap.request({ address: '192.168.1.100', timeout: 1000 })).rejects.toThrow('send failed');
+      await expect(coap.request({ address: '192.168.1.100', timeout: 1000 })).rejects.toThrow('send failed');
       expect(errorListener).not.toHaveBeenCalled();
     });
 
@@ -713,18 +713,18 @@ describe('Coap', () => {
       mockSocket.send.mockImplementationOnce(() => {
         throw new Error('send throws');
       });
-      expect(coap.request({ timeout: 1000 })).rejects.toThrow('send throws');
+      await expect(coap.request({ timeout: 1000 })).rejects.toThrow('send throws');
     });
 
     it('should reject when the message cannot be encoded', async () => {
-      expect(coap.request({ options: [{ number: 70000, value: Buffer.alloc(0) }] })).rejects.toThrow();
+      await expect(coap.request({ options: [{ number: 70000, value: Buffer.alloc(0) }] })).rejects.toThrow();
       expect(mockSocket.send).not.toHaveBeenCalled();
     });
 
     it('should reject the pending requests when the socket is stopped', async () => {
       const promise = coap.request({ timeout: 1000 });
       coap.stop();
-      expect(promise).rejects.toThrow('CoAP socket stopped');
+      await expect(promise).rejects.toThrow('CoAP socket stopped');
     });
   });
 

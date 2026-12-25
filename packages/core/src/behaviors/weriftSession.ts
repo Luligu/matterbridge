@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-14
- * @version 1.0.0
+ * @version 1.2.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -26,7 +26,7 @@ import type { ChildProcess } from 'node:child_process';
 
 import { fireAndForget, getErrorMessage, getFreePort } from '@matterbridge/utils';
 import { AnsiLogger, LogLevel, MAGENTA, TimestampFormat } from 'node-ansi-logger';
-import type { RTCDtlsTransport, RTCIceCandidatePairStats, RTCOutboundRtpStreamStats } from 'werift';
+import type { MediaStreamTrack, RTCDtlsTransport, RTCIceCandidatePairStats, RTCOutboundRtpStreamStats, RTCRtpSender } from 'werift';
 import { RTCPeerConnection, RTCRtpCodecParameters, useH264, useOPUS, usePCMU, useVP8 } from 'werift';
 import { navigator } from 'werift/nonstandard';
 
@@ -67,8 +67,8 @@ export interface WeriftOfferOptions {
    */
   videoSourceDevice?: string;
   /**
-   * Capture resolution for this session: 640x480, 1280x720, or 1920x1080. When unset, `auto`, or unsupported,
-   * the resolution falls back to 640x480.
+   * Capture resolution for this session: 1920x1080, 1280x720 or 640x360 (16:9), or 1280x960, 640x480 or 320x240
+   * (4:3). When unset, `auto`, or unsupported, the resolution falls back to 640x360.
    * Applies to the synthetic test pattern, webcam and RTSP sources.
    */
   videoResolution?: string;
@@ -98,6 +98,47 @@ export interface WeriftOfferOptions {
 export type WeriftOfferOverrides = Partial<WeriftOfferOptions>;
 
 /**
+ * Why a {@link WeriftWebRtcSession} closed itself, without an EndSession or a closeAllSessions from the provider:
+ * - `dtlsClosed`: a DTLS transport reached `closed` on its own (the peer tore the connection down, e.g. a controller
+ *   that closes its view without sending EndSession).
+ * - `dtlsFailed`: a DTLS transport reached `failed` on its own.
+ * - `iceFailed`: an established session lost ICE connectivity and did not recover within the grace period.
+ * - `answerTimeout`: the offer/answer exchange did not complete within the connect timeout (e.g. a solicited Offer
+ *   that was never answered with ProvideAnswer).
+ * - `connectTimeout`: the offer/answer exchange completed but the peer connection never reached `connected` within
+ *   the connect timeout (e.g. ICE stuck in `checking`).
+ */
+export type WeriftSessionCloseReason = 'dtlsClosed' | 'dtlsFailed' | 'iceFailed' | 'answerTimeout' | 'connectTimeout';
+
+/** Optional lifecycle hooks of a {@link WeriftWebRtcSession}. */
+export interface WeriftSessionHooks {
+  /**
+   * Called once when the session closes itself (see {@link WeriftSessionCloseReason}), so the owner can release
+   * whatever it holds for the session. Called right after the close has started, except for `dtlsClosed`, which is
+   * notified only after {@link dtlsCloseGraceMs}. Not called for a close() made by the owner, including one made
+   * within that grace period (e.g. on the EndSession a controller sends right after closing its own connection).
+   */
+  onSelfClose?: (session: WeriftWebRtcSession, reason: WeriftSessionCloseReason) => void;
+  /**
+   * Milliseconds to wait, after a `dtlsClosed` self-close, before calling {@link onSelfClose}. The peer connection
+   * closes at once; only the notification waits, leaving a controller that hangs up properly the time to send its
+   * own EndSession. Defaults to {@link WeriftWebRtcSession.DEFAULT_DTLS_CLOSE_GRACE_MS}.
+   */
+  dtlsCloseGraceMs?: number;
+  /**
+   * Milliseconds to allow an established session to recover from ICE failure before closing it.
+   * Defaults to {@link WeriftWebRtcSession.DEFAULT_ICE_FAILURE_GRACE_MS}.
+   */
+  iceFailureGraceMs?: number;
+  /**
+   * Milliseconds, counted from the first local description (createOffer or createAnswer), within which the peer
+   * connection must reach `connected`; otherwise the session closes itself. Defaults to
+   * {@link WeriftWebRtcSession.DEFAULT_CONNECT_TIMEOUT_MS}.
+   */
+  connectTimeoutMs?: number;
+}
+
+/**
  * Wraps a werift RTCPeerConnection for a single WebRtcTransportProvider session (see
  * MatterbridgeWebRtcTransportProviderServer in ../behaviors/webRtcTransportProviderServer.ts), so the session's SDP
  * offer/answer and ICE candidates are handled by a real WebRTC peer connection instead of being just recorded.
@@ -108,8 +149,8 @@ export type WeriftOfferOverrides = Partial<WeriftOfferOptions>;
  * `webcam`, a real RTSP camera stream when the source is `rtsp`, or no injected track when the source is unset or
  * `none`. options.videoSourceDevice identifies the webcam device (e.g. /dev/video0 on Linux, an
  * avfoundation index on macOS, or a dshow device name on Windows) for `webcam`, or the RTSP url (e.g.
- * rtsp://user:password@host:554/path) for `rtsp`. The video resolution of every source defaults to 640x480 and can be
- * set to 1280x720 or 1920x1080 with options.videoResolution.
+ * rtsp://user:password@host:554/path) for `rtsp`. The video resolution of every source defaults to 640x360 and can be
+ * set to any of {@link WeriftWebRtcSession.SUPPORTED_VIDEO_RESOLUTIONS} with options.videoResolution.
  *
  * Similarly, the audio track can inject a synthetic test tone (e.g. for an Intercom's "Listen" live view) when
  * `options.audioSource=test`, capture from a local microphone when the source is `microphone`, or pull
@@ -145,6 +186,9 @@ export class WeriftWebRtcSession {
   /** Media negotiation and source options for this session, updated by {@link applyOptionOverrides}. */
   private readonly options: WeriftOfferOptions;
 
+  /** Detached senders keep their negotiated transports and discard queued media during hard privacy. */
+  private pausedTracks?: Map<RTCRtpSender, MediaStreamTrack>;
+
   private testVideoGenerator?: ChildProcess;
 
   private testVideoUdpDisposer?: () => void;
@@ -163,19 +207,39 @@ export class WeriftWebRtcSession {
    */
   private diagnosticsInterval?: NodeJS.Timeout;
 
-  /**
-   * How often {@link logDiagnosticsSnapshot} runs while a session is alive. Purely observational for now, so a
-   * conservative interval keeps the log readable while we gather real-world state transitions (e.g. whether a
-   * controller-abandoned session's ICE/DTLS/connection state settles into something detectable, and whether it ever
-   * recovers from `disconnected` on its own) before any auto-close behavior is designed.
-   */
+  /** How often {@link logDiagnosticsSnapshot} runs while a session is alive. */
   private static readonly DIAGNOSTICS_INTERVAL_MS = 10_000;
+
+  /** The default of {@link WeriftSessionHooks.connectTimeoutMs}. */
+  static readonly DEFAULT_CONNECT_TIMEOUT_MS = 30_000;
+
+  /** The default of {@link WeriftSessionHooks.dtlsCloseGraceMs}. */
+  static readonly DEFAULT_DTLS_CLOSE_GRACE_MS = 5_000;
+
+  /** The default of {@link WeriftSessionHooks.iceFailureGraceMs}. */
+  static readonly DEFAULT_ICE_FAILURE_GRACE_MS = 5_000;
+
+  /** Pending close after an established ICE connection fails. Cancelled on recovery or close. */
+  private iceFailureTimeout?: NodeJS.Timeout;
+
+  /** Pending `dtlsClosed` notification armed by {@link selfClose}, cancelled by a later close() from the owner. */
+  private dtlsCloseNotification?: NodeJS.Timeout;
+
+  /** The lifecycle hooks given to the constructor. */
+  private readonly hooks: WeriftSessionHooks;
+
+  /**
+   * Connect timer armed by {@link armConnectTimeout} with the first local description, and cleared once the peer
+   * connection reaches `connected` or the session closes.
+   */
+  private connectTimeout?: NodeJS.Timeout;
+
+  /** Set once the peer connection has reached `connected`, so a later renegotiation does not arm the connect timer again. */
+  private connected = false;
 
   /**
    * The nominated candidate-pair and outbound-rtp packet counters from the previous {@link logDiagnosticsSnapshot}
    * tick, so it can report deltas (packets actually moved since the last tick) instead of only cumulative totals.
-   * Unlike iceConnectionState, these counters come straight off werift's ICE `CandidatePair`/RTP sender objects and
-   * are not affected by the one-shot RFC 7675 consent-check bug documented on {@link logDiagnosticsSnapshot}.
    */
   private lastDiagnosticsCounters?: { candidatePairPacketsSent: number; candidatePairPacketsReceived: number; outboundRtpPacketsSent: number };
 
@@ -239,9 +303,11 @@ export class WeriftWebRtcSession {
    *
    * @param {number} webRtcSessionId - The WebRtcTransportProvider session identifier this instance backs, used as this session's log name.
    * @param {WeriftOfferOptions} options - The media negotiation and source options to store for this session.
+   * @param {WeriftSessionHooks} [hooks] - Optional lifecycle hooks: the self-close notification and the connect timeout.
    */
-  constructor(webRtcSessionId: number, options: WeriftOfferOptions) {
+  constructor(webRtcSessionId: number, options: WeriftOfferOptions, hooks: WeriftSessionHooks = {}) {
     this.webRtcSessionId = webRtcSessionId;
+    this.hooks = hooks;
     // Cloned so the per-session overrides applied by applyOptionOverrides never write back into the caller's object,
     // which is the endpoint's (immutable outside a transaction) behavior state.
     this.options = { ...options };
@@ -268,7 +334,18 @@ export class WeriftWebRtcSession {
     // Log progress while ICE tests candidate pairs and establishes connectivity.
     this.peerConnection.iceConnectionStateChange.subscribe((state) => {
       this.log.info(`ICE connection state: ${state}`);
+      // Consent can expire while DTLS stays connected. A transient 'disconnected' can still recover on its own.
+      if (state === 'failed' && this.connected && !this.closing && !this.iceFailureTimeout) {
+        const graceMs = this.hooks.iceFailureGraceMs ?? WeriftWebRtcSession.DEFAULT_ICE_FAILURE_GRACE_MS;
+        this.log.debug(`Waiting ${graceMs}ms for ICE to recover on session ${this.webRtcSessionId}`);
+        this.iceFailureTimeout = setTimeout(() => {
+          this.log.info(`Closing session ${this.webRtcSessionId}: ICE did not recover within ${graceMs}ms`);
+          this.selfClose('iceFailed');
+        }, graceMs).unref();
+      }
       if (state === 'connected' || state === 'completed') {
+        clearTimeout(this.iceFailureTimeout);
+        this.iceFailureTimeout = undefined;
         for (const transport of this.peerConnection.iceTransports) {
           const pair = transport.connection.nominated;
           // v8 ignore start -- unreachable
@@ -280,13 +357,20 @@ export class WeriftWebRtcSession {
             `Selected ICE candidate pair: local=${local.host}:${local.port} (${local.type}/${local.transport}) ` +
               `remote=${remote.host}:${remote.port} (${remote.type}/${remote.transport})`,
           );
-          // v8 ignore end
+          // v8 ignore stop
         }
       }
     });
     // Log the aggregate peer connection state, including ICE and secure transports.
     this.peerConnection.connectionStateChange.subscribe((state) => {
       this.log.info(`Peer connection state: ${state}`);
+      // connectionState, not iceConnectionState: werift can report a spurious early `completed` ICE state before any
+      // candidate pair was checked, while connectionState reaches `connected` only once ICE and DTLS are both up.
+      if (state === 'connected') {
+        this.connected = true;
+        clearTimeout(this.connectTimeout);
+        this.connectTimeout = undefined;
+      }
     });
     this.log.debug(`Created RTCPeerConnection with codecs: audio=[OPUS, PCMU], video=[H264, VP8] for session ${webRtcSessionId}`);
 
@@ -388,15 +472,21 @@ export class WeriftWebRtcSession {
     return undefined;
   }
 
-  /** Webcam capture resolutions supported via options.videoResolution; falls back to the first entry. */
-  private static readonly SUPPORTED_VIDEO_RESOLUTIONS = ['640x480', '1280x720', '1920x1080'];
+  /**
+   * Capture/output resolutions supported via options.videoResolution, largest first: 16:9 (1920x1080, 1280x720,
+   * 640x360) and 4:3 (1280x960, 640x480, 320x240). Any other value falls back to {@link DEFAULT_VIDEO_RESOLUTION}.
+   */
+  static readonly SUPPORTED_VIDEO_RESOLUTIONS: readonly string[] = ['1920x1080', '1280x960', '1280x720', '640x480', '640x360', '320x240'];
+
+  /** Resolution used when options.videoResolution is unset, `auto`, or not one of {@link SUPPORTED_VIDEO_RESOLUTIONS}. */
+  static readonly DEFAULT_VIDEO_RESOLUTION = '640x360';
 
   /**
    * Default target encoder bitrate (kbps), used as the fallback when
    * options.videoBitrate is unset or invalid. Without an explicit -b:v, ffmpeg falls back to a generic
    * ~200kbps default that is far too low even at 640x480 and produces heavy blocking artifacts.
    */
-  private static readonly DEFAULT_BITRATE_KBPS = 1000;
+  static readonly DEFAULT_BITRATE_KBPS = 1000;
 
   /** Default frame rate of the synthetic test pattern, overridable with `MATTERBRIDGE_TEST_VIDEO_FPS`. */
   private static readonly DEFAULT_TEST_VIDEO_FPS = 30;
@@ -444,12 +534,12 @@ export class WeriftWebRtcSession {
 
   /**
    * Resolves the capture/output resolution to use. When options.videoResolution names a supported fixed
-   * resolution, that value is used. Unset, `auto`, or unsupported values fall back to 640x480.
+   * resolution, that value is used. Unset, `auto`, or unsupported values fall back to {@link DEFAULT_VIDEO_RESOLUTION}.
    *
    * @returns {string} The resolution to use, e.g. "1280x720".
    */
   private getConfiguredVideoResolution(): string {
-    const [defaultResolution] = WeriftWebRtcSession.SUPPORTED_VIDEO_RESOLUTIONS;
+    const defaultResolution = WeriftWebRtcSession.DEFAULT_VIDEO_RESOLUTION;
     const configured = this.options.videoResolution;
 
     if (configured && configured !== 'auto') {
@@ -491,11 +581,12 @@ export class WeriftWebRtcSession {
    * Uses the synthetic moving test pattern for `test`, or options.videoSourceDevice for `webcam`/`rtsp`
    * (the RTSP url for `rtsp`); yields no source (logging an error) if the device/url is missing or webcam capture
    * isn't supported on this platform, so a misconfigured camera is never silently replaced by the test pattern. The output resolution is resolved via
-   * {@link getConfiguredVideoResolution}: a fixed options.videoResolution (640x480, 1280x720, or
-   * 1920x1080) is used, while `auto` (or unset) falls back to 640x480. For `test` this sets the size of the generated
-   * pattern; for `webcam` it selects the capture resolution directly; for
-   * `rtsp` the camera streams at its own native resolution and is scaled to the resolved resolution with a `scale`
-   * filter. The encoder bitrate defaults to {@link DEFAULT_BITRATE_KBPS} and can be overridden with
+   * {@link getConfiguredVideoResolution}: a fixed options.videoResolution (one of
+   * {@link SUPPORTED_VIDEO_RESOLUTIONS}) is used, while `auto` (or unset) falls back to {@link DEFAULT_VIDEO_RESOLUTION}.
+   * For `test` this sets the size of the generated pattern; for `webcam` it selects the capture resolution directly;
+   * for `rtsp` the camera streams at its own native resolution and is scaled to fit the resolved resolution keeping
+   * its aspect ratio, then padded with black bars to the exact size (e.g. a 16:9 camera at 640x480 is letterboxed
+   * instead of stretched). The encoder bitrate defaults to {@link DEFAULT_BITRATE_KBPS} and can be overridden with
    * options.videoBitrate, regardless of resolution and source. The test pattern frame rate comes from
    * {@link getTestVideoFps}, with a keyframe every 2 seconds (`-g` = 2 × fps); the other sources keep a keyframe
    * every 20 frames.
@@ -525,7 +616,9 @@ export class WeriftWebRtcSession {
     if (videoSource === 'rtsp') {
       const description = `RTSP camera (${device}, ${resolution})`;
       this.log.debug(`RTSP capture params: url=${device}, resolution=${resolution}, description="${description}", bitrateKbps=${bitrateKbps}`);
-      return { args: ['-rtsp_transport', 'tcp', '-i', device, '-vf', `scale=${resolution.replace('x', ':')}`], description, bitrateKbps, keyFrameInterval: 20 };
+      const [width, height] = resolution.split('x');
+      const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
+      return { args: ['-rtsp_transport', 'tcp', '-i', device, '-vf', filter], description, bitrateKbps, keyFrameInterval: 20 };
     }
 
     const description = `local webcam (${device}, ${resolution})`;
@@ -597,6 +690,41 @@ export class WeriftWebRtcSession {
   }
 
   /**
+   * Pause outgoing audio and video without ending the session (Matter 1.6.1 Application Cluster § 11.2.7.22).
+   * Werift's track.enabled flag does not gate RTP. Detaching also discards queued packets and retransmissions.
+   *
+   * @param {boolean} paused - Whether the physical privacy switch is on.
+   * @returns {Promise<void>} Resolves when all previously detached tracks have been restored on resume.
+   */
+  async setMediaPaused(paused: boolean): Promise<void> {
+    if (paused) {
+      this.pausedTracks ??= new Map();
+      for (const sender of this.peerConnection.getSenders()) {
+        if (!sender.track) continue;
+        this.pausedTracks.set(sender, sender.track);
+        sender.detachTrack();
+      }
+    } else if (this.pausedTracks) {
+      const tracks = this.pausedTracks;
+      this.pausedTracks = undefined;
+      await Promise.all([...tracks].map(async ([sender, track]) => sender.replaceTrack(track)));
+    }
+  }
+
+  /**
+   * Keep tracks added during renegotiation paused while the switch is on.
+   *
+   * @param {MediaStreamTrack} track - The new audio or video source.
+   */
+  private attachTrack(track: MediaStreamTrack): void {
+    const sender = this.peerConnection.addTrack(track);
+    if (this.pausedTracks) {
+      this.pausedTracks.set(sender, track);
+      sender.detachTrack();
+    }
+  }
+
+  /**
    * Attaches an injected video track (test pattern, webcam, or RTSP camera, per {@link buildFfmpegVideoInputArgs}) to the peer
    * connection by spawning ffmpeg to encode into it over a local UDP/RTP loop, unless one is already attached, the
    * configured source is `none`, or ffmpeg can't be resolved. Failures are logged and swallowed rather than thrown,
@@ -630,7 +758,7 @@ export class WeriftWebRtcSession {
         port: udpPort,
         codec: new RTCRtpCodecParameters({ mimeType: selectedMimeType, clockRate: 90000, payloadType: selectedPayloadType }),
       });
-      this.peerConnection.addTrack(track);
+      this.attachTrack(track);
 
       const bitrate = `${videoInput.bitrateKbps}k`;
       const keyFrameInterval = String(videoInput.keyFrameInterval);
@@ -851,7 +979,7 @@ export class WeriftWebRtcSession {
         port: udpPort,
         codec: new RTCRtpCodecParameters({ mimeType: selectedMimeType, clockRate, channels, payloadType: selectedPayloadType }),
       });
-      this.peerConnection.addTrack(track);
+      this.attachTrack(track);
 
       const ffmpegArgs = [
         '-hide_banner',
@@ -979,6 +1107,7 @@ export class WeriftWebRtcSession {
     const sdp = this.peerConnection.localDescription!.sdp;
     this.log.info(`Created local SDP offer (${this.summarizeSdp(sdp)})`);
     this.logDtlsTransportStateChanges();
+    this.armConnectTimeout();
     return sdp;
   }
 
@@ -1030,6 +1159,7 @@ export class WeriftWebRtcSession {
     const sdp = this.peerConnection.localDescription!.sdp;
     this.log.info(`Created local SDP answer (${this.summarizeSdp(sdp)})`);
     this.logDtlsTransportStateChanges();
+    this.armConnectTimeout();
     return sdp;
   }
 
@@ -1104,9 +1234,8 @@ export class WeriftWebRtcSession {
    *
    * This matters because a DTLS transport reaching `closed`/`failed` looks like a real, one-way teardown signal from
    * the peer (see the `dtls.onClose`/`onError` handlers in werift/lib/webrtc/src/transport/dtls.js), unlike
-   * iceConnectionState's `disconnected` (see {@link logDiagnosticsSnapshot}'s doc comment), which can latch on a
-   * single missed keepalive on an otherwise healthy, actively-streaming session and must never trigger a close by
-   * itself. Unlike iceConnectionState, peerConnection.connectionState never reflects a closed DTLS transport either,
+   * iceConnectionState's `disconnected`, which can recover and must never trigger a close by itself.
+   * The aggregate peerConnection.connectionState does not reflect a closed DTLS transport either,
    * so without this dedicated subscription an abandoned session (e.g. a controller that never sends EndSession)
    * would otherwise stay open — peer connection, ffmpeg generators and all — until the whole platform shuts down.
    * A transport werift replaces or retires during a negotiation (see {@link descriptionOperations}) is ignored.
@@ -1126,25 +1255,79 @@ export class WeriftWebRtcSession {
             return;
           }
           this.log.info(`Closing session ${this.webRtcSessionId}: DTLS transport reached ${state}`);
-          fireAndForget(this.close(), this.log, `Failed to auto-close session ${this.webRtcSessionId} after DTLS transport reached ${state}`);
+          this.selfClose(state === 'closed' ? 'dtlsClosed' : 'dtlsFailed');
         }
       });
     }
   }
 
   /**
-   * Logs a snapshot of every state this session's werift peer connection exposes: the aggregate connection and
-   * signaling states, the per-transport ICE and DTLS states, and real packet-flow counters from getStats(). Purely
-   * observational (see {@link diagnosticsInterval}) — nothing here reacts to the state, it just makes it visible in
-   * the log so a controller-abandoned session (no EndSession ever sent) can be characterized before any auto-close
-   * logic is designed.
+   * Arms the connect timer once, with the first local description: if the peer connection has not reached
+   * `connected` when it fires, the session closes itself with `answerTimeout` (the offer/answer exchange never
+   * completed) or `connectTimeout` (it completed, but ICE/DTLS never connected). A no-op when the timer is already
+   * armed, the session already connected once or the session is closing. Unref'd, so it never keeps the process alive.
    *
-   * iceConnectionState/iceTransportStates alone are not a reliable liveness signal here: werift's RFC 7675
-   * consent-check loop (see werift/lib/ice/src/ice.js's queryConsent) latches the ICE transport at `disconnected`
-   * after a single missed keepalive and never retries, so a perfectly healthy, actively-streaming session can show
-   * `disconnected` forever. The nominated candidate-pair and outbound-rtp packet counters below come from a
-   * different code path (werift's ICE `CandidatePair`/RTP sender objects, incremented on every actual UDP
-   * send/receive) and are unaffected by that bug, so their deltas are a genuine "is data still moving" signal.
+   * @returns {void}
+   */
+  private armConnectTimeout(): void {
+    if (this.connectTimeout || this.connected || this.closing) return;
+    const timeoutMs = this.hooks.connectTimeoutMs ?? WeriftWebRtcSession.DEFAULT_CONNECT_TIMEOUT_MS;
+    this.connectTimeout = setTimeout(() => {
+      // Reaching `connected` and close() both clear this timer, so here the session is still open and not connected.
+      this.connectTimeout = undefined;
+      const answered = this.peerConnection.signalingState === 'stable' && this.peerConnection.remoteDescription !== undefined;
+      this.log.info(
+        `Closing session ${this.webRtcSessionId}: ${answered ? 'peer connection not connected' : 'offer/answer exchange not completed'} within ${timeoutMs}ms ` +
+          `(connectionState=${this.peerConnection.connectionState}, iceConnectionState=${this.peerConnection.iceConnectionState}, signalingState=${this.peerConnection.signalingState})`,
+      );
+      this.selfClose(answered ? 'connectTimeout' : 'answerTimeout');
+    }, timeoutMs).unref();
+  }
+
+  /**
+   * Closes this session on its own initiative and notifies the owner through {@link WeriftSessionHooks.onSelfClose}.
+   * close() sets {@link closing} synchronously, before its first await, so the session is already marked closing when
+   * the hook runs. For `dtlsClosed` the notification waits {@link WeriftSessionHooks.dtlsCloseGraceMs} (unref'd, so it
+   * never keeps the process alive): a controller that closes its connection and then sends EndSession ends the session
+   * through the owner's close(), which cancels it, so the owner never releases the session twice or races the
+   * EndSession.
+   *
+   * @param {WeriftSessionCloseReason} reason - Why the session closes itself.
+   * @returns {void}
+   */
+  private selfClose(reason: WeriftSessionCloseReason): void {
+    fireAndForget(this.close(), this.log, `Failed to auto-close session ${this.webRtcSessionId} (${reason})`);
+    if (reason === 'dtlsClosed') {
+      const graceMs = this.hooks.dtlsCloseGraceMs ?? WeriftWebRtcSession.DEFAULT_DTLS_CLOSE_GRACE_MS;
+      this.log.debug(`Waiting ${graceMs}ms for the controller to end session ${this.webRtcSessionId} before releasing it`);
+      this.dtlsCloseNotification = setTimeout(() => {
+        this.dtlsCloseNotification = undefined;
+        this.notifySelfClose(reason);
+      }, graceMs).unref();
+      return;
+    }
+    this.notifySelfClose(reason);
+  }
+
+  /**
+   * Calls {@link WeriftSessionHooks.onSelfClose}, logging an error it throws instead of letting it propagate into
+   * werift's event dispatch or a timer.
+   *
+   * @param {WeriftSessionCloseReason} reason - Why the session closed itself.
+   * @returns {void}
+   */
+  private notifySelfClose(reason: WeriftSessionCloseReason): void {
+    try {
+      this.hooks.onSelfClose?.(this, reason);
+    } catch (error) {
+      this.log.error(`Self-close hook failed for session ${this.webRtcSessionId} (${reason}): ${getErrorMessage(error)}`);
+    }
+  }
+
+  /**
+   * Logs a snapshot of every state this session's werift peer connection exposes: the aggregate connection and
+   * signaling states, the per-transport ICE and DTLS states, and packet-flow counters from getStats().
+   * The counters help diagnose transient ICE disconnections. Only transport events and timers trigger cleanup.
    *
    * @returns {Promise<void>} Resolves once the snapshot has been logged.
    */
@@ -1190,16 +1373,25 @@ export class WeriftWebRtcSession {
   }
 
   /**
-   * Closes the underlying peer connection. A no-op if this session is already closing/closed — see {@link closing}.
+   * Closes the underlying peer connection. A no-op if this session is already closing/closed — see {@link closing} —
+   * except that it always cancels a pending `dtlsClosed` notification (see {@link selfClose}): the owner closing the
+   * session itself has already released it.
    *
    * @returns {Promise<void>} Resolves once the peer connection is closed.
    */
   async close(): Promise<void> {
+    clearTimeout(this.dtlsCloseNotification);
+    this.dtlsCloseNotification = undefined;
     if (this.closing) return;
     this.closing = true;
+    this.pausedTracks = undefined;
     this.log.debug('Closing RTCPeerConnection');
     clearInterval(this.diagnosticsInterval);
     this.diagnosticsInterval = undefined;
+    clearTimeout(this.connectTimeout);
+    this.connectTimeout = undefined;
+    clearTimeout(this.iceFailureTimeout);
+    this.iceFailureTimeout = undefined;
     await this.peerConnection.close();
     this.cleanupTestVideoArtifacts();
     this.cleanupTestAudioArtifacts();

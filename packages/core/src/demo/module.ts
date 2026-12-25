@@ -3,7 +3,7 @@
  * @description This file contains the in-memory Matterbridge demo devices plugin (matterbridge --demo-devices).
  * @author Luca Liguori
  * @created 2026-08-17
- * @version 1.6.0
+ * @version 1.6.2
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -57,6 +57,7 @@ import { RvcCleanMode } from '@matter/types/clusters/rvc-clean-mode';
 import { RvcRunMode } from '@matter/types/clusters/rvc-run-mode';
 import { Thermostat } from '@matter/types/clusters/thermostat';
 import { EndpointNumber } from '@matter/types/datatype';
+import { ThreeLevelAuto } from '@matter/types/globals';
 import type { PlatformConfig, PlatformMatterbridge, PlatformSchema } from '@matterbridge/types';
 import { getErrorMessage } from '@matterbridge/utils/error';
 import type { AnsiLogger } from 'node-ansi-logger';
@@ -524,6 +525,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
 
   ep = new MatterbridgeEndpoint([getSupportedDeviceType('SmokeCOAlarm')!, bridgedNode, powerSource], { id: 'SmokeCOAlarm', number: EndpointNumber(7_09) });
   ep.createDefaultPowerSourceBatteryClusterServer();
+  ep.createDefaultSmokeCOAlarmClusterServer(undefined, undefined, false);
   await registerDevice(ep, 'Smoke/CO Alarm', 'SENSOR-07-09');
 
   ep = new MatterbridgeEndpoint([getSupportedDeviceType('SmokeCOAlarm')!, bridgedNode, powerSource], { id: 'SmokeAlarm', number: EndpointNumber(7_09_1) });
@@ -1138,12 +1140,19 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   // Chapter 16 has only two options activating an optional cluster: ptz, which adds Camera AV Settings User Level
   // Management to a Camera endpoint, and identifyType, which adds Identify where it is optional (Camera, Intercom,
   // Snapshot Camera and Chime; on the Doorbell, Audio Doorbell and Video Doorbell's doorbell child Identify is
-  // mandatory and always created). Camera on endpoint 1601 is kept with the plain defaults, and the other endpoints
-  // activate them.
+  // mandatory and always created). Camera on endpoint 1601 omits both optional clusters.
 
   ep = new Camera('Camera', 'CAMERA-16-01', {
     id: 'Camera',
     number: EndpointNumber(16_01),
+    privacy: true,
+    watermark: true,
+    osd: true,
+    nightVision: true,
+    storage: true,
+    hardPrivacyModeOn: false,
+    statusLightEnabled: true,
+    statusLightBrightness: ThreeLevelAuto.Auto,
     weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', audioSource: 'test' },
   });
   await registerDevice(ep, 'Camera', 'CAMERA-16-01');

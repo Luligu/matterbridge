@@ -119,7 +119,7 @@ describe('getGitHubUpdate', () => {
     // Set the statusCode
     mockedGetStatusCode = 404;
 
-    expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow('Failed to fetch data. Status code: 404');
+    await expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow('Failed to fetch data. Status code: 404');
     expect(mockedGet).toHaveBeenCalledWith('https://matterbridge.io/dev_update.json', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -127,7 +127,7 @@ describe('getGitHubUpdate', () => {
     // Set the statusCode
     mockedGetStatusCode = 500;
 
-    expect(getGitHubUpdate('main', 'update.json', 5_000)).rejects.toThrow('Failed to fetch data. Status code: 500');
+    await expect(getGitHubUpdate('main', 'update.json', 5_000)).rejects.toThrow('Failed to fetch data. Status code: 500');
     expect(mockedGet).toHaveBeenCalledWith('https://matterbridge.io/main_update.json', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -136,7 +136,7 @@ describe('getGitHubUpdate', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = 'not-valid-json{';
 
-    expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow(/Failed to parse response JSON/);
+    await expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow(/Failed to parse response JSON/);
     expect(mockedGet).toHaveBeenCalledWith('https://matterbridge.io/dev_update.json', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -145,7 +145,7 @@ describe('getGitHubUpdate', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = '';
 
-    expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow(/Failed to parse response JSON/);
+    await expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow(/Failed to parse response JSON/);
     expect(mockedGet).toHaveBeenCalledWith('https://matterbridge.io/dev_update.json', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -154,7 +154,7 @@ describe('getGitHubUpdate', () => {
     mockedGetStatusCode = 200;
     mockedGetPayload = '{"version": "1.0.0",}';
 
-    expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow(/Failed to parse response JSON/);
+    await expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow(/Failed to parse response JSON/);
     expect(mockedGet).toHaveBeenCalledWith('https://matterbridge.io/dev_update.json', expect.objectContaining({ signal: expect.any(Object) }), expect.any(Function));
   });
 
@@ -237,7 +237,7 @@ describe('getGitHubUpdate', () => {
       return mockReq as unknown as ClientRequest;
     });
 
-    expect(getGitHubUpdate('dev', 'update.json', 5_000)).resolves.toEqual(mockUpdateJson);
+    await expect(getGitHubUpdate('dev', 'update.json', 5_000)).resolves.toEqual(mockUpdateJson);
   });
 
   it('should ignore request errors after rejection', async () => {
@@ -261,7 +261,7 @@ describe('getGitHubUpdate', () => {
       return mockReq as unknown as ClientRequest;
     });
 
-    expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow('Failed to fetch data. Status code: 500');
+    await expect(getGitHubUpdate('dev', 'update.json', 5_000)).rejects.toThrow('Failed to fetch data. Status code: 500');
 
     errorHandler?.(new Error('late network error'));
   });

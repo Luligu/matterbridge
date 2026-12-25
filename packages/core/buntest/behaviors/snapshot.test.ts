@@ -92,17 +92,17 @@ describe('captureSnapshot', () => {
     [{ src: 'camera', width: 640, height: 480, maxBytes: 0 }, 'Snapshot maxBytes must be a positive integer'],
     [{ src: 'camera', width: 640, height: 480, maxBytes: Number.NaN }, 'Snapshot maxBytes must be a positive integer'],
     [{ src: 'camera', width: 640, height: 480, maxBytes: 100.5 }, 'Snapshot maxBytes must be a positive integer'],
-  ])('rejects invalid request %# before starting ffmpeg', (request, expectedError) => {
-    expect(captureSnapshot(request)).rejects.toThrow(expectedError);
+  ])('rejects invalid request %# before starting ffmpeg', async (request, expectedError) => {
+    await expect(captureSnapshot(request)).rejects.toThrow(expectedError);
     expect(runFfmpeg).not.toHaveBeenCalled();
   });
 
   test('rejects before starting ffmpeg when it is unavailable or the platform has no webcam support', async () => {
     hasFfmpeg.mockReturnValue(false);
-    expect(captureSnapshot({ src: 'camera', width: 640, height: 480 })).rejects.toThrow('Cannot capture snapshot: missing dependency ffmpeg');
+    await expect(captureSnapshot({ src: 'camera', width: 640, height: 480 })).rejects.toThrow('Cannot capture snapshot: missing dependency ffmpeg');
     hasFfmpeg.mockReturnValue(true);
     await onPlatform('freebsd', async () => {
-      expect(captureSnapshot({ src: '/dev/video0', width: 640, height: 480 })).rejects.toThrow('Webcam capture via ffmpeg is not supported on platform "freebsd"');
+      await expect(captureSnapshot({ src: '/dev/video0', width: 640, height: 480 })).rejects.toThrow('Webcam capture via ffmpeg is not supported on platform "freebsd"');
     });
     expect(runFfmpeg).not.toHaveBeenCalled();
   });
@@ -110,7 +110,7 @@ describe('captureSnapshot', () => {
   test('downgrades quality, then resolution, until the JPEG fits maxBytes', async () => {
     // Every attempt too big: 12 attempts, then a rejection naming the last size and quality.
     runFfmpeg.mockImplementation(() => fakeFfmpeg(Buffer.alloc(101)));
-    expect(captureSnapshot({ src: 'camera', width: 1280, height: 720, maxBytes: 100 })).rejects.toThrow('exceeds 100B at minimum quality/resolution (101B at quality 31)');
+    await expect(captureSnapshot({ src: 'camera', width: 1280, height: 720, maxBytes: 100 })).rejects.toThrow('exceeds 100B at minimum quality/resolution (101B at quality 31)');
     expect(runFfmpeg).toHaveBeenCalledTimes(12);
 
     // The 7th attempt fits: the fallback pass never increases the requested width.
@@ -119,16 +119,24 @@ describe('captureSnapshot', () => {
     for (let i = 0; i < 6; i++) runFfmpeg.mockImplementationOnce(() => fakeFfmpeg(Buffer.alloc(101)));
     runFfmpeg.mockImplementationOnce(() => fakeFfmpeg(Buffer.alloc(100)));
     expect(await captureSnapshot({ src: 'camera', width: 320, height: 240, maxBytes: 100 })).toMatchObject({ width: 320, downgraded: true });
-    expect(runFfmpeg).toHaveBeenLastCalledWith(expect.arrayContaining(['scale=320:-1']));
+    expect(runFfmpeg).toHaveBeenLastCalledWith(expect.arrayContaining(['scale=320:240:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=320:240:(ow-iw)/2:(oh-ih)/2']));
 
-    // The test pattern falls back to the default lavfi size.
+    // The test pattern falls back to the scaled output size.
     runFfmpeg.mockReset();
     runFfmpeg.mockImplementation(() => fakeFfmpeg(Buffer.alloc(101)));
     for (let i = 0; i < 6; i++) runFfmpeg.mockImplementationOnce(() => fakeFfmpeg(Buffer.alloc(101)));
     runFfmpeg.mockImplementationOnce(() => fakeFfmpeg(Buffer.alloc(100)));
-    expect(await captureSnapshot({ src: TEST_SNAPSHOT_SOURCE, width: 1920, height: 1080, maxBytes: 100 })).toMatchObject({ width: 640, height: -1, downgraded: true });
+    expect(await captureSnapshot({ src: TEST_SNAPSHOT_SOURCE, width: 1920, height: 1080, maxBytes: 100 })).toMatchObject({ width: 640, height: 360, downgraded: true });
     expect(runFfmpeg).toHaveBeenCalledTimes(7);
-    expect(runFfmpeg).toHaveBeenLastCalledWith(expect.arrayContaining(['-f', 'lavfi', '-i', 'testsrc', 'scale=640:-1']));
+    expect(runFfmpeg).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=size=640x360',
+        'scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=640:360:(ow-iw)/2:(oh-ih)/2',
+      ]),
+    );
   });
 
   test('generates the test pattern at the requested size without webcam warm-up', async () => {
@@ -138,7 +146,29 @@ describe('captureSnapshot', () => {
     const inputIndex = args.indexOf('-f');
     expect(args.slice(inputIndex, inputIndex + 4)).toEqual(['-f', 'lavfi', '-i', 'testsrc=size=1280x720']);
     expect(args).not.toContain('-ss');
-    expect(args).toContain('scale=1280:720');
+    expect(args).toContain('scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2');
+  });
+
+  test.each([
+    [641, 481],
+    [640, 481],
+    [641, 480],
+  ])('preserves odd JPEG dimensions %ix%i with full chroma before padding', async (width, height) => {
+    runFfmpeg.mockImplementation(() => fakeFfmpeg(Buffer.alloc(100)));
+    expect(await captureSnapshot({ src: 'rtsp://camera/snapshot', width, height })).toMatchObject({ width, height, downgraded: false });
+    expect(runFfmpeg).toHaveBeenCalledWith(
+      expect.arrayContaining([`scale=${width}:${height}:force_original_aspect_ratio=decrease,format=yuv444p,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`]),
+    );
+  });
+
+  test('letterboxes an RTSP snapshot into the requested size instead of stretching it', async () => {
+    runFfmpeg.mockImplementation(() => fakeFfmpeg(Buffer.alloc(100)));
+    expect(await captureSnapshot({ src: 'rtsp://camera/snapshot', width: 640, height: 480 })).toMatchObject({ width: 640, height: 480, downgraded: false });
+    const args = runFfmpeg.mock.calls[0]?.[0] ?? [];
+    expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual([
+      '-vf',
+      'scale=640:480:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=640:480:(ow-iw)/2:(oh-ih)/2',
+    ]);
   });
 
   test.each([
@@ -156,7 +186,7 @@ describe('captureSnapshot', () => {
 
   test('rejects on no data, on a failed exit with its stderr, and on a process error', async () => {
     runFfmpeg.mockImplementation(() => fakeFfmpeg(Buffer.alloc(0)));
-    expect(captureSnapshot({ src: 'camera', width: 1280, height: 720 })).rejects.toThrow('produced no data');
+    await expect(captureSnapshot({ src: 'camera', width: 1280, height: 720 })).rejects.toThrow('produced no data');
     expect(runFfmpeg).toHaveBeenCalledTimes(1);
 
     const failed = fakeFfmpeg();
@@ -165,7 +195,7 @@ describe('captureSnapshot', () => {
       failed.stderr?.emit('data', Buffer.from('camera unavailable'));
       failed.emit('close', 1);
     });
-    expect(captureSnapshot({ src: 'camera', width: 640, height: 480 })).rejects.toThrow('ffmpeg exited 1: camera unavailable');
+    await expect(captureSnapshot({ src: 'camera', width: 640, height: 480 })).rejects.toThrow('ffmpeg exited 1: camera unavailable');
   });
 
   describe('timeout handling (fake timers)', () => {

@@ -40,12 +40,12 @@ describe('MatterbridgeBooleanStateConfigurationServer', () => {
     expect([attribute('alarmsActive'), attribute('alarmsEnabled'), attribute('alarmsSuppressed'), attribute('alarmsSupported')]).toEqual([none, both, none, both]);
 
     // Suppressing an inactive alarm is INVALID_IN_STATE.
-    expect(contact.invokeBehaviorCommand(BooleanStateConfiguration, 'suppressAlarm', suppressAlarmRequest)).rejects.toMatchObject({ code: Status.InvalidInState });
+    await expect(contact.invokeBehaviorCommand(BooleanStateConfiguration, 'suppressAlarm', suppressAlarmRequest)).rejects.toMatchObject({ code: Status.InvalidInState });
     // Requesting an unsupported alarm mode is CONSTRAINT_ERROR for both commands.
     await contact.setAttribute('booleanStateConfiguration', 'alarmsActive', { audible: true, visual: true });
     await contact.setAttribute('booleanStateConfiguration', 'alarmsSupported', { audible: true, visual: false });
-    expect(contact.invokeBehaviorCommand(BooleanStateConfiguration, 'suppressAlarm', suppressAlarmRequest)).rejects.toMatchObject({ code: Status.ConstraintError });
-    expect(contact.invokeBehaviorCommand(BooleanStateConfiguration, 'enableDisableAlarm', enableDisableAlarmRequest)).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(contact.invokeBehaviorCommand(BooleanStateConfiguration, 'suppressAlarm', suppressAlarmRequest)).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(contact.invokeBehaviorCommand(BooleanStateConfiguration, 'enableDisableAlarm', enableDisableAlarmRequest)).rejects.toMatchObject({ code: Status.ConstraintError });
     expect([attribute('alarmsEnabled'), attribute('alarmsSuppressed')]).toEqual([both, none]);
 
     // Supported and active: both commands succeed.

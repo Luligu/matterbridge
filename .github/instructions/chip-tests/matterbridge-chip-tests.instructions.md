@@ -1,5 +1,5 @@
 ---
-name: 'CHIP Conformance Test Harness v.2.1.0'
+name: 'CHIP Conformance Test Harness v.2.1.2'
 description: 'How the CHIP conformance test harness works for the Matterbridge repo itself'
 applyTo: 'chipTests.json, chipTests.md, chipTests.log, chipTestsSummary.log, scripts/run-chip-test.mjs, packages/core/src/chipTests.ts, packages/core/src/demoDevices.ts, packages/core/src/helpers.ts, docker/Dockerfile.chip-test, docker/entrypoint.chip-test.sh, docker/chip-test/**, .github/workflows/docker-buildx-chip-test.yml, .github/workflows/chip-tests.yml'
 ---

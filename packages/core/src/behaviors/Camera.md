@@ -249,6 +249,68 @@ Do **not** reclassify an untrusted network as Private to work around this. That 
 to everyone else on the network, which on shared or open Wi-Fi is a genuine risk. Set the two ICE variables instead:
 they rely only on the outbound direction, which stays allowed under Public.
 
+## Camera feature defaults
+
+Pass these options directly to `Camera` or under `cameraOptions` for the camera child of `VideoDoorbell`
+or `FloodlightCamera`. Enabling a Camera AV Stream Management feature exposes its controls, not an active setting.
+
+| Option                  | Default               | Initial state                                                                                                                           |
+| ----------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `privacy`               | `true`                | `Privacy` (PRIV): both writable soft privacy controls are off.                                                                          |
+| `watermark`             | `true`                | `Watermark`: `WatermarkEnabled` is false on default streams.                                                                            |
+| `osd`                   | `true`                | `OnScreenDisplay`: `OSDEnabled` is false on default streams.                                                                            |
+| `nightVision`           | `false`               | `NightVision` (NV) is omitted. When `true`, `NightVisionUsesInfrared` is `true` and `NightVision` / `NightVisionIllum` start at `Auto`. |
+| `storage`               | `false`               | `LocalStorage` (STOR) is omitted. When `true`, `LocalVideoRecordingEnabled` and `LocalSnapshotRecordingEnabled` start as `true`.        |
+| `hardPrivacyModeOn`     | `undefined`           | The read-only `HardPrivacyModeOn` attribute is absent.                                                                                  |
+| `statusLightEnabled`    | `true`                | The status light is enabled (`StatusLightEnabled`).                                                                                     |
+| `statusLightBrightness` | `ThreeLevelAuto.Auto` | The status light brightness is `Auto` (`StatusLightBrightness`).                                                                        |
+
+Set `privacy`, `watermark` or `osd` to `false` to omit that feature independently.
+**Demo endpoint 1601** explicitly sets `hardPrivacyModeOn: false`, `nightVision: true` and `storage: true` in both normal and CHIP test runs,
+so the simulated switch is present and starts off. The CHIP test app pipe can toggle it.
+
+Set `ptz: true` to enable pan, tilt and zoom. Each omitted axis in `mptzPosition` uses its own default.
+For example, `mptzPosition: { pan: 10 }` starts at 10° pan, 0° tilt and 1× zoom.
+Omitting `mptzPosition` or passing `{}` starts at 0° pan, 0° tilt and 1× zoom.
+
+## Watermark and on-screen display
+
+Controllers can request overlays when allocating video and snapshot streams. `VideoStreamModify` changes
+only the supplied settings. `SnapshotStreamModify` returns `INVALID_COMMAND` if both `WatermarkEnabled`
+and `OSDEnabled` are omitted. A valid request for a software-encoded snapshot returns `DYNAMIC_CONSTRAINT_ERROR`.
+Matterbridge stores the requested settings but does not draw a watermark or text on the media.
+
+## Privacy controls
+
+Both soft controls retain their values across restarts. The physical switch is independent of `PRIV`:
+even with `privacy: false`, passing `hardPrivacyModeOn: false` or `true` exposes the switch in that state.
+Controllers can read it, but only the plugin reports changes from the hardware.
+
+```ts
+import { Camera } from 'matterbridge/devices/camera';
+import { CameraAvStreamManagement } from 'matterbridge/matter/clusters';
+
+const camera = new Camera('Front door', 'CAM-01', { hardPrivacyModeOn: false });
+
+// After registration, report a change from the physical switch.
+await camera.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+```
+
+| Attribute set to true              | Active WebRTC sessions         | New sessions blocked   | Snapshots |
+| ---------------------------------- | ------------------------------ | ---------------------- | --------- |
+| `SoftRecordingPrivacyModeEnabled`  | End Recording and Analysis     | Recording and Analysis | Allowed   |
+| `SoftLivestreamPrivacyModeEnabled` | End LiveView                   | LiveView               | Blocked   |
+| `HardPrivacyModeOn`                | Pause outgoing audio and video | All usages             | Blocked   |
+
+The controls apply together. Turning the switch off resumes only sessions that are still open. Soft privacy
+ends affected sessions with `End(PrivacyMode)` and releases their stream references. A controller must start
+a new session after clearing the corresponding soft control. Privacy blocks new `SolicitOffer` and
+`ProvideOffer` sessions and captures of allocated snapshot streams with `INVALID_IN_STATE`.
+The plugin remains responsible for the physical switch and the camera hardware. Matterbridge pauses media
+delivery to WebRTC peers while keeping the transport and capture processes open.
+
+See Matter 1.6.1 Application Cluster § 11.2.7.20, § 11.2.7.21, § 11.2.7.22, § 11.2.8.13.3, § 11.5.6.1.10 and § 11.5.6.3.12.
+
 ## Stream resolution and stream allocation
 
 In Matter a controller chooses the stream resolution and bitrate when it allocates a video stream with
@@ -258,51 +320,84 @@ different: `CaptureSnapshot` carries its own `RequestedResolution`.
 
 For each WebRTC session, Matterbridge resolves the video resolution in this order:
 
-1. A fixed `weriftOfferOptions.videoResolution` set by the plugin (`640x480`, `1280x720` or `1920x1080`).
-2. When the plugin leaves it unset, the `MaxResolution` of the allocated video stream referenced by the offer. The
-   matterbridge-camera and matterbridge-webcam plugins leave it unset for their `auto` setting; a literal `'auto'`
-   value skips the allocated stream and falls to step 3.
-3. Otherwise `640x480`. A resolution other than the three supported ones also falls back to `640x480`, with a warning.
+1. A fixed `weriftOfferOptions.videoResolution` set by the plugin, one of the supported resolutions below.
+2. With `auto` or no setting, Matterbridge selects the largest supported mode advertised for the allocated stream's
+   codec. Both dimensions must fall within the stream's bounds and the mode's minimum bitrate must fit the stream's
+   maximum bitrate (Matter 1.6.1 Application Cluster §§ 11.2.6.8 and 11.2.6.11). For example, with the default camera,
+   a stream up to 1280x960 capped at 500 kbps uses 1280x720. The 1280x960 mode requires at least 700 kbps.
+   An incompatible persisted allocation fails with `DYNAMIC_CONSTRAINT_ERROR` before a new session is created.
+3. When no allocation is available, the session defaults to 640x360. An unsupported fixed setting also uses this
+   default and logs a warning.
 
-It applies to every video source (`test`, `webcam` and `rtsp`). The encoder bitrate always comes from
-`weriftOfferOptions.videoBitrate` (the plugin `videoBitrate` setting, default 1000 kbps), not from the allocated stream.
-Snapshots use the `RequestedResolution` of `CaptureSnapshot`, downgraded if needed to keep the JPEG within 64000 bytes.
+The supported resolutions:
 
-At startup Matterbridge allocates a default video, audio and snapshot stream (id 0) for a camera that has none, at its
-largest supported resolution (for example 1920x1080), because some controllers never allocate streams. The allocated
-streams are persisted, so they are restored at the next start.
+| 16:9        | 4:3        |
+| ----------- | ---------- |
+| `1920x1080` | `1280x960` |
+| `1280x720`  | `640x480`  |
+| `640x360`   | `320x240`  |
+
+It applies to every video source (`test`, `webcam` and `rtsp`). The `test` pattern is generated at that size and
+`webcam` captures at it, so the webcam must offer that mode. An `rtsp` camera streams at its own size and is scaled to
+fit, keeping its aspect ratio, with black bars filling the rest: a 16:9 camera at a 4:3 resolution is letterboxed, not
+stretched. The plugin's `videoBitrate` sets the target in kbps (default 1000). For automatic resolution selection,
+Matterbridge keeps that target within the allocated bitrate range and the selected mode's minimum bitrate.
+
+Snapshots use the `RequestedResolution` of `CaptureSnapshot` and preserve the source aspect ratio with padding.
+Odd dimensions use full chroma before padding to keep the exact image size. If the JPEG exceeds 64000 bytes at
+the lowest quality, the fallback caps the width at 640 pixels and scales the requested height proportionally.
+`CaptureSnapshotResponse.Resolution` reports the output dimensions on both passes (§ 11.2.8.14.3).
+
+The default cameras (Camera, VideoDoorbell and FloodlightCamera) advertise one H.264 `RateDistortionTradeOffPoints`
+entry per supported resolution, largest first, and one `SnapshotCapabilities` entry per supported resolution. The order
+matters for the CHIP AVSM tests: they allocate from `MinViewportResolution` to the sensor size with the first entry's
+`MinBitRate`, so the first entry must lie in that range.
+
+Camera, VideoDoorbell and FloodlightCamera default to a 320x240 `MinViewportResolution`. This is the minimum
+sensor crop for digital zoom (Matter 1.6.1 Application Cluster § 11.2.7.5). The matter.js server dashboard also
+uses it to filter the live resolution menu, so all six default modes are available. Plugins can override
+`minViewportResolution` independently of the encoded video resolutions. Digital PTZ uses a fixed allocation's
+aspect ratio or, for a range, the original source viewport's aspect ratio when zooming back out.
+
+At startup Matterbridge allocates a default video, audio and snapshot stream (id 0) for a camera that has none, because
+some controllers never allocate streams. The video stream uses the codec of the mode with the most pixels.
+Its width and height bounds are calculated independently across that codec's modes (320x240 to 1920x1080 by
+default). The snapshot stream spans the advertised `SnapshotCapabilities`. The allocated streams are persisted, so they are restored at the next start: a
+stream allocated by an older version keeps its old range until it is deallocated.
+
+The WebRTC sessions using a stream are not persisted, so at startup Matterbridge resets the `ReferenceCount` of every
+restored stream to 0, as the spec requires (Matter 1.6.1 § 11.2.6.11.13 for video, § 11.2.6.12.8 for audio and
+§ 11.2.6.13.7 for snapshot). Without this reset, a count saved while sessions were still open would last through
+the restart, and the controller could never deallocate that stream (`INVALID_IN_STATE`). This happens even when
+`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` skips the default allocation.
 
 A controller that does not allocate its own stream ends up on the default stream 0 in one of two ways:
 
 - It references stream 0 in `ProvideOffer`/`SolicitOffer` (the matter.js server does, see below).
 - It sends no stream fields at all (Home Assistant, SmartThings). Unless `MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1`,
   Matterbridge then reuses an allocated stream with the same stream usage, or the first allocated one. It allocates a new
-  one, at the largest supported resolution, only when none exists.
+  one, with the same range as the default stream 0, only when none exists.
 
 The plugin `videoResolution` setting decides what happens next:
 
-| Plugin `videoResolution` | Default stream 0 present (normal)       | No allocated stream (`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` and nothing persisted)                              |
-| ------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto`                   | `MaxResolution` of stream 0 (1920x1080) | Stream 0 referenced but missing: `640x480`. No stream fields: a new stream is allocated at the largest supported resolution (1920x1080). |
-| `640x480`                | `640x480`                               | `640x480`                                                                                                                                |
-| `1280x720`               | `1280x720`                              | `1280x720`                                                                                                                               |
-| `1920x1080`              | `1920x1080`                             | `1920x1080`                                                                                                                              |
+| Plugin `videoResolution` | Default stream 0 present (normal)                             | No allocated stream (`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` and nothing persisted)                                 |
+| ------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`                   | The largest supported resolution fitting stream 0 (1920x1080) | Stream 0 referenced but missing: `640x360`. No stream fields: a new stream is allocated up to the largest supported resolution (1920x1080). |
+| A supported resolution   | That resolution                                               | That resolution                                                                                                                             |
 
 A fixed resolution always overrides the stream, whatever the controller asks for. With `auto` the stream follows the
 allocated stream, which is the controller's own stream only if the controller really allocated one and references it.
-The bitrate is the plugin `videoBitrate` in every case.
 
-The three resolutions come from Home Assistant: the matter.js server dashboard uses the same list
-(`HA_DEFAULT_RESOLUTIONS`) when a camera advertises no `RateDistortionTradeOffPoints`. Matter itself does not require
-any specific resolution; a camera advertises its own. Note that `640x480` is 4:3 while the other two are 16:9.
+Matter itself does not require any specific resolution; a camera advertises its own. The matter.js server dashboard
+falls back to 1920x1080, 1280x720 and 640x480 (`HA_DEFAULT_RESOLUTIONS`) when a camera advertises no
+`RateDistortionTradeOffPoints`.
 
 Observed with the matter.js server dashboard (OHF Matter Server 1.4.0): before allocating, the live view looks in
 `AllocatedVideoStreams` for a stream that covers the request (existing `MinResolution` ≤ wanted minimum and existing
-`MaxResolution` ≥ wanted maximum) and reuses it. Stream 0 spans from the minimum viewport resolution to 1920x1080, so it
-covers every quality choice. Picking 1280x720 therefore reuses stream 0 without sending `VideoStreamAllocate`, and with
-`auto` the stream is 1920x1080. A fixed `videoResolution` in the plugin config is the reliable way to choose the stream
-resolution with this controller. Its snapshot quality choice is separate: it goes in the `RequestedResolution` of
-`CaptureSnapshot`.
+`MaxResolution` ≥ wanted maximum) and reuses it. Stream 0 spans 320x240 to 1920x1080, so it covers every quality choice.
+Picking 1280x720 therefore reuses stream 0 without sending `VideoStreamAllocate`, and with `auto` the stream is
+1920x1080. A fixed `videoResolution` in the plugin config is the reliable way to choose the stream resolution with this
+controller. Its snapshot quality choice is separate: it goes in the `RequestedResolution` of `CaptureSnapshot`.
 
 Two environment variables control this behavior, mainly for testing:
 
@@ -347,10 +442,45 @@ Matterbridge is running, restart Matterbridge before trying again. Installing it
 normally and then sends no RTP, logging `Cannot inject video stream: missing dependency ffmpeg`. A rebuilt container
 starts from its image, so an ffmpeg installed by hand in the previous container is gone.
 
+## Sessions ended by the camera
+
+Some controllers (SmartThings, for example) close the live view without sending `EndSession`. The camera then ends the
+session itself, as Matter 1.6.1 Application Cluster § 11.4.3.1 requires: it closes the peer connection and its ffmpeg
+processes, removes the session from `CurrentSessions`, releases its references on the allocated streams and invokes
+`End` on the controller's WebRtcTransportRequestor. This happens when:
+
+| Event                                                                    | `End` reason    |
+| ------------------------------------------------------------------------ | --------------- |
+| [Soft privacy](#privacy-controls) is enabled for the session's usage     | `PrivacyMode`   |
+| The controller closes the DTLS transport                                 | `UserHangup`    |
+| A DTLS transport fails                                                   | `ICEFailed`     |
+| ICE fails on an established session and stays down for 5 seconds         | `MediaTimeout`  |
+| The offer/answer exchange is not completed within 30 seconds             | `InviteTimeout` |
+| The offer/answer exchange completed, but no connection within 30 seconds | `ICEFailed`     |
+
+The 30 seconds start with the camera's SDP offer or answer. A session that never leaves `checking` (see
+[Reading the log](#reading-the-log)) is therefore closed after 30 seconds. The log shows
+`Closing session N: ...` from the session, then
+`released self-closed webRTC session N (<cause>, end reason <reason>)` from the camera endpoint.
+
+Once connected, a session can lose its media path while DTLS stays open. The camera ignores transient ICE
+`disconnected` events. When ICE reaches `failed`, the camera keeps the connection open for 5 seconds to allow
+an ICE restart. If ICE returns to `connected` or `completed`, streaming can continue. Otherwise the camera ends
+the session with `MediaTimeout` and releases its streams (Matter 1.6.1 Application Cluster § 11.5.6.7.3).
+An `EndSession` or DTLS teardown cancels the recovery timer.
+
+A controller that hangs up properly often closes its connection first and sends `EndSession` a few milliseconds later.
+So when the controller closes the DTLS transport, the camera closes the peer connection and its ffmpeg processes at once,
+but keeps the session in `CurrentSessions` for a grace period of 5 seconds. An `EndSession` received in that time ends
+the session as usual and nothing else happens. The camera releases the session and sends `End` only if the grace period
+passes without one. If the controller answers our `End` with `NOT_FOUND`, it had already dropped the session.
+The camera logs this at info level.
+
 ## Closing sessions on plugin shutdown
 
 Each camera endpoint owns its WebRTC sessions. A session stays open, with its peer connection and its ffmpeg processes,
-until the controller ends it. Matterbridge does not close them when a plugin shuts down or restarts, so a plugin closes
+until the controller ends it or the camera ends it (see [Sessions ended by the camera](#sessions-ended-by-the-camera)).
+Matterbridge does not close them when a plugin shuts down or restarts, so a plugin closes
 its own sessions in `onShutdown` with `closeWebRtcSessions` from `matterbridge/devices/camera`. Call it before
 `super.onShutdown()`, which clears the registered devices, so `getDevices()` would return nothing after it:
 

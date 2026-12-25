@@ -436,4 +436,114 @@ describe('MatterbridgeSmokeCoAlarmServer', () => {
     expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.SmokeAlarm);
     await expect(device.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest')).rejects.toMatchObject({ code: Status.Busy });
   });
+
+  /**
+   * Creates a smoke sensor with the Unmounted attribute and the given alert attributes.
+   *
+   * @param {string} id - The endpoint id.
+   * @param {object} alerts - The initial alert attributes.
+   * @param {SmokeCoAlarm.ExpressedState} alerts.expressedState - The initial ExpressedState attribute value.
+   * @param {boolean} alerts.hardwareFaultAlert - The initial HardwareFaultAlert attribute value.
+   * @param {SmokeCoAlarm.AlarmState} alerts.batteryAlert - The initial BatteryAlert attribute value.
+   * @returns {Promise<MatterbridgeEndpoint>} The endpoint added to the aggregator.
+   */
+  async function addSmokeSensor(
+    id: string,
+    alerts: { expressedState: SmokeCoAlarm.ExpressedState; hardwareFaultAlert: boolean; batteryAlert: SmokeCoAlarm.AlarmState },
+  ): Promise<MatterbridgeEndpoint> {
+    const device = new MatterbridgeEndpoint([smokeCoAlarm, powerSource], { id });
+    device.behaviors.require(MatterbridgeSmokeCoAlarmServer.with(SmokeCoAlarm.Feature.SmokeAlarm), {
+      smokeState: SmokeCoAlarm.AlarmState.Normal,
+      interconnectSmokeAlarm: SmokeCoAlarm.AlarmState.Normal,
+      deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
+      testInProgress: false,
+      endOfServiceAlert: SmokeCoAlarm.EndOfService.Normal,
+      unmounted: false,
+      ...alerts,
+    });
+    device.createDefaultPowerSourceReplaceableBatteryClusterServer();
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    return device;
+  }
+
+  test.each([
+    { name: 'initial state with a hardware fault', id: 'latchInitialFault', explicit: false, hardwareFaultAlert: true, batteryAlert: SmokeCoAlarm.AlarmState.Normal },
+    { name: 'initial state with a critical battery', id: 'latchInitialBattery', explicit: false, hardwareFaultAlert: false, batteryAlert: SmokeCoAlarm.AlarmState.Critical },
+    { name: 'external write with a hardware fault', id: 'latchExternalFault', explicit: true, hardwareFaultAlert: true, batteryAlert: SmokeCoAlarm.AlarmState.Normal },
+  ])('should return to Inoperative after a self-test and an alarm when set by $name', async ({ id, explicit, hardwareFaultAlert, batteryAlert }) => {
+    const { Inoperative, HardwareFault, SmokeAlarm, InterconnectSmoke, Normal } = SmokeCoAlarm.ExpressedState;
+    const device = await addSmokeSensor(id, { expressedState: explicit ? HardwareFault : Inoperative, hardwareFaultAlert, batteryAlert });
+    if (explicit) await device.setAttribute(SmokeCoAlarm.id, 'expressedState', Inoperative);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Inoperative);
+
+    // Self-test cycle: the first change after an external write.
+    let completed = 0;
+    device.eventsOf(MatterbridgeSmokeCoAlarmServer.with(SmokeCoAlarm.Feature.SmokeAlarm)).selfTestComplete.on(() => {
+      completed++;
+    });
+    const originalDuration = MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds;
+    MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds = 0;
+    try {
+      await device.invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest');
+      await vi.waitFor(() => {
+        expect(completed).toBe(1);
+      });
+    } finally {
+      MatterbridgeSmokeCoAlarmServer.selfTestDurationSeconds = originalDuration;
+    }
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Inoperative);
+
+    // Alarm cycles
+    await device.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeAlarm);
+    await device.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Inoperative);
+    await device.setAttribute(SmokeCoAlarm.id, 'interconnectSmokeAlarm', SmokeCoAlarm.AlarmState.Warning);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(InterconnectSmoke);
+    await device.setAttribute(SmokeCoAlarm.id, 'interconnectSmokeAlarm', SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Inoperative);
+
+    // Unmounting and mounting again keeps the latched state.
+    await device.setAttribute(SmokeCoAlarm.id, 'unmounted', true);
+    await device.setAttribute(SmokeCoAlarm.id, 'unmounted', false);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Inoperative);
+
+    // Clearing the alerts releases the latch: a new fault is a plain HardwareFault.
+    await device.setAttribute(SmokeCoAlarm.id, 'hardwareFaultAlert', false);
+    await device.setAttribute(SmokeCoAlarm.id, 'batteryAlert', SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Normal);
+    await device.setAttribute(SmokeCoAlarm.id, 'hardwareFaultAlert', true);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(HardwareFault);
+  });
+
+  test('should return to HardwareFault when mounted again and Inoperative was only derived from Unmounted', async () => {
+    const { Inoperative, HardwareFault, SmokeAlarm } = SmokeCoAlarm.ExpressedState;
+    const device = await addSmokeSensor('unmountedFault', { expressedState: HardwareFault, hardwareFaultAlert: true, batteryAlert: SmokeCoAlarm.AlarmState.Normal });
+    await device.setAttribute(SmokeCoAlarm.id, 'unmounted', true);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Inoperative);
+    // An alarm while unmounted does not latch Inoperative.
+    await device.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Critical);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeAlarm);
+    await device.setAttribute(SmokeCoAlarm.id, 'smokeState', SmokeCoAlarm.AlarmState.Normal);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(Inoperative);
+    await device.setAttribute(SmokeCoAlarm.id, 'unmounted', false);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(HardwareFault);
+  });
+
+  test('should expose Unmounted only when it is passed to createDefaultSmokeCOAlarmClusterServer', async () => {
+    const mounted = new MatterbridgeEndpoint([smokeCoAlarm, powerSource], { id: 'withoutUnmounted' });
+    mounted.createDefaultSmokeCOAlarmClusterServer();
+    expect(mounted.hasAttributeServer(SmokeCoAlarm, 'unmounted')).toBe(false);
+
+    const device = new MatterbridgeEndpoint([smokeCoAlarm, powerSource], { id: 'unmountedDefault' });
+    device.createDefaultSmokeCOAlarmClusterServer(undefined, undefined, true);
+    device.createDefaultPowerSourceReplaceableBatteryClusterServer();
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(device.hasAttributeServer(SmokeCoAlarm, 'unmounted')).toBe(true);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Inoperative);
+    await device.setAttribute(SmokeCoAlarm.id, 'unmounted', false);
+    expect(device.getAttribute(SmokeCoAlarm.id, 'expressedState')).toBe(SmokeCoAlarm.ExpressedState.Normal);
+  });
 });

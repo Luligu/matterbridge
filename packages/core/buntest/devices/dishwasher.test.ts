@@ -378,10 +378,10 @@ describe('Matterbridge ' + NAME, () => {
     const noAlarm = { inflowError: false, drainError: false, doorError: false, tempTooLow: false, tempTooHigh: false, waterLevelError: false };
 
     // The stock Dishwasher supports only DoorError, so every other bit is rejected.
-    expect(device.invokeBehaviorCommand(DishwasherAlarm, 'reset', { alarms: { ...noAlarm, tempTooHigh: true } })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand(DishwasherAlarm, 'reset', { alarms: { ...noAlarm, tempTooHigh: true } })).rejects.toMatchObject({
       code: Status.Failure,
     });
-    expect(device.invokeBehaviorCommand(DishwasherAlarm, 'modifyEnabledAlarms', { mask: { ...noAlarm, drainError: true } })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand(DishwasherAlarm, 'modifyEnabledAlarms', { mask: { ...noAlarm, drainError: true } })).rejects.toMatchObject({
       code: Status.InvalidCommand,
     });
     expect(device.getAttribute(DishwasherAlarm.id, 'mask')).toEqual({ ...noAlarm, doorError: true });
@@ -432,14 +432,14 @@ describe('Matterbridge ' + NAME, () => {
     expect((device as any).state['temperatureControl'].acceptedCommandList).toEqual([0]);
     expect((device as any).state['temperatureControl'].generatedCommandList).toEqual([]);
     vi.clearAllMocks();
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 3 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 3 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
     // 6500 is in range but not aligned to Step 1000 from MinTemperature 3000
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 6500 })).rejects.toMatchObject({
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 6500 })).rejects.toMatchObject({
       code: Status.ConstraintError,
     });
-    expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
+    await expect(device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', {})).rejects.toMatchObject({ code: Status.InvalidCommand });
     expect(device.getAttribute(TemperatureControl.id, 'temperatureSetpoint')).toBe(5500);
     vi.clearAllMocks();
     await device.invokeBehaviorCommand('temperatureControl', 'TemperatureControl.setTemperature', { targetTemperature: 5000 });

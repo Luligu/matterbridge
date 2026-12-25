@@ -68,6 +68,7 @@ export class Inspector extends EventEmitter<InspectorEvents> {
   constructor(
     private readonly name: string = 'Inspector',
     private readonly debug: boolean = false,
+    // oxlint-disable-next-line no-unused-private-class-members
     private readonly verbose: boolean = false,
   ) {
     super();

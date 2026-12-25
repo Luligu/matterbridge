@@ -170,9 +170,9 @@ describe('Matter controller commands', () => {
     return peer;
   }
 
-  test('should reject startup without a storage service', () => {
+  test('should reject startup without a storage service', async () => {
     bridge.matterStorageService = undefined;
-    expect(startController(bridge, Environment.default)).rejects.toThrow('No storage service initialized');
+    await expect(startController(bridge, Environment.default)).rejects.toThrow('No storage service initialized');
     expect(create).not.toHaveBeenCalled();
   });
 

@@ -146,7 +146,7 @@ describe('getBunLatestVersion()', () => {
   it('should return the stable version when GitHub returns a valid release', async () => {
     const fetchMock = track(spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ tag_name: 'bun-v1.4.0' })));
 
-    expect(getBunLatestVersion()).resolves.toBe('1.4.0');
+    await expect(getBunLatestVersion()).resolves.toBe('1.4.0');
     expect(fetchMock).toHaveBeenCalledWith('https://api.github.com/repos/oven-sh/bun/releases/latest', {
       headers: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'matterbridge', 'X-GitHub-Api-Version': '2026-03-10' },
       signal: expect.any(AbortSignal),
@@ -156,7 +156,7 @@ describe('getBunLatestVersion()', () => {
   it('should return undefined when GitHub returns an HTTP error', async () => {
     track(spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 403 })));
 
-    expect(getBunLatestVersion()).resolves.toBeUndefined();
+    await expect(getBunLatestVersion()).resolves.toBeUndefined();
   });
 
   it.each([null, {}, { tag_name: 123 }, { tag_name: 'canary' }, { tag_name: 'bun-v1.4.0-canary' }, { tag_name: '1.4.0' }])(
@@ -164,20 +164,20 @@ describe('getBunLatestVersion()', () => {
     async (release) => {
       track(spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(release)));
 
-      expect(getBunLatestVersion()).resolves.toBeUndefined();
+      await expect(getBunLatestVersion()).resolves.toBeUndefined();
     },
   );
 
   it('should return undefined when the response is not valid JSON', async () => {
     track(spyOn(globalThis, 'fetch').mockResolvedValue(new Response('invalid json')));
 
-    expect(getBunLatestVersion()).resolves.toBeUndefined();
+    await expect(getBunLatestVersion()).resolves.toBeUndefined();
   });
 
   it.each([new Error('Network unavailable'), new DOMException('Request timed out', 'TimeoutError')])('should return undefined when the request fails: %s', async (error) => {
     track(spyOn(globalThis, 'fetch').mockRejectedValue(error));
 
-    expect(getBunLatestVersion()).resolves.toBeUndefined();
+    await expect(getBunLatestVersion()).resolves.toBeUndefined();
   });
 });
 
@@ -215,7 +215,7 @@ describe('sleep()', () => {
   it('should delegate to the Bun sleep implementation', async () => {
     const sleepMock = track(spyOn(Bun, 'sleep').mockImplementation(async () => {}));
 
-    expect(sleep(10)).resolves.toBeUndefined();
+    await expect(sleep(10)).resolves.toBeUndefined();
     expect(sleepMock).toHaveBeenCalledWith(10);
   });
 });

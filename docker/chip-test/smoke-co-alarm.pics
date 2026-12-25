@@ -1,5 +1,5 @@
 # To run tests on SmokeCOAlarm --PICS is required
-# Matches createDefaultSmokeCOAlarmClusterServer() on CHIP SmokeCOAlarm endpoint 709
+# Matches createDefaultSmokeCOAlarmClusterServer() with the optional Unmounted attribute on CHIP SmokeCOAlarm endpoint 709
 PICS_USER_PROMPT=0
 PICS_SKIP_SAMPLE_APP=1
 PICS_SDK_CI_ONLY=1 # TC_SMOKECO_2_4 starts the manual self-test through the app-pipe LongPress command
@@ -21,7 +21,7 @@ SMOKECO.S.A0009=0 # InterconnectCOAlarm
 SMOKECO.S.A000a=0 # ContaminationState
 SMOKECO.S.A000b=0 # SmokeSensitivityLevel
 SMOKECO.S.A000c=0 # ExpiryDate
-SMOKECO.S.A000d=0 # Unmounted
+SMOKECO.S.A000d=1 # Unmounted
 SMOKECO.S.E00=1 # SmokeAlarm
 SMOKECO.S.E01=1 # COAlarm
 SMOKECO.S.E02=1 # LowBattery
@@ -36,4 +36,4 @@ SMOKECO.S.E0a=1 # AllClear
 SMOKECO.S.C00.Rsp=1 # SelfTestRequest
 SMOKECO.M.ManuallyControlledTest=0
 SMOKECO.M.ManuallyControlledMute=0
-SMOKECO.M.InoperativeWhenUnmounted=0
+SMOKECO.M.InoperativeWhenUnmounted=1

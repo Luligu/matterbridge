@@ -256,7 +256,7 @@ describe('Spawn', () => {
     });
 
     try {
-      expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
+      await expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
       expect(spawn).toHaveBeenCalledWith('cmd.exe', ['/c', 'bun install -g test-package'], expect.anything());
     } finally {
       process.argv = savedArgv;
@@ -282,7 +282,7 @@ describe('Spawn', () => {
     });
 
     try {
-      expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
+      await expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
       expect(spawn).toHaveBeenCalledWith('bun', ['install', '-g', 'test-package'], expect.anything());
     } finally {
       process.argv = savedArgv;
@@ -310,7 +310,7 @@ describe('Spawn', () => {
     });
 
     try {
-      expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
+      await expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
       expect(spawn).toHaveBeenCalledWith('bun', ['install', '-g', 'test-package'], expect.anything());
     } finally {
       process.argv = savedArgv;
@@ -338,7 +338,7 @@ describe('Spawn', () => {
     });
 
     try {
-      expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
+      await expect(spawnCommand('npm', ['install', '-g', 'test-package'])).resolves.toBe(true);
       expect(spawn).toHaveBeenCalledWith('sudo', ['bun', 'install', '-g', 'test-package'], expect.anything());
     } finally {
       process.argv = savedArgv;

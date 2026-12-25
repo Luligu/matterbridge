@@ -541,40 +541,40 @@ describe('Matterbridge Robotic Vacuum Cleaner', () => {
       device.act(async (agent) => agent.get(MatterbridgeRvcOperationalStateServer)[command]());
 
     await device.setStateOf(MatterbridgeRvcOperationalStateServer, { operationalState: RvcOperationalState.OperationalState.Paused });
-    expect(invoke('pause')).resolves.toEqual({
+    await expect(invoke('pause')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.NoError, errorStateDetails: 'Already paused' },
     });
 
     await device.setStateOf(MatterbridgeRvcOperationalStateServer, { operationalState: RvcOperationalState.OperationalState.Stopped });
-    expect(invoke('pause')).resolves.toEqual({
+    await expect(invoke('pause')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.CommandInvalidInState, errorStateDetails: 'Not Pause-compatible in the current operational state' },
     });
 
     await device.setStateOf(MatterbridgeRvcOperationalStateServer, { operationalState: RvcOperationalState.OperationalState.SeekingCharger });
-    expect(invoke('pause')).resolves.toEqual({
+    await expect(invoke('pause')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.NoError, errorStateDetails: 'Fully operational' },
     });
-    expect(invoke('resume')).resolves.toEqual({
+    await expect(invoke('resume')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.NoError, errorStateDetails: 'Fully operational' },
     });
 
     await device.setStateOf(MatterbridgeRvcOperationalStateServer, { operationalState: RvcOperationalState.OperationalState.Paused });
-    expect(invoke('resume')).resolves.toEqual({
+    await expect(invoke('resume')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.NoError, errorStateDetails: 'Fully operational' },
     });
 
     await device.setStateOf(MatterbridgeRvcOperationalStateServer, { operationalState: RvcOperationalState.OperationalState.Running });
-    expect(invoke('resume')).resolves.toEqual({
+    await expect(invoke('resume')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.NoError, errorStateDetails: 'Already running' },
     });
 
     await device.setStateOf(MatterbridgeRvcOperationalStateServer, { operationalState: RvcOperationalState.OperationalState.Stopped });
-    expect(invoke('resume')).resolves.toEqual({
+    await expect(invoke('resume')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.CommandInvalidInState, errorStateDetails: 'Not Resume-compatible in the current operational state' },
     });
 
     await device.setStateOf(MatterbridgeRvcOperationalStateServer, { operationalState: RvcOperationalState.OperationalState.SeekingCharger });
-    expect(invoke('goHome')).resolves.toEqual({
+    await expect(invoke('goHome')).resolves.toEqual({
       commandResponseState: { errorStateId: OperationalState.ErrorState.NoError, errorStateDetails: 'Already seeking charger' },
     });
   });

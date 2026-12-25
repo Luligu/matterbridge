@@ -4871,11 +4871,13 @@ export class MatterbridgeEndpoint extends Endpoint {
    *
    * @param {SmokeCoAlarm.AlarmState} smokeState - The state of the smoke alarm. Defaults to SmokeCoAlarm.AlarmState.Normal.
    * @param {SmokeCoAlarm.AlarmState} coState - The state of the CO alarm. Defaults to SmokeCoAlarm.AlarmState.Normal.
+   * @param {boolean} [unmounted] - Whether the device is unmounted. The optional Unmounted attribute is exposed only when this is provided.
    * @returns {this} The current MatterbridgeEndpoint instance for chaining.
    */
   createDefaultSmokeCOAlarmClusterServer(
     smokeState: SmokeCoAlarm.AlarmState = SmokeCoAlarm.AlarmState.Normal,
     coState: SmokeCoAlarm.AlarmState = SmokeCoAlarm.AlarmState.Normal,
+    unmounted?: boolean,
   ): this {
     this.behaviors.require(
       MatterbridgeSmokeCoAlarmServer.with(SmokeCoAlarm.Feature.SmokeAlarm, SmokeCoAlarm.Feature.CoAlarm).enable({
@@ -4894,12 +4896,13 @@ export class MatterbridgeEndpoint extends Endpoint {
       {
         smokeState,
         coState,
-        expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState, coState }),
+        expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState, coState, unmounted }),
         batteryAlert: SmokeCoAlarm.AlarmState.Normal,
         deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
         testInProgress: false,
         hardwareFaultAlert: false,
         endOfServiceAlert: SmokeCoAlarm.EndOfService.Normal,
+        ...(unmounted !== undefined && { unmounted }),
       },
     );
     return this;

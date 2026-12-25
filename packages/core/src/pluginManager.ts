@@ -112,6 +112,7 @@ export class PluginManager extends EventEmitter<PluginManagerEvents> {
   private readonly _plugins = new Map<string, Plugin>();
   private readonly log: AnsiLogger;
   private readonly server: BroadcastServer;
+  // oxlint-disable-next-line no-unused-private-class-members
   private readonly debug = hasParameter('debug') || hasParameter('verbose');
   private readonly verbose = hasParameter('verbose');
   private readonly dependencyTypes = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies', 'bundledDependencies', 'bundleDependencies'] as const;

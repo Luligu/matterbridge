@@ -1,5 +1,6 @@
 ---
-description: 'Testing standards for unit tests in the project v.1.0.7'
+name: 'Testing Standards'
+description: 'Testing standards for unit tests in the project v.1.0.9'
 ---
 
 # Testing Standards for Unit Tests
@@ -62,18 +63,17 @@ description: 'Testing standards for unit tests in the project v.1.0.7'
 
 ## 10. Bun Test Differences From Vitest
 
-Check these before porting a Vitest test to `buntest` (verified on Bun 1.4.2).
+Check these before porting a Vitest test to `buntest` (verified on Bun 1.5.0 with `@types/bun` 1.5.0).
 
 - Import everything from `bun:test` (`describe`, `test`, `expect`, `vi`, `mock`, `spyOn`, `type Mock`, ...) and the helpers from `@matterbridge/test-utils/buntest/setup` instead of `/vitest/setup`. Bun's `HOMEDIR` is `.cache/bun/<name>`.
-- `vi` in Bun has only: `fn`, `spyOn`, `mock` (= `mock.module`), `clearAllMocks`, `resetAllMocks`, `restoreAllMocks`, `useFakeTimers`, `useRealTimers`, `advanceTimersByTime`, `advanceTimersToNextTimer`, `runAllTimers`, `runOnlyPendingTimers`, `clearAllTimers`, `getTimerCount`, `isFakeTimers`.
-- Missing from Bun's `vi`, with the replacement to use:
-  - `vi.mocked(fn)`: cast with `fn as unknown as Mock<...>`.
-  - `vi.waitFor(...)`: loop on `flushAsync()` from `@matterbridge/test-utils` until the condition holds.
-  - `vi.hoisted` + `vi.mock` (hoisted): `await mock.module(id, factory)` at the top level, then `await import()` the module under test. For a partial mock, spread a copy of the real module taken before mocking.
-  - `vi.doMock` / `vi.doUnmock` / `vi.resetModules`: `mock.module` once in `beforeAll`, import the module once, and `mock.restore()` in `afterAll`.
-- `.resolves` and `.rejects` are synchronous in Bun: the matcher waits for the promise and returns `void`. Write `expect(promise).resolves.toBe(x)` without `await` (`await` there trips `typescript/await-thenable`; do not disable the rule).
-- Matchers: `toEqual` / `toStrictEqual` are typed `(expected: T)`, so a partial object fails the typecheck: use `toMatchObject`. `toHaveBeenCalledOnce` works at runtime but is missing from bun-types, and `toHaveBeenCalledExactlyOnceWith` does not exist: use `toHaveBeenCalledTimes(1)` (+ `toHaveBeenCalledWith`).
+- Bun's `vi` has the Vitest API used in this repo, typed in `@types/bun`, so port these calls as they are: `fn`, `spyOn`, `mocked`, `mock` / `unmock` (hoisted above the imports, as in Vitest), `hoisted`, `doMock` / `doUnmock`, `importActual` / `importMock`, `resetModules`, `waitFor` / `waitUntil`, `stubEnv` / `stubGlobal` / `unstubAllEnvs` / `unstubAllGlobals`, `setSystemTime`, `clearAllMocks` / `resetAllMocks` / `restoreAllMocks`, and the fake timers (`useFakeTimers`, `advanceTimersByTime`, `runAllTimers`, ... with their `*Async` variants).
+- Keep `vi.fn` as `vi.fn`, not `mock()`: `mockReset()` and `vi.resetAllMocks()` give a `vi.fn(impl)` back its original implementation, as in Vitest, but leave a `mock(impl)` returning `undefined`.
+- `mock.module(id, factory)` is not `vi.mock`: it is not hoisted. Whatever runs before the call (the static imports and any value read at import time) sees the real module; from the call on, Bun also swaps the exports of the modules already imported, so a static import then returns the mock. Use `vi.mock`, or call `mock.module` before anything reads the module (at the top level, then `await import()` the module under test).
+- `.resolves` and `.rejects` are asynchronous since Bun 1.5.0, as in Vitest (up to Bun 1.4 they settled before the next line and were written without `await`). Always write `await expect(promise).resolves.toBe(x)` and `await expect(promise).rejects.toThrow(...)` in an `async` test: without `await`, the assertions on the next lines (spies, logs, state) run before the promise settles, and the matcher completes after the test body. `@types/bun` types these matchers as `Promise<void>`, so `typescript/no-floating-promises` reports a missing `await`.
+- Matchers: `toEqual` / `toStrictEqual` are typed `(expected: T)` with `T` the type of the received value, so a partial object fails the typecheck: use `toMatchObject`.
+- Coverage: Bun has no line-level ignore, so `/* v8 ignore ... */`, `/* istanbul ignore ... */` and `/* c8 ignore ... */` do nothing and the lines they mark count as uncovered. Cover the code, or keep the whole file out of the report with `coveragePathIgnorePatterns` in `bunfig.toml`.
 - Runtime differences:
   - `fs.promises.access` resolves to `null`, not `undefined`.
-  - The `ws` client is replaced by Bun's native `WebSocket`: it ignores the `ws` TLS options (use `new WebSocket(url, { tls: { ca, cert, key } })`), and a rejected upgrade gives `Expected 101 status code` without the HTTP status.
+  - `vi.stubGlobal` cannot replace Bun's own non-configurable globals such as `Bun`: it throws `Attempting to change configurable attribute of unconfigurable property`.
+  - The `ws` package is Bun's own implementation, separate from the global `WebSocket`, and behaves as in Node: it takes the `ws` TLS options (`ca`, `cert`, `key`, `rejectUnauthorized`) and reports a rejected upgrade with the `unexpected-response` event or the error `Unexpected server response: <status>`. Bun's global `WebSocket` reads TLS material only under `tls` (`new WebSocket(url, { tls: { ca, cert, key } })`) and fails a rejected upgrade with `Expected 101 status code: <status>`.
 - `pathIgnorePatterns` in `bunfig.toml` decides which files `bun test` scans: a test file it matches never runs, and `npm run test:bun -- <file>` reports that the filter matched no test files.

@@ -92,7 +92,7 @@ describe('Matterbridge', () => {
 
   test('Matterbridge.loadInstance(false)', async () => {
     matterbridge = await Matterbridge.loadInstance(); // Default to false if no parameter is provided
-    expect(Matterbridge.loadInstance()).rejects.toThrow('Matterbridge instance already loaded');
+    await expect(Matterbridge.loadInstance()).rejects.toThrow('Matterbridge instance already loaded');
     expect((matterbridge as any).initialized).toBeFalsy();
     expect(matterbridge).toBeDefined();
     expect(matterbridge.profile).toBe('Jest');
@@ -127,7 +127,7 @@ describe('Matterbridge', () => {
 
     expect((matterbridge as any).initialized).toBeFalsy();
     expect((matterbridge as any).hasCleanupStarted).toBeFalsy();
-    expect(Matterbridge.loadInstance()).rejects.toThrow('Matterbridge instance already loaded'); // Instance is still loaded cause cleanup() is not called when initialized is false
+    await expect(Matterbridge.loadInstance()).rejects.toThrow('Matterbridge instance already loaded'); // Instance is still loaded cause cleanup() is not called when initialized is false
   });
 
   test('Matterbridge getApiSettings', () => {
@@ -261,7 +261,7 @@ describe('Matterbridge', () => {
   });
 
   test('Matterbridge.loadInstance(true) should throw if already loaded', async () => {
-    expect(Matterbridge.loadInstance(true)).rejects.toThrow('Matterbridge instance already loaded');
+    await expect(Matterbridge.loadInstance(true)).rejects.toThrow('Matterbridge instance already loaded');
     expect((matterbridge as any).initialized).toBeFalsy();
     await (matterbridge as any).initialize();
     expect((matterbridge as any).initialized).toBeTruthy();
@@ -392,7 +392,7 @@ describe('Matterbridge', () => {
     ];
 
     matterbridge = await Matterbridge.loadInstance(true); // Resolves only cause the previous cleanup() cleared the instance
-    expect(Matterbridge.loadInstance()).rejects.toThrow('Matterbridge instance already loaded');
+    await expect(Matterbridge.loadInstance()).rejects.toThrow('Matterbridge instance already loaded');
     expect((matterbridge as any).initialized).toBeTruthy();
 
     // Clear the timeouts and intervals set by initialize to prevent them from running during tests

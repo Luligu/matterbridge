@@ -338,14 +338,14 @@ describe('Backend', () => {
         params: { pluginName: 'plugin1', number: 1, serialNumber: 'SN1', uniqueId: 'UID1' },
       }),
     );
-    expect(backend.getApiCluster('missing-plugin', 1, 'SN1', 'UID1')).rejects.toThrow('Endpoint not found');
+    await expect(backend.getApiCluster('missing-plugin', 1, 'SN1', 'UID1')).rejects.toThrow('Endpoint not found');
     expect(await backend.getApiDevices('plugin1')).toEqual([{ plugin: 'plugin1' } as ApiDevice]);
     expect(platformDevicesRequestSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: 'platform_get_apidevices', src: 'frontend', dst: 'platform', params: { pluginName: 'plugin1', extended: false } }),
     );
     expect(await backend.getApiDevices('plugin1', true)).toEqual([{ plugin: 'plugin1' } as ApiDevice]);
     expect(platformDevicesRequestSpy).toHaveBeenLastCalledWith(expect.objectContaining({ params: { pluginName: 'plugin1', extended: true } }));
-    expect(backend.generateDiagnostic()).resolves.toBeUndefined();
+    await expect(backend.generateDiagnostic()).resolves.toBeUndefined();
 
     for (const method of ['getApiMatter', 'getApiSettings', 'getApiPlugins', 'getDevices', 'getApiDevices', 'getApiCluster', 'generateDiagnostic']) {
       const timing = new RegExp(`Backend: ${method}\\(\\) took \\d+\\.\\d{2} ms`);
@@ -377,7 +377,7 @@ describe('Backend', () => {
     expect(JSON.parse(response.body)).toMatchObject({ status: 'ok' });
 
     // Bun's WebSocket does not expose the 401 status: check the rejection and the server log
-    expect(connectWebSocket(`ws://localhost:${port}?password=wrong`)).rejects.toThrow();
+    await expect(connectWebSocket(`ws://localhost:${port}?password=wrong`)).rejects.toThrow();
     expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid password [redacted]'));
     const client = await connectWebSocket(`ws://localhost:${port}?password=testpassword`);
     expect(client.readyState).toBe(WebSocket.OPEN);
@@ -404,7 +404,7 @@ describe('Backend', () => {
     expect(JSON.parse(response.body)).toMatchObject({ status: 'ok' });
 
     // Bun's WebSocket does not expose the 401 status: check the rejection and the server log
-    expect(connectWebSocket(`wss://localhost:${port}?password=wrong`, { ca: caCert, rejectUnauthorized: true })).rejects.toThrow();
+    await expect(connectWebSocket(`wss://localhost:${port}?password=wrong`, { ca: caCert, rejectUnauthorized: true })).rejects.toThrow();
     expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid password [redacted]'));
     const client = await connectWebSocket(`wss://localhost:${port}?password=testpassword`, { ca: caCert, rejectUnauthorized: true });
     expect(client.readyState).toBe(WebSocket.OPEN);
@@ -428,7 +428,7 @@ describe('Backend', () => {
     expect(backend?.secure).toBe(true);
     expect(backend?.requestCert).toBe(true);
 
-    expect(get(`https://localhost:${port}/health`, { ca: caCert, rejectUnauthorized: true })).rejects.toThrow();
+    await expect(get(`https://localhost:${port}/health`, { ca: caCert, rejectUnauthorized: true })).rejects.toThrow();
     const response = await get(`https://localhost:${port}/health`, { ca: caCert, cert: clientCert, key: clientKey, rejectUnauthorized: true });
     expect(response.statusCode).toBe(200);
   });
@@ -456,7 +456,7 @@ describe('Backend', () => {
     expect((backend as any).httpsServer).toBeDefined();
 
     // Without the client certificate the TLS handshake is rejected
-    expect(get(`https://localhost:${port}/health`, { ca: caCert, rejectUnauthorized: true })).rejects.toThrow();
+    await expect(get(`https://localhost:${port}/health`, { ca: caCert, rejectUnauthorized: true })).rejects.toThrow();
 
     // With the client certificate the request succeeds
     const tlsOptions = { ca: caCert, cert: clientCert, key: clientKey, rejectUnauthorized: true };

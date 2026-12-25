@@ -340,7 +340,7 @@ describe('listWebcams and playWebcam', () => {
     expect(spawnMock).toHaveBeenCalledWith('ffmpeg', [...args]);
     // An ffmpeg that cannot be spawned rejects.
     spawnMock.mockImplementation(() => fakeChild(new Error('spawn ENOENT')));
-    expect(listWebcams()).rejects.toThrow('spawn ENOENT');
+    await expect(listWebcams()).rejects.toThrow('spawn ENOENT');
   });
 
   test.each([

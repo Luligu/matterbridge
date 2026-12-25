@@ -3,7 +3,7 @@
  * @description This file contains the class Matterbridge.
  * @author Luca Liguori
  * @created 2023-12-29
- * @version 1.8.5
+ * @version 1.8.6
  * @license Apache-2.0
  *
  * Copyright 2023, 2024, 2025, 2026 Luca Liguori.
@@ -161,6 +161,7 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
   /** Verbose flag */
   private readonly verbose = hasAnyParameter('verbose', 'verbose-matterbridge');
   /** Diagnostic flag */
+  // oxlint-disable-next-line no-unused-private-class-members
   private readonly diagnostic = hasAnyParameter('diagnostic', 'diagnostic-matterbridge');
 
   /** Matterbridge system information */
@@ -712,7 +713,7 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
    *
    * @returns {Promise<void>} A Promise that resolves when the initialization is complete.
    */
-  // oxlint-disable-next-line complexity
+  // oxlint-disable-next-line complexity, no-unused-private-class-members
   private async initialize(): Promise<void> {
     // Emit the initialize_started event
     this.emit('initialize_started');
@@ -2888,6 +2889,8 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
 
       // Provide Commissioning relevant settings
       commissioning: {
+        // Open the window once in the online handler with our onClose callback to avoid duplicate mDNS advertisements.
+        enabled: false,
         passcode,
         discriminator,
       },
@@ -2971,7 +2974,6 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
       } else {
         this.log.notice(`Server node for ${storeId} is not commissioned. Pair to commission.`);
         setAdvertisingNode(storeId, Date.now());
-        // Restart the window matter.js opened before this handler, to track the node as advertising until the window closes
         fireAndForget(
           allowBasicCommissioning(serverNode, () => {
             this.log.notice(`Commissioning window for server node ${storeId} closed`);

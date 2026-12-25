@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-23
- * @version 1.0.0
+ * @version 1.1.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -26,11 +26,12 @@
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { Identify } from '@matter/types/clusters/identify';
 import type { EndpointNumber } from '@matter/types/datatype';
-import { type Semtag, StreamUsage } from '@matter/types/globals';
+import { type Semtag, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 // @matterbridge
 import { fireAndForget } from '@matterbridge/utils';
 
 // Matterbridge
+import { createDefaultCameraAvSettingsUserLevelManagementClusterServer } from '../behaviors/cameraAvSettingsUserLevelManagementServer.js';
 import { createDefaultCameraAvStreamManagementClusterServer } from '../behaviors/cameraAvStreamManagementServer.js';
 import { addChimeClient, addWebRtcTransportRequestorClient } from '../behaviors/clients.js';
 import { createDefaultWebRtcTransportProviderClusterServer } from '../behaviors/webRtcTransportProviderServer.js';
@@ -138,6 +139,14 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
     const {
       identifyTime: cameraIdentifyTime = 0,
       identifyType: cameraIdentifyType = Identify.IdentifyType.None,
+      privacy = true,
+      watermark = true,
+      osd = true,
+      nightVision = false,
+      storage = false,
+      hardPrivacyModeOn,
+      statusLightEnabled = true,
+      statusLightBrightness = ThreeLevelAuto.Auto,
       maxContentBufferSize = 4_194_304,
       maxNetworkBandwidth = 10_000_000,
       supportedStreamUsages = [StreamUsage.LiveView, StreamUsage.Recording],
@@ -145,21 +154,35 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
       maxConcurrentEncoders = 1,
       maxEncodedPixelRate = 1920 * 1080 * 60,
       videoSensorParams = { sensorWidth: 1920, sensorHeight: 1080, maxFps: 60 },
-      minViewportResolution = { width: 640, height: 360 },
+      minViewportResolution = { width: 320, height: 240 },
       rateDistortionTradeOffPoints = [
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
         { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1920, height: 1080 }, minBitRate: 1_000_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 960 }, minBitRate: 700_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 360 }, minBitRate: 200_000 },
+        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 320, height: 240 }, minBitRate: 150_000 },
       ],
       currentFrameRate = 30,
       viewport = { x1: 0, y1: 0, x2: videoSensorParams.sensorWidth, y2: videoSensorParams.sensorHeight },
       microphoneCapabilities = { maxNumberOfChannels: 1, supportedCodecs: [CameraAvStreamManagement.AudioCodec.Opus], supportedSampleRates: [48000], supportedBitDepths: [16] },
       snapshotCapabilities = [
+        { resolution: { width: 320, height: 240 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
+        { resolution: { width: 640, height: 360 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
         { resolution: { width: 640, height: 480 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
         { resolution: { width: 1280, height: 720 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
+        { resolution: { width: 1280, height: 960 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
         { resolution: { width: 1920, height: 1080 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
       ],
       weriftOfferOptions,
+      ptz = false,
+      panMin = -170,
+      panMax = 170,
+      tiltMin = -20,
+      tiltMax = 90,
+      zoomMax = 10,
+      mptzPosition = {},
+      maxPresets = 5,
       number: cameraNumber,
       tagList: cameraTagList = [],
     } = cameraOptions;
@@ -170,6 +193,14 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
       cameraChild.createDefaultIdentifyClusterServer(cameraIdentifyTime, cameraIdentifyType);
     }
     createDefaultCameraAvStreamManagementClusterServer(cameraChild, {
+      privacy,
+      watermark,
+      osd,
+      nightVision,
+      storage,
+      hardPrivacyModeOn,
+      statusLightEnabled,
+      statusLightBrightness,
       maxContentBufferSize,
       maxNetworkBandwidth,
       supportedStreamUsages,
@@ -184,6 +215,7 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
       microphoneCapabilities,
       snapshotCapabilities,
     });
+    if (ptz) createDefaultCameraAvSettingsUserLevelManagementClusterServer(cameraChild, { panMin, panMax, tiltMin, tiltMax, zoomMax, mptzPosition, maxPresets });
     createDefaultWebRtcTransportProviderClusterServer(cameraChild, weriftOfferOptions);
     addWebRtcTransportRequestorClient(cameraChild);
     cameraChild.addRequiredClusters();

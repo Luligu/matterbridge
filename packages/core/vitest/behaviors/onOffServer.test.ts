@@ -188,7 +188,10 @@ describe('MatterbridgeOnOffServer', () => {
     await device.setAttribute(OnOff, 'offWaitTime', 50);
     expect(await invoke('onWithTimedOff', getOnWithTimedOffRequest(false, 10, 20))).toEqual([]);
     expect(device.getAttribute(OnOff, 'onOff')).toBe(false);
-    expect(device.getAttribute(OnOff, 'offWaitTime')).toBe(20);
+    // The delayed-off timer is already counting down from 20, one step every 100 ms, so a slow host may read a lower value.
+    const offWaitTime = device.getAttribute(OnOff, 'offWaitTime');
+    expect(offWaitTime).toBeLessThanOrEqual(20);
+    expect(offWaitTime).toBeGreaterThan(0);
     // Parking OffWaitTime at 0 stops the delayed-off timer matter.js started.
     await device.setAttribute(OnOff, 'offWaitTime', 0);
 

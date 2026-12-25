@@ -346,7 +346,7 @@ describe('Intercom', () => {
 
       listener.mockClear();
       handler.mockRejectedValueOnce(new Error('Rejected signaling'));
-      expect(device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request))).rejects.toThrow('Rejected signaling');
+      await expect(device.act(async (agent) => agent.get(MatterbridgeWebRtcTransportRequestorServer)[command](request))).rejects.toThrow('Rejected signaling');
       expect(listener).not.toHaveBeenCalled();
     } finally {
       handler.mockRestore();

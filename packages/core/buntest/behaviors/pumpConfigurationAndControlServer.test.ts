@@ -203,7 +203,7 @@ describe('MatterbridgePumpConfigurationAndControlServer', () => {
     }
     // Matter 1.6.1 Application Cluster § 4.2.6.1.3: changing OperationMode fails while LocalOverride is set.
     await device.setAttribute(PUMP, 'pumpStatus', { running: false, localOverride: true });
-    expect(device.setAttribute(PUMP, 'operationMode', OperationMode.Maximum)).rejects.toMatchObject({ code: Status.Failure });
+    await expect(device.setAttribute(PUMP, 'operationMode', OperationMode.Maximum)).rejects.toMatchObject({ code: Status.Failure });
     expect(modes()).toEqual([OperationMode.Minimum, OperationMode.Minimum]);
     await device.setAttribute(PUMP, 'pumpStatus', { running: false, localOverride: false });
     await device.setAttribute(PUMP, 'operationMode', OperationMode.Maximum);

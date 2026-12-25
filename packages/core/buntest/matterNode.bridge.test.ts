@@ -13,6 +13,8 @@ const STRESS_TEST_ITERATIONS = 3;
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'bun:test';
 import path from 'node:path';
 
+import { NetworkServer } from '@matter/node';
+import { DeviceCommissioner } from '@matter/protocol';
 import { closeServerNodeStores, getSharedMatterbridge } from '@matterbridge/test-utils/buntest/matter';
 import { setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { BroadcastServer } from '@matterbridge/thread';
@@ -107,8 +109,8 @@ describe('MatterNode bridge', () => {
   });
 
   test('Create MatterNode in bridge mode', async () => {
-    expect(matter.start()).rejects.toThrow();
-    expect(matter.stop()).rejects.toThrow();
+    await expect(matter.start()).rejects.toThrow();
+    await expect(matter.stop()).rejects.toThrow();
 
     Object.assign(matter, { port: undefined, passcode: undefined, discriminator: undefined });
     await matter.create();
@@ -157,7 +159,7 @@ describe('MatterNode bridge', () => {
     // Test no server node
     const savedServer = matter.serverNode;
     matter.serverNode = undefined;
-    expect(matter.addBridgedEndpoint('matterdevicetest', tmpSensor)).rejects.toThrow(
+    await expect(matter.addBridgedEndpoint('matterdevicetest', tmpSensor)).rejects.toThrow(
       `Server node not found for matter endpoint ${plg}matterdevicetest${er}:${dev}${tmpSensor.deviceName}${er} (${zb}${tmpSensor.name}${er})`,
     );
     matter.serverNode = savedServer;
@@ -199,7 +201,7 @@ describe('MatterNode bridge', () => {
     expect(sensor.owner).toBeDefined();
     expect(deviceManager.length).toBe(1);
     await matter.aggregatorNode?.parts.get('Flowsensor')?.delete();
-    expect(matter.removeAllBridgedEndpoints('serverdevicetest')).rejects.toThrow(
+    await expect(matter.removeAllBridgedEndpoints('serverdevicetest')).rejects.toThrow(
       `Endpoint ${plg}${sensor.plugin}${er}:${dev}${sensor.deviceName}${er} id ${sensor.id} not found removing all endpoints`,
     );
     deviceManager.clear();
@@ -225,8 +227,18 @@ describe('MatterNode bridge', () => {
   }, 30000);
 
   test('Start MatterNode in bridge mode', async () => {
+    const openWindow = vi.spyOn(DeviceCommissioner.prototype, 'allowBasicCommissioning');
     await matter.start();
     expect(matter.matterStorageManager).toBeDefined();
+    // The online handler opens the window asynchronously. Wait for the last open before counting advertisements.
+    await openWindow.mock.results.at(-1)?.value;
+    openWindow.mockRestore();
+    const node = matter.serverNode;
+    expect(node?.state.network.port).toBe(MATTER_PORT);
+    expect(node?.state.network.operationalPort).toBe(MATTER_PORT);
+    const advertiser = node?.behaviors.internalsOf(NetworkServer).runtime.mdnsAdvertiser;
+    expect(advertiser?.port).toBe(MATTER_PORT);
+    expect(advertiser?.filter((ad) => ad.isCommissioning())).toHaveLength(1);
     expect(matter.serverNode).toBeDefined();
     expect(matter.serverNode?.lifecycle.isOnline).toBe(true);
     expect(matter.aggregatorNode).toBeDefined();
@@ -279,8 +291,8 @@ describe('MatterNode bridge', () => {
       'frontend',
       new AnsiLogger({ logName: 'TestBroadcastServer', logTimestampFormat: TimestampFormat.TIME_MILLIS, logLevel: LogLevel.DEBUG }),
     );
-    expect(testServer.fetch({ type: 'matter_start', src: testServer.name, dst: 'matter', params: { storeId: 'unknown' } }, 20)).rejects.toThrow();
-    expect(testServer.fetch({ type: 'matter_stop', src: testServer.name, dst: 'matter', params: { storeId: 'unknown' } }, 20)).rejects.toThrow();
+    await expect(testServer.fetch({ type: 'matter_start', src: testServer.name, dst: 'matter', params: { storeId: 'unknown' } }, 20)).rejects.toThrow();
+    await expect(testServer.fetch({ type: 'matter_stop', src: testServer.name, dst: 'matter', params: { storeId: 'unknown' } }, 20)).rejects.toThrow();
     testServer.close();
   });
 
@@ -290,7 +302,7 @@ describe('MatterNode bridge', () => {
       new AnsiLogger({ logName: 'TestBroadcastServer', logTimestampFormat: TimestampFormat.TIME_MILLIS, logLevel: LogLevel.DEBUG }),
     );
     // stop() throws since the server node is not created: the error is logged and nobody responds
-    expect(testServer.fetch({ type: 'matter_stop', src: testServer.name, dst: 'matter', params: { storeId: 'Matterbridge' } }, 20)).rejects.toThrow();
+    await expect(testServer.fetch({ type: 'matter_stop', src: testServer.name, dst: 'matter', params: { storeId: 'Matterbridge' } }, 20)).rejects.toThrow();
     testServer.close();
   });
 
@@ -300,7 +312,7 @@ describe('MatterNode bridge', () => {
       new AnsiLogger({ logName: 'TestBroadcastServer', logTimestampFormat: TimestampFormat.TIME_MILLIS, logLevel: LogLevel.DEBUG }),
     );
     const createSpy = vi.spyOn(matter, 'create').mockRejectedValueOnce(new Error('Test create error'));
-    expect(testServer.fetch({ type: 'matter_start', src: testServer.name, dst: 'matter', params: { storeId: 'Matterbridge' } }, 20)).rejects.toThrow();
+    await expect(testServer.fetch({ type: 'matter_start', src: testServer.name, dst: 'matter', params: { storeId: 'Matterbridge' } }, 20)).rejects.toThrow();
     expect(createSpy).toHaveBeenCalledTimes(1);
     createSpy.mockRestore();
     testServer.close();

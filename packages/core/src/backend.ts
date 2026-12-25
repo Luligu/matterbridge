@@ -112,12 +112,14 @@ interface BackendEvents {
  */
 export class Backend extends EventEmitter<BackendEvents> {
   private debug: boolean;
+  // oxlint-disable-next-line no-unused-private-class-members
   private verbose: boolean;
   private diagnostic: boolean;
   private log: AnsiLogger;
   private matterbridge: SharedMatterbridge;
   private readonly server: BroadcastServer;
   private port: number = 8283;
+  // oxlint-disable-next-line no-unused-private-class-members
   private listening = false;
   private httpServer: HttpServer | undefined;
   private httpsServer: HttpsServer | undefined;

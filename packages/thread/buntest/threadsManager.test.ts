@@ -581,7 +581,7 @@ describe('ThreadsManager', () => {
     test('throws when the thread is not found', async () => {
       const manager = new ThreadsManager(coreDirectory);
 
-      expect(manager.runInMainThread('DoesNotExist')).rejects.toThrow('Thread DoesNotExist not found');
+      await expect(manager.runInMainThread('DoesNotExist')).rejects.toThrow('Thread DoesNotExist not found');
 
       manager.destroy();
     });

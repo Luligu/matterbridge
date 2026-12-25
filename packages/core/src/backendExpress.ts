@@ -85,6 +85,7 @@ function sendDownloadError(res: express.Response, error: Error, message: string)
 export class BackendExpress {
   private debug: boolean;
   private verbose: boolean;
+  // oxlint-disable-next-line no-unused-private-class-members
   private diagnostic: boolean;
   private log: AnsiLogger;
   private backend: Backend;

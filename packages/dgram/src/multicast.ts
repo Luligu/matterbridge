@@ -3,7 +3,7 @@
  * @description This file contains the class Multicast.
  * @author Luca Liguori
  * @created 2025-03-22
- * @version 1.1.0
+ * @version 1.1.2
  * @license Apache-2.0
  *
  * Copyright 2025, 2026, 2027 Luca Liguori.
@@ -51,6 +51,10 @@ const OS_INTERFACES_REFRESH_INTERVAL = 30000; // 30 seconds
 export class Multicast extends Dgram {
   /** Timer that calls {@link refreshOsInterfaces} periodically while the socket is bound. */
   private osInterfacesRefreshTimer: NodeJS.Timeout | undefined;
+  /** Additional groups requested until leaveGroup(), with the interfaces already joined for each. */
+  private readonly additionalGroups = new Map<string, Set<string>>();
+  /** Interface names from the last snapshot, since IPv4 addresses have no zone suffix. */
+  private readonly ipv4InterfaceNames = new Map<string, string>();
 
   /** The multicast address to join. Example: '224.0.0.251' and 'ff02::fb' for mDNS. */
   multicastAddress: string;
@@ -195,6 +199,7 @@ export class Multicast extends Dgram {
    */
   private joinOsInterfaces(osInterfaces: ReturnType<typeof os.networkInterfaces>): string[] {
     const excludedInterfaces: string[] = [];
+    this.ipv4InterfaceNames.clear();
     Object.entries(osInterfaces).forEach(([name, interfaces]) => {
       this.log.debug(`Dgram multicast socket processing interface ${CYAN}${name}${db}`);
       if (!interfaces) return;
@@ -212,6 +217,9 @@ export class Multicast extends Dgram {
       if (ifaceIpv4) {
         membershipInterfaceInfo = ifaceIpv4;
         membershipInterfaceAddress = ifaceIpv4.address;
+        for (const iface of interfaces) {
+          if (iface.family === 'IPv4') this.ipv4InterfaceNames.set(iface.address, name);
+        }
       }
       // Find the first IPv6 Address
       const ifaceIpv6 = interfaces.find((iface) => iface.family === 'IPv6' && this.socketType === 'udp6');
@@ -254,21 +262,29 @@ export class Multicast extends Dgram {
         }
       }
     });
+    // Restore additional groups on new interfaces and retry any failed joins.
+    for (const group of this.additionalGroups.keys()) this.joinGroup(group);
     return excludedInterfaces;
   }
 
   /**
-   * Joins an additional multicast group on the currently joined interfaces.
+   * Joins an additional multicast group on current and future interfaces until leaveGroup() is called.
+   * If no interface is available, the next interface refresh retries the request.
    *
    * @param {string} multicastAddress - The additional multicast address to join.
    * @returns {boolean} True when the group was joined on at least one interface.
    */
   joinGroup(multicastAddress: string): boolean {
-    let joined = false;
+    let joined = this.additionalGroups.get(multicastAddress);
+    if (!joined) {
+      joined = new Set<string>();
+      this.additionalGroups.set(multicastAddress, joined);
+    }
     for (const membershipInterface of this.joinedInterfacesAddress) {
+      if (joined.has(membershipInterface)) continue;
       try {
         this.socket.addMembership(multicastAddress, membershipInterface);
-        joined = true;
+        joined.add(membershipInterface);
         this.log.debug(`Dgram multicast socket joined multicast group ${BLUE}${multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
       } catch (error) {
         this.log.debug(
@@ -276,7 +292,7 @@ export class Multicast extends Dgram {
         );
       }
     }
-    return joined;
+    return joined.size > 0;
   }
 
   /**
@@ -285,16 +301,8 @@ export class Multicast extends Dgram {
    * @param {string} multicastAddress - The multicast address to leave.
    */
   leaveGroup(multicastAddress: string): void {
-    for (const membershipInterface of this.joinedInterfacesAddress) {
-      try {
-        this.socket.dropMembership(multicastAddress, membershipInterface);
-        this.log.debug(`Dgram multicast socket dropped multicast group ${BLUE}${multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
-      } catch (error) {
-        this.log.debug(
-          `Dgram multicast socket failed to drop multicast group ${BLUE}${multicastAddress}${db} on interface ${RED}${membershipInterface}${db}: ${getErrorMessage(error)}`,
-        );
-      }
-    }
+    this.additionalGroups.delete(multicastAddress);
+    for (const membershipInterface of this.joinedInterfacesAddress) this.dropMembership(multicastAddress, membershipInterface);
   }
 
   /** Refreshes multicast memberships and the outgoing interface from one OS snapshot. */
@@ -314,17 +322,19 @@ export class Multicast extends Dgram {
     for (const [name, interfaces] of Object.entries(osInterfaces)) {
       for (const iface of interfaces ?? []) {
         const zone = iface.family === 'IPv6' && iface.scopeid !== undefined ? interfaceZone(name, iface.scopeid) : '';
-        addresses.add(iface.address + zone);
+        // An IPv4 address that moved needs both a new membership and a new outgoing selection.
+        const previousName = this.ipv4InterfaceNames.get(iface.address);
+        if (!previousName || previousName === name) addresses.add(iface.address + zone);
         // Outgoing IPv6 interfaces can be specified by address or by zone alone.
         if (zone) {
           addresses.add(iface.address);
           addresses.add('::' + zone);
         }
 
-        // Remember the first eligible external interface in case the current one disappears.
-        if (replacement || iface.internal || (this.interfaceName ? name !== this.interfaceName : this.excludedInterfaceNamePattern.test(name))) continue;
-        if (this.socketType === 'udp4' && iface.family === 'IPv4') replacement = iface.address;
-        if (this.socketType === 'udp6' && iface.family === 'IPv6' && iface.scopeid) replacement = '::' + zone;
+        // Remember the first eligible external interface in case the current one disappears, but prefer the selected IPv4 address if it only moved.
+        if (iface.internal || (this.interfaceName ? name !== this.interfaceName : this.excludedInterfaceNamePattern.test(name))) continue;
+        if (this.socketType === 'udp4' && iface.family === 'IPv4' && (!replacement || iface.address === this.selectedOutgoingMulticastInterface)) replacement = iface.address;
+        if (this.socketType === 'udp6' && iface.family === 'IPv6' && iface.scopeid && !replacement) replacement = '::' + zone;
       }
     }
 
@@ -357,12 +367,25 @@ export class Multicast extends Dgram {
    * @param {string} membershipInterface - The joined interface address.
    */
   private dropInterfaceMembership(membershipInterface: string): void {
+    this.dropMembership(this.multicastAddress, membershipInterface);
+    for (const [group, joined] of this.additionalGroups) {
+      if (joined.delete(membershipInterface)) this.dropMembership(group, membershipInterface);
+    }
+  }
+
+  /**
+   * Drops one membership, tolerating interfaces already removed by the OS.
+   *
+   * @param {string} multicastAddress - The multicast group.
+   * @param {string} membershipInterface - The joined interface address.
+   */
+  private dropMembership(multicastAddress: string, membershipInterface: string): void {
     try {
-      this.socket.dropMembership(this.multicastAddress, membershipInterface);
-      this.log.debug(`Dgram multicast socket dropped multicast group ${BLUE}${this.multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
+      this.socket.dropMembership(multicastAddress, membershipInterface);
+      this.log.debug(`Dgram multicast socket dropped multicast group ${BLUE}${multicastAddress}${db} on interface ${YELLOW}${membershipInterface}${db}`);
     } catch (error) {
       this.log.debug(
-        `Dgram multicast socket failed to drop multicast group ${BLUE}${this.multicastAddress}${db} on interface ${RED}${membershipInterface}${db}: ${getErrorMessage(error)}`,
+        `Dgram multicast socket failed to drop multicast group ${BLUE}${multicastAddress}${db} on interface ${RED}${membershipInterface}${db}: ${getErrorMessage(error)}`,
       );
     }
   }
@@ -383,6 +406,7 @@ export class Multicast extends Dgram {
       this.dropInterfaceMembership(membershipInterface);
     }
     this.joinedInterfacesAddress = [];
+    this.additionalGroups.clear();
     this.socket.close();
     this.log.debug('Stopped dgram multicast socket.');
   }

@@ -818,7 +818,7 @@ describe('BackendExpress', () => {
     expect(response.status).toBe(200);
     expect(typeof response.body).toBe('string');
     expect(response.body).toContain('File test.zip uploaded successfully');
-    expect(fs.stat(uploadPath)).resolves.toBeDefined();
+    await expect(fs.stat(uploadPath)).resolves.toBeDefined();
   }, 30000);
 
   test('POST /api/uploadpackage success (.tgz triggers manager request)', async () => {
@@ -832,7 +832,7 @@ describe('BackendExpress', () => {
     expect(response.status).toBe(200);
     expect(typeof response.body).toBe('string');
     expect(response.body).toContain('File test.tgz uploaded successfully');
-    expect(fs.stat(uploadPath)).resolves.toBeDefined();
+    await expect(fs.stat(uploadPath)).resolves.toBeDefined();
 
     expect(requestSpy).toHaveBeenCalledTimes(1);
     expect(requestSpy.mock.calls[0]?.[0]).toMatchObject({

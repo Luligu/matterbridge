@@ -179,6 +179,64 @@ describe('WeriftWebRtcSession', () => {
     expect((session as unknown as { diagnosticsInterval?: NodeJS.Timeout }).diagnosticsInterval).toBeUndefined();
   });
 
+  it('should log the transport states of a negotiated session when the diagnostics interval elapses', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
+      await session.createOffer();
+      const iceStates = session.peerConnection.iceTransports.map((transport) => transport.state).join(',');
+      const dtlsStates = session.peerConnection.dtlsTransports.map((transport) => transport.state).join(',');
+      expect(iceStates).not.toBe('');
+      expect(dtlsStates).not.toBe('');
+      loggerDebugSpy.mockClear();
+
+      vi.advanceTimersByTime((WeriftWebRtcSession as unknown as { DIAGNOSTICS_INTERVAL_MS: number }).DIAGNOSTICS_INTERVAL_MS);
+
+      await vi.waitFor(() => expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`iceTransportStates=[${iceStates}]`)));
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`dtlsTransportStates=[${dtlsStates}]`));
+
+      await session.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should log the nominated pair and the packet counter deltas when a diagnostics snapshot is taken', async () => {
+    const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false });
+    const snapshot = async (): Promise<void> => (session as unknown as { logDiagnosticsSnapshot: () => Promise<void> }).logDiagnosticsSnapshot();
+    const getStats = vi.spyOn(session.peerConnection, 'getStats');
+
+    // No previous snapshot and no stats: the summary falls back to none and the deltas to n/a.
+    getStats.mockResolvedValueOnce(new Map() as never);
+    loggerDebugSpy.mockClear();
+    await snapshot();
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('nominatedPair(packetsSent=0 Δn/a, packetsReceived=0 Δn/a)'));
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('outboundRtp[none] (totalPacketsSent Δn/a)'));
+
+    // Only the nominated pair is reported, and an outbound RTP stream without kind or counter counts as unknown and 0.
+    getStats.mockResolvedValueOnce(
+      new Map<string, unknown>([
+        ['p0', { type: 'candidate-pair', nominated: false, packetsSent: 99 }],
+        ['p1', { type: 'candidate-pair', nominated: true, packetsSent: 5, packetsReceived: 3 }],
+        ['o1', { type: 'outbound-rtp', kind: 'video', packetsSent: 7 }],
+        ['o2', { type: 'outbound-rtp' }],
+      ]) as never,
+    );
+    loggerDebugSpy.mockClear();
+    await snapshot();
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('nominatedPair(packetsSent=5 Δ+5, packetsReceived=3 Δ+3)'));
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('outboundRtp[video:packetsSent=7, unknown:packetsSent=0] (totalPacketsSent Δ+7)'));
+
+    // Counters going back produce a negative delta.
+    getStats.mockResolvedValueOnce(new Map<string, unknown>([['p1', { type: 'candidate-pair', nominated: true }]]) as never);
+    loggerDebugSpy.mockClear();
+    await snapshot();
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('nominatedPair(packetsSent=0 Δ-5, packetsReceived=0 Δ-3)'));
+
+    getStats.mockRestore();
+    await session.close();
+  });
+
   it('should create a real SDP offer with a video transceiver when video is requested', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false });
 
@@ -283,12 +341,27 @@ describe('WeriftWebRtcSession', () => {
   });
 
   describe('environment-to-options behavior compatibility', () => {
+    /**
+     * Builds the RTSP `-vf` filter that fits the camera into the given size keeping its aspect ratio, then pads to it.
+     *
+     * @param {string} size - The target size as "width:height".
+     * @returns {string} The ffmpeg video filter.
+     */
+    const fitFilter = (size: string): string => {
+      const [width, height] = size.split(':');
+      return `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
+    };
+
     it.each([
-      ['1280x720', '1280:720'],
       ['1920x1080', '1920:1080'],
-      ['auto', '640:480'],
-      [undefined, '640:480'],
-      ['4000x3000', '640:480'],
+      ['1280x960', '1280:960'],
+      ['1280x720', '1280:720'],
+      ['640x480', '640:480'],
+      ['640x360', '640:360'],
+      ['320x240', '320:240'],
+      ['auto', '640:360'],
+      [undefined, '640:360'],
+      ['4000x3000', '640:360'],
     ])('should use constructor resolution %s when creating an offer', async (resolution, expected) => {
       const session = new WeriftWebRtcSession(1, {
         ...options,
@@ -299,19 +372,22 @@ describe('WeriftWebRtcSession', () => {
       try {
         await session.createOffer();
         const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
-        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', `scale=${expected}`]);
+        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', fitFilter(expected)]);
       } finally {
         await session.close();
       }
     });
 
     it.each([
-      ['640x480', '640:480'],
-      ['1280x720', '1280:720'],
       ['1920x1080', '1920:1080'],
-      ['auto', '640:480'],
-      [undefined, '640:480'],
-      ['4000x3000', '640:480'],
+      ['1280x960', '1280:960'],
+      ['1280x720', '1280:720'],
+      ['640x480', '640:480'],
+      ['640x360', '640:360'],
+      ['320x240', '320:240'],
+      ['auto', '640:360'],
+      [undefined, '640:360'],
+      ['4000x3000', '640:360'],
     ])('should use constructor resolution %s when answering', async (configured, expected) => {
       options.videoSource = 'rtsp';
       options.videoSourceDevice = 'rtsp://camera.local/live';
@@ -321,7 +397,7 @@ describe('WeriftWebRtcSession', () => {
         await session.createAnswer(await createRemoteOfferSdp());
         const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
         expect(args.slice(args.indexOf('-i'), args.indexOf('-i') + 2)).toEqual(['-i', 'rtsp://camera.local/live']);
-        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', `scale=${expected}`]);
+        expect(args.slice(args.indexOf('-vf'), args.indexOf('-vf') + 2)).toEqual(['-vf', fitFilter(expected)]);
       } finally {
         await session.close();
       }
@@ -351,8 +427,10 @@ describe('WeriftWebRtcSession', () => {
     });
 
     it.each([
-      [undefined, undefined, 'testsrc=size=640x480:rate=30', '1000k'],
-      ['auto', undefined, 'testsrc=size=640x480:rate=30', '1000k'],
+      [undefined, undefined, 'testsrc=size=640x360:rate=30', '1000k'],
+      ['auto', undefined, 'testsrc=size=640x360:rate=30', '1000k'],
+      ['1280x960', 2000, 'testsrc=size=1280x960:rate=30', '2000k'],
+      ['320x240', 500, 'testsrc=size=320x240:rate=30', '500k'],
       ['1280x720', 2000, 'testsrc=size=1280x720:rate=30', '2000k'],
       ['1920x1080', 2500, 'testsrc=size=1920x1080:rate=30', '2500k'],
     ])('should size the synthetic pattern from videoResolution=%s and videoBitrate=%s', async (resolution, bitrate, input, expectedBitrate) => {
@@ -370,13 +448,13 @@ describe('WeriftWebRtcSession', () => {
     });
 
     it.each([
-      [undefined, 'testsrc=size=640x480:rate=30', '60'],
-      ['10', 'testsrc=size=640x480:rate=10', '20'],
-      [' 60 ', 'testsrc=size=640x480:rate=60', '120'],
-      ['0', 'testsrc=size=640x480:rate=30', '60'],
-      ['61', 'testsrc=size=640x480:rate=30', '60'],
-      ['12.5', 'testsrc=size=640x480:rate=30', '60'],
-      ['abc', 'testsrc=size=640x480:rate=30', '60'],
+      [undefined, 'testsrc=size=640x360:rate=30', '60'],
+      ['10', 'testsrc=size=640x360:rate=10', '20'],
+      [' 60 ', 'testsrc=size=640x360:rate=60', '120'],
+      ['0', 'testsrc=size=640x360:rate=30', '60'],
+      ['61', 'testsrc=size=640x360:rate=30', '60'],
+      ['12.5', 'testsrc=size=640x360:rate=30', '60'],
+      ['abc', 'testsrc=size=640x360:rate=30', '60'],
     ])('should set the synthetic pattern frame rate and keyframe interval from MATTERBRIDGE_TEST_VIDEO_FPS=%s', async (fps, input, keyFrameInterval) => {
       if (fps !== undefined) vi.stubEnv('MATTERBRIDGE_TEST_VIDEO_FPS', fps);
       const session = new WeriftWebRtcSession(1, { ...options });
@@ -397,7 +475,7 @@ describe('WeriftWebRtcSession', () => {
       try {
         await session.createOffer();
         const args = vi.mocked(runFfmpeg).mock.calls[0]?.[0] ?? [];
-        expect(args).not.toContain('testsrc=size=640x480:rate=10');
+        expect(args).not.toContain('testsrc=size=640x360:rate=10');
         expect(args.slice(args.indexOf('-g'), args.indexOf('-g') + 2)).toEqual(['-g', '20']);
       } finally {
         await session.close();
@@ -581,7 +659,7 @@ describe('WeriftWebRtcSession', () => {
       await session.close();
     });
 
-    it.each(['1280x720', '1920x1080'])('should attach a video track using the requested videoResolution=%s', async (resolution) => {
+    it.each(['1920x1080', '1280x960', '1280x720', '640x480', '640x360', '320x240'])('should attach a video track using the requested videoResolution=%s', async (resolution) => {
       options.videoSource = 'webcam';
       options.videoSourceDevice = '/dev/video0';
       options.videoResolution = resolution;
@@ -594,7 +672,7 @@ describe('WeriftWebRtcSession', () => {
       await session.close();
     });
 
-    it('should still attach a video track, falling back to 640x480, when videoResolution is not one of the supported resolutions', async () => {
+    it('should still attach a video track, falling back to 640x360, when videoResolution is not one of the supported resolutions', async () => {
       options.videoSource = 'webcam';
       options.videoSourceDevice = '/dev/video0';
       options.videoResolution = '4000x3000';
@@ -734,6 +812,20 @@ describe('WeriftWebRtcSession', () => {
 
     afterEach(() => {
       Object.defineProperty(process, 'platform', { value: originalPlatform });
+    });
+
+    it('should not inject a track when audioSource is omitted', async () => {
+      // @ts-expect-error Exercise a missing option from an untyped caller.
+      options.audioSource = undefined;
+      const session = new WeriftWebRtcSession(1, { ...options });
+      loggerDebugSpy.mockClear();
+
+      const answerSdp = await session.createAnswer(await createRemoteAudioOfferSdp());
+
+      expect(answerSdp).toContain('m=audio');
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Audio injection disabled by options.audioSource=none'));
+
+      await session.close();
     });
 
     it('should fall back to no injected track when audioSource is unsupported', async () => {
@@ -1063,6 +1155,38 @@ describe('WeriftWebRtcSession', () => {
     });
   });
 
+  describe('media pause', () => {
+    it('should keep a track attached while paused detached until media is resumed', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
+      const tracks = (): unknown[] => session.peerConnection.getSenders().flatMap((sender) => (sender.track ? [sender.track] : []));
+      const addTrack = vi.spyOn(session.peerConnection, 'addTrack');
+
+      await session.setMediaPaused(true);
+      await session.createOffer();
+      expect(addTrack).toHaveBeenCalledTimes(1);
+      expect(tracks()).toEqual([]);
+
+      await session.setMediaPaused(false);
+      expect(tracks()).toHaveLength(1);
+      expect(tracks()[0]).toBe(addTrack.mock.calls[0]?.[0]);
+
+      await session.close();
+    });
+
+    it('should leave the attached track in place when media is resumed without having been paused', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
+      await session.createOffer();
+      const tracks = session.peerConnection.getSenders().map((sender) => sender.track);
+      expect(tracks.some((track) => track)).toBe(true);
+
+      await session.setMediaPaused(false);
+
+      session.peerConnection.getSenders().forEach((sender, index) => expect(sender.track).toBe(tracks[index]));
+
+      await session.close();
+    });
+  });
+
   describe('ffmpeg generator exit logging', () => {
     type GeneratorState = { testVideoGenerator?: ChildProcess; testAudioGenerator?: ChildProcess };
 
@@ -1098,6 +1222,18 @@ describe('WeriftWebRtcSession', () => {
 
       expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`Stopping ffmpeg video generator (pid ${generator?.pid})`));
       expect(loggerWarnSpy).not.toHaveBeenCalledWith(expect.stringContaining('exited unexpectedly'));
+    });
+
+    it('should log an unknown pid when the stopped generator never spawned', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false });
+      const kill = vi.fn();
+      (session as unknown as { testVideoGenerator?: unknown }).testVideoGenerator = { pid: undefined, kill };
+      loggerDebugSpy.mockClear();
+
+      await session.close();
+
+      expect(kill).toHaveBeenCalledWith('SIGTERM');
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopping ffmpeg video generator (pid unknown)'));
     });
 
     it('should warn when a video generator is killed while its track is attached', async () => {
@@ -1294,6 +1430,207 @@ describe('WeriftWebRtcSession', () => {
       expect(closeSpy).not.toHaveBeenCalled();
       dtlsTransportsSpy.mockRestore();
       await session.close();
+    });
+  });
+
+  describe('self-close notification and connect timeout', () => {
+    type DtlsTransportState = { setState(state: string, emitEvent?: boolean): void };
+    type TimerState = { iceFailureTimeout?: NodeJS.Timeout; connectTimeout?: NodeJS.Timeout; dtlsCloseNotification?: NodeJS.Timeout; armConnectTimeout(): void };
+    const timer = (session: WeriftWebRtcSession): TimerState => session as unknown as TimerState;
+
+    it('should close once when ICE fails after connecting and does not recover within the grace period', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 50 });
+      const close = vi.spyOn(session, 'close');
+      const pc = session.peerConnection;
+      pc.iceConnectionStateChange.execute('failed');
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+      pc.connectionStateChange.execute('connected');
+      pc.iceConnectionStateChange.execute('disconnected');
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+
+      pc.iceConnectionStateChange.execute('failed');
+      const pending = timer(session).iceFailureTimeout;
+      expect(pending?.hasRef()).toBe(false);
+      pc.iceConnectionStateChange.execute('failed');
+      expect(timer(session).iceFailureTimeout).toBe(pending);
+      expect(close).not.toHaveBeenCalled();
+
+      await vi.waitFor(() => expect(onSelfClose).toHaveBeenCalledExactlyOnceWith(session, 'iceFailed'));
+      await close.mock.results[0]?.value;
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+    });
+
+    it('should cancel pending ICE failure on recovery or owner close', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose });
+      const pc = session.peerConnection;
+      pc.connectionStateChange.execute('connected');
+      for (const recovery of ['connected', 'completed'] as const) {
+        pc.iceConnectionStateChange.execute('failed');
+        expect(timer(session).iceFailureTimeout).toBeDefined();
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Waiting 5000ms for ICE to recover on session 1'));
+        pc.iceConnectionStateChange.execute(recovery);
+        expect(timer(session).iceFailureTimeout).toBeUndefined();
+      }
+      pc.iceConnectionStateChange.execute('failed');
+      await session.close();
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+      expect(onSelfClose).not.toHaveBeenCalled();
+    });
+
+    it('should notify onSelfClose with the session at once when a DTLS transport reaches failed on its own', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose });
+      const closeSpy = vi.spyOn(session, 'close');
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+
+      session.peerConnection.connectionStateChange.execute('connected');
+      session.peerConnection.iceConnectionStateChange.execute('failed');
+      expect(timer(session).iceFailureTimeout).toBeDefined();
+      (dtlsTransport as unknown as DtlsTransportState).setState('failed');
+      expect(timer(session).iceFailureTimeout).toBeUndefined();
+
+      expect(onSelfClose).toHaveBeenCalledExactlyOnceWith(session, 'dtlsFailed');
+      // The session is already closing when the owner is notified.
+      expect((session as unknown as { closing: boolean }).closing).toBe(true);
+      expect((session as unknown as TimerState).dtlsCloseNotification).toBeUndefined();
+      await closeSpy.mock.results[0]?.value;
+      expect((session as unknown as TimerState).connectTimeout).toBeUndefined();
+    });
+
+    it('should close at once but notify onSelfClose only after the grace period when a DTLS transport reaches closed on its own', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 50 });
+      const closeSpy = vi.spyOn(session, 'close');
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+
+      (dtlsTransport as unknown as DtlsTransportState).setState('closed');
+
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+      expect((session as unknown as { closing: boolean }).closing).toBe(true);
+      expect(onSelfClose).not.toHaveBeenCalled();
+      expect((session as unknown as TimerState).dtlsCloseNotification?.hasRef()).toBe(false);
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Waiting 50ms for the controller to end session 1 before releasing it'));
+      await vi.waitFor(() => expect(onSelfClose).toHaveBeenCalledExactlyOnceWith(session, 'dtlsClosed'));
+      expect((session as unknown as TimerState).dtlsCloseNotification).toBeUndefined();
+    });
+
+    it('should not notify onSelfClose when the owner closes the session within the DTLS close grace period', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose });
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+
+      (dtlsTransport as unknown as DtlsTransportState).setState('closed');
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`Waiting ${WeriftWebRtcSession.DEFAULT_DTLS_CLOSE_GRACE_MS}ms for the controller to end session 1`));
+      expect((session as unknown as TimerState).dtlsCloseNotification).toBeDefined();
+
+      // The controller's EndSession, right after it closed its connection.
+      await session.close();
+
+      expect((session as unknown as TimerState).dtlsCloseNotification).toBeUndefined();
+      expect(onSelfClose).not.toHaveBeenCalled();
+    });
+
+    it('should not notify onSelfClose for a close() made by the owner', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose });
+      await session.createOffer();
+      expect((session as unknown as TimerState).connectTimeout?.hasRef()).toBe(false);
+
+      await session.close();
+
+      expect((session as unknown as TimerState).connectTimeout).toBeUndefined();
+      expect(onSelfClose).not.toHaveBeenCalled();
+    });
+
+    it('should close with answerTimeout when a local offer is not answered within the connect timeout', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 50 });
+      const closeSpy = vi.spyOn(session, 'close');
+      await session.createOffer();
+
+      await vi.waitFor(() => expect(onSelfClose).toHaveBeenCalledExactlyOnceWith(session, 'answerTimeout'));
+      await closeSpy.mock.results[0]?.value;
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close with connectTimeout when the offer/answer exchange completed but the peer connection never connected', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 1_000 });
+      const closeSpy = vi.spyOn(session, 'close');
+      const offerSdp = await session.createOffer();
+      // Answer before gathering remote candidates. setLocalDescription would wait for STUN while the timer runs.
+      const remote = new RTCPeerConnection();
+      try {
+        await remote.setRemoteDescription({ type: 'offer', sdp: offerSdp });
+        await session.applyAnswer((await remote.createAnswer()).sdp);
+      } finally {
+        await remote.close();
+      }
+
+      await vi.waitFor(() => expect(onSelfClose).toHaveBeenCalledExactlyOnceWith(session, 'connectTimeout'), { timeout: 5_000 });
+      await closeSpy.mock.results[0]?.value;
+    });
+
+    it('should close with connectTimeout when a remote offer was answered but the peer connection never connected', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, connectTimeoutMs: 1_000 });
+      const closeSpy = vi.spyOn(session, 'close');
+      await session.createAnswer(await createRemoteOfferSdp());
+
+      await vi.waitFor(() => expect(onSelfClose).toHaveBeenCalledExactlyOnceWith(session, 'connectTimeout'), { timeout: 5_000 });
+      await closeSpy.mock.results[0]?.value;
+    });
+
+    it('should stop the connect timer once the peer connection connects and not arm it again on a renegotiation', async () => {
+      const onSelfClose = vi.fn();
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 50 });
+      await session.createOffer();
+      expect((session as unknown as TimerState).connectTimeout).toBeDefined();
+
+      session.peerConnection.connectionStateChange.execute('connected');
+      expect((session as unknown as TimerState).connectTimeout).toBeUndefined();
+      await session.createOffer();
+      expect((session as unknown as TimerState).connectTimeout).toBeUndefined();
+
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(onSelfClose).not.toHaveBeenCalled();
+      await session.close();
+    });
+
+    it('should not arm the connect timer on a closing session', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false });
+      await session.close();
+
+      (session as unknown as TimerState).armConnectTimeout();
+
+      expect((session as unknown as TimerState).connectTimeout).toBeUndefined();
+    });
+
+    it('should log an error thrown by onSelfClose and still close the session', async () => {
+      const onSelfClose = vi.fn(() => {
+        throw new Error('hook failed');
+      });
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose });
+      const closeSpy = vi.spyOn(session, 'close');
+      await session.createOffer();
+      const [dtlsTransport] = session.peerConnection.dtlsTransports;
+      if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
+
+      (dtlsTransport as unknown as DtlsTransportState).setState('failed');
+
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Self-close hook failed for session 1 (dtlsFailed): hook failed'));
+      await closeSpy.mock.results[0]?.value;
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+      loggerErrorSpy.mockClear();
     });
   });
 });

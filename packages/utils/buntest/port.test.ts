@@ -82,7 +82,7 @@ describe('isPortFree()', () => {
   });
 
   it.each([0, -1, 65536, 1.5, Number.NaN])('should throw a RangeError for the invalid port %s', async (port) => {
-    expect(isPortFree(port)).rejects.toThrow(RangeError);
+    await expect(isPortFree(port)).rejects.toThrow(RangeError);
   });
 
   it.each(['tcp', 'udp4', 'udp6', 'udp', 'tcp+udp'] as const)('should return true for a free %s port', async (type) => {
@@ -190,20 +190,20 @@ describe('getFreePort()', () => {
   });
 
   it('should throw when the host cannot be bound', async () => {
-    expect(getFreePort('tcp', '192.0.2.1')).rejects.toThrow('Unable to get a free tcp port');
-    expect(getFreePort('udp4', '192.0.2.1')).rejects.toThrow('Unable to get a free udp4 port');
+    await expect(getFreePort('tcp', '192.0.2.1')).rejects.toThrow('Unable to get a free tcp port');
+    await expect(getFreePort('udp4', '192.0.2.1')).rejects.toThrow('Unable to get a free udp4 port');
   });
 
   it('should throw when no tcp port is also free on udp', async () => {
     spyOn(dgram, 'createSocket').mockImplementation(() => failingUdp('EADDRINUSE'));
-    expect(getFreePort('tcp+udp')).rejects.toThrow('Unable to get a free tcp+udp port after 100 attempts');
+    await expect(getFreePort('tcp+udp')).rejects.toThrow('Unable to get a free tcp+udp port after 100 attempts');
   });
 
   it('should throw when no udp4 port is also free on udp6', async () => {
     const createSocket = dgram.createSocket;
     spyOn(dgram, 'createSocket').mockImplementation(((options: dgram.SocketOptions) =>
       options.type === 'udp6' ? failingUdp('EADDRINUSE') : createSocket(options)) as typeof dgram.createSocket);
-    expect(getFreePort('udp')).rejects.toThrow('Unable to get a free udp port after 100 attempts');
+    await expect(getFreePort('udp')).rejects.toThrow('Unable to get a free udp port after 100 attempts');
   });
 
   it.each(['tcp+udp', 'udp'] as const)('should draw a random candidate in the dynamic range after a rejected %s candidate', async (type) => {
@@ -223,10 +223,10 @@ describe('getFreePort()', () => {
 
 describe('getFreePortRange()', () => {
   it('should throw a RangeError for an invalid size or start', async () => {
-    expect(getFreePortRange(0)).rejects.toThrow(RangeError);
-    expect(getFreePortRange(1.5)).rejects.toThrow(RangeError);
-    expect(getFreePortRange(2, 'tcp', 0)).rejects.toThrow(RangeError);
-    expect(getFreePortRange(2, 'tcp', 65536)).rejects.toThrow(RangeError);
+    await expect(getFreePortRange(0)).rejects.toThrow(RangeError);
+    await expect(getFreePortRange(1.5)).rejects.toThrow(RangeError);
+    await expect(getFreePortRange(2, 'tcp', 0)).rejects.toThrow(RangeError);
+    await expect(getFreePortRange(2, 'tcp', 65536)).rejects.toThrow(RangeError);
   });
 
   it('should return a range of consecutive free ports', async () => {
@@ -255,6 +255,6 @@ describe('getFreePortRange()', () => {
   });
 
   it('should throw when no range fits below 65536', async () => {
-    expect(getFreePortRange(2, 'tcp', 65535)).rejects.toThrow('No range of 2 free tcp ports found from 65535');
+    await expect(getFreePortRange(2, 'tcp', 65535)).rejects.toThrow('No range of 2 free tcp ports found from 65535');
   });
 });

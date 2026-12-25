@@ -160,13 +160,13 @@ describe('resolveHostname()', () => {
 
   it('resolves to an address on success', async () => {
     lookupMock.mockResolvedValue({ address: '9.8.7.6', family: 4 });
-    expect(resolveHostname('example.com')).resolves.toBe('9.8.7.6');
+    await expect(resolveHostname('example.com')).resolves.toBe('9.8.7.6');
     expect(lookupMock).toHaveBeenCalledWith('example.com', { family: 4 });
   });
 
   it('returns null on failure', async () => {
     lookupMock.mockRejectedValue(new Error('dns fail'));
-    expect(resolveHostname('does.not.exist')).resolves.toBeNull();
+    await expect(resolveHostname('does.not.exist')).resolves.toBeNull();
   });
 });
 

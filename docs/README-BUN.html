@@ -270,6 +270,79 @@ Still present in <code>oven/bun:1.4.5-slim</code>. Tracked upstream by
 Fix pending in <a href="https://github.com/oven-sh/bun/pull/33481">oven-sh/bun#33481</a> (open), which
 reads <code>username</code>, <code>homedir</code> and <code>shell</code> from the passwd database like Node does.</li>
 </ul>
+<h2 id="changes-in-bun-150">Changes in Bun 1.5.0</h2>
+<p>Checked on Bun 1.5.0 with <code>@types/bun</code> 1.5.0. See the
+<a href="https://bun.com/blog/release-notes/bun-v1.5.0">Bun v1.5.0 release notes</a>.</p>
+<ul>
+<li><p><input checked="" disabled="" type="checkbox"> <strong><code>expect(promise).rejects</code> / <code>.resolves</code> must be awaited (breaking).</strong> Up to Bun 1.4.x the
+matcher settled the promise before the next line ran, so the Bun tests wrote
+<code>expect(promise).rejects.toThrow()</code> without <code>await</code>. Since Bun 1.5.0 these matchers are
+asynchronous, as in Vitest: without <code>await</code>, the assertions on the next lines (spies, logs,
+state) run before the promise settles, and the matcher completes after the test body. On Bun
+1.5.0 this failed 62 tests. <code>@types/bun</code> 1.5.0 types these matchers as <code>Promise&lt;void&gt;</code>, so
+oxlint <code>typescript/no-floating-promises</code> reported 452 places. All of them now use
+<code>await expect(promise).rejects…</code> in an <code>async</code> test, as required by
+<a href="./.agents/rules/testing.instructions.html">.agents/rules/testing.instructions.html</a>.</p>
+</li>
+<li><p><input checked="" disabled="" type="checkbox"> <strong><code>vi</code> covers the Vitest API.</strong> Bun&#39;s <code>vi</code> went from 15 to about 45 functions, all typed in
+<code>@types/bun</code> 1.5.0: <code>mocked</code>, <code>hoisted</code>, <code>doMock</code> / <code>doUnmock</code>, <code>importActual</code> / <code>importMock</code>,
+<code>resetModules</code>, <code>waitFor</code> / <code>waitUntil</code>, <code>stubEnv</code> / <code>stubGlobal</code>, <code>setSystemTime</code>, and the
+<code>*Async</code> fake-timer functions. <code>vi.mock</code> is hoisted above the imports, as in Vitest;
+<code>mock.module</code> is still not hoisted. <code>toHaveBeenCalledOnce</code> and
+<code>toHaveBeenCalledExactlyOnceWith</code> work and are typed.</p>
+</li>
+<li><p><input checked="" disabled="" type="checkbox"> <strong>The <code>ws</code> package client behaves as in Node.</strong> It is Bun&#39;s own implementation, separate from
+the global <code>WebSocket</code>, and reports a rejected upgrade with the <code>unexpected-response</code> event or
+the error <code>Unexpected server response: 401</code>. Up to Bun 1.4.2 it reported
+<code>Expected 101 status code</code> without the HTTP status. The global <code>WebSocket</code> fails a rejected
+upgrade with <code>Expected 101 status code: 401</code>.</p>
+</li>
+<li><p><input checked="" disabled="" type="checkbox"> <strong>Coverage.</strong> The full <code>npm run test:bun:coverage</code> run reports 99.91% lines and 99.90%
+functions (Bun 1.4.4: 99.88% and 99.97%). The files below 100% functions are
+<a href="./packages/core/src/behaviors/webRtcTransportProviderServer.ts">webRtcTransportProviderServer.ts</a>,
+<a href="./packages/core/src/behaviors/weriftSession.ts">weriftSession.ts</a> and
+<a href="./packages/core/src/matterbridgeEndpoint.ts">matterbridgeEndpoint.ts</a>; their uncovered lines
+are mostly blocks marked <code>v8 ignore</code> or not reachable in the tests, the same kind listed in
+<a href="#coverage-line-reporting-since-bun-144">Coverage line reporting since Bun 1.4.4</a>.</p>
+</li>
+</ul>
+<h2 id="bun-lint-checked-on-bun-150">bun lint (checked on Bun 1.5.0)</h2>
+<p>Bun 1.5.0 adds a built-in linter, <code>bun lint</code>. It is Bun&#39;s own implementation, not oxlint: it reads
+<a href="./.oxlintrc.json">.oxlintrc.json</a> and runs 357 of its rules natively, about 5 times faster than
+<code>npm run lint</code> (0.9 s against 4 s on the whole repository). Since <code>package.json</code> has a <code>lint</code>
+script, plain <code>bun lint</code> runs that script (oxlint): use <code>bun lint --no-script</code> to run the built-in
+linter. With the same config it does not report what oxlint reports, so it cannot replace oxlint yet:</p>
+<ul>
+<li><input disabled="" type="checkbox"> <strong>No <code>jsdoc</code> rules.</strong> The 13 <code>jsdoc/*</code> rules in the config do not exist in Bun, so the JSDoc
+requirements are not checked. Without <code>--allow-unsupported</code> this is an error (exit 2).</li>
+<li><input disabled="" type="checkbox"> <strong>58 disable comments look unused.</strong> <code>npm run lint</code> reports no warnings, while
+<code>bun lint --no-script --type-aware --allow-unsupported</code> reports 58
+<code>Unused oxlint-disable directive</code> warnings (exit 1): Bun does not find the problem those
+comments disable. Keep them, oxlint still needs them. The causes:<ul>
+<li><strong>Rules off in Bun.</strong> The config turns some rules on only through <code>categories</code> and <code>plugins</code>.
+Bun keeps these off: <code>typescript/no-unsafe-enum-assignment</code> (36 comments, such as
+<code>10 as VideoCodec</code> in the tests and <code>return value;</code> in <a href="./packages/dgram/src/mdns.ts">mdns.ts</a>),
+<code>react/memo-dependencies</code> and <code>react/set-state-in-effect</code> (3 comments in the frontend). Turned
+on by name with <code>--rule</code>, <code>no-unsafe-enum-assignment</code> reports the same lines as oxlint.</li>
+<li><strong><code>no-unused-private-class-members</code> is split in two.</strong> Oxlint&#39;s rule also checks TypeScript
+<code>private</code> members (11 comments, such as the <code>debug</code> and <code>diagnostic</code> fields). In Bun
+<code>eslint/no-unused-private-class-members</code> checks only <code>#private</code> members, and
+<code>typescript/no-unused-private-class-members</code>, which checks <code>private</code> members, is off.</li>
+<li><strong><code>typescript/no-meaningless-void-operator</code> is narrower.</strong> Bun reports <code>void</code> in front of a call
+that returns nothing, but not in front of a getter read such as <code>void behavior.state</code> (6
+comments in the tests), although its own <code>bun lint --explain</code> says it should.</li>
+<li><strong><code>promise/no-multiple-resolved</code> is smarter.</strong> Oxlint reports a <code>resolve</code> in a <code>try</code> and another
+in its <code>catch</code> (2 comments in <code>frontend.express.test.ts</code>). Bun sees that the <code>catch</code> runs only
+when <code>JSON.parse</code> throws before the first <code>resolve</code>, so the promise cannot resolve twice.</li>
+</ul>
+</li>
+<li><input disabled="" type="checkbox"> <strong>One unknown rule.</strong> Bun does not know <code>typescript/no-unsafe-class-instance-assignment</code>, which
+the config turns off, and warns that it has no effect.</li>
+</ul>
+<p><code>bun fmt</code> and <code>bun check</code> give the same results as the scripts: <code>bun fmt --check --no-script</code>
+reads <a href="./.oxfmtrc.json">.oxfmtrc.json</a>, checks the same 946 files and finds them all formatted, as
+oxfmt does; <code>bun check --no-script</code> follows the project references of <a href="./tsconfig.json">tsconfig.json</a>
+like <code>tsc -b</code> and reports no type errors in 940 files across 17 projects.</p>
 <h2 id="fixed-in-bun-144">Fixed in Bun 1.4.4</h2>
 <ul>
 <li><p><input checked="" disabled="" type="checkbox"> <strong>The <code>ws</code> package client ignored top-level TLS options under Bun (up to 1.4.3).</strong> Under Node, the

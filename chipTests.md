@@ -574,7 +574,7 @@ Electrical Energy Tariff Upcoming (child of Electrical Utility Meter, endpoint 1
 
 Camera clusters:
 
-- Camera AV Stream Management (Video, Audio, Snapshot and ImageControl)
+- Camera AV Stream Management (Video, Audio, Snapshot, Privacy, ImageControl, Watermark and OnScreenDisplay)
 
 `chipTests.json` includes all 21 numbered `TC_AVSM_2_1` through `TC_AVSM_2_21` tests,
 plus `TC_AVSM_StreamReuseRangeParams` and `TC_AVSM_VideoStreamsPersistence`.
@@ -582,10 +582,16 @@ The shared `TC_AVSMTestBase.py` is a helper, not a standalone test. No AVSM YAML
 are present in the CHIP container.
 
 Run with `npm run chip:test -- --test TC_AVSM_`. The focused
-`camera-av-stream-management.pics` declares the server and the feature aliases consumed
-by the persistence tests; other capabilities are discovered from the live endpoint.
+`camera-av-stream-management.pics` declares endpoint 1601's feature map (`0xEF`), allocated stream
+lists, privacy attributes and both stream modification commands. It also keeps the `F_VDO`, `F_ADO`
+and `F_SNP` aliases used by the persistence tests. `WatermarkEnabled` and `OSDEnabled` are fields of
+the video and snapshot streams, not separate attributes.
 SDK CI mode disables interactive snapshot image verification in `TC_AVSM_2_10` (and
 that upstream mode also tolerates snapshot capture command errors).
+
+`TC_AVSM_2_1` sets `resetBefore` so Camera and AVSM runs start with empty stream lists even when
+the container still holds allocations from a previous run. The snapshot, audio and video allocation
+tests (`TC_AVSM_2_2`, `TC_AVSM_2_5` and `TC_AVSM_2_7`) each expect an empty list.
 
 `TC_AVSM_2_7` uses `--int-arg minFrameRate:20` to keep its resource-exhaustion
 check within the camera's 60 fps maximum. The default produces a 65 fps request,
@@ -595,8 +601,10 @@ WebRTC session creation increments the reference counts of its video and audio s
 ending the session decrements them. Referenced streams reject deallocation with
 `InvalidInState` (Matter 1.6 §§11.5.6.1.10, 11.5.6.3.12 and 11.5.6.7.3).
 
-`TC_AVSM_2_16` and `TC_AVSM_2_17` receive the app-pipe path, but their optional
-`SetHardPrivacyModeOn` stimulus is not implemented by the Matterbridge backchannel.
+The CHIP camera on endpoint 1601 exposes both soft privacy controls and a simulated physical switch.
+`TC_AVSM_2_16`, `TC_AVSM_2_17`, `TC_WEBRTCP_2_7` and `TC_WEBRTCP_2_13` use the app-pipe command
+`SetHardPrivacyModeOn` with a boolean `Value`. `TC_WEBRTCP_2_8` and `TC_WEBRTCP_2_14` write
+`SoftRecordingPrivacyModeEnabled` over Matter. The harness clears both persistent soft controls on reset.
 
 `TC_AVSM_2_18` through `TC_AVSM_2_21` perform actual mid-test DUT reboots via
 `request_device_reboot()`, served by the restart-flag monitor (see "Mid-test DUT reboots"
@@ -642,10 +650,11 @@ against a fresh container with the flags removed:
 - `TC_WEBRTCP_2_4`, `TC_WEBRTCP_2_30`, `TC_WEBRTCP_2_31`, `TC_WEBRTCP_2_32` — read
   `CurrentSessions` expecting 0 in step 1, and the `ProvideOffer` test before each of them
   creates sessions it never ends.
-- `TC_WEBRTCP_2_15`, `TC_WEBRTCP_2_17` — follow a resource-exhaustion test
+- `TC_WEBRTCP_2_13`, `TC_WEBRTCP_2_17` — follow a resource-exhaustion test
   (`TC_WEBRTCP_2_12`, `TC_WEBRTCP_2_16`) that deliberately fills the DUT's session capacity
   and never ends those sessions, so without a reset they fail with
   `ResourceExhausted (0x89)`.
+- `TC_WEBRTCP_2_15` — starts after the privacy cases which leave live sessions and recording privacy enabled.
 - `TC_WEBRTCP_2_16` — its own capacity-filling loop needs the full capacity free.
 
 The rest need none: a test that ends the sessions it opens (`TC_WEBRTCP_2_18` through
@@ -1032,6 +1041,19 @@ guards steps 12 and 13 on the attribute (`attribute_guard`, like steps 6, 10 and
 
 Not yet reported upstream.
 
+### `TC_AVSM_2_3.py`
+
+Step 6 sends a valid `SnapshotStreamModify` request. For a software-encoded snapshot, upstream expects
+`INVALID_IN_STATE` and also accepts an unexpected success. Matter 1.6.1 Application Cluster § 11.2.8.11.4
+requires `DYNAMIC_CONSTRAINT_ERROR` when `RequiresHardwareEncoder` is false on the matching
+`SnapshotCapabilities` entry. The patch updates the step 6 description and assertion and rejects unexpected
+success. The hardware-encoder case is unchanged.
+
+Step 3 is deliberately unpatched: omitting both `WatermarkEnabled` and `OSDEnabled` violates the `.c+`
+choice in § 11.2.8.11. The server rejects the request with `INVALID_COMMAND` before checking the encoder.
+
+Not yet reported upstream.
+
 ### `TC_AVSM_StreamReuseRangeParams.py`
 
 Step 6 allocates a snapshot stream whose resolution range is contained in the stream allocated in step 4, and
@@ -1056,6 +1078,9 @@ Not yet reported upstream.
 The SmokeCOAlarm `.pics` files set `PICS_SDK_CI_ONLY=1` so that the self-test of `TC_SMOKECO_2_2.py`,
 `TC_SMOKECO_2_3.py` and `TC_SMOKECO_2_4.py` is started through the app-pipe `LongPress` command (handled in
 `chipTests.ts` by running `SelfTestRequest`) instead of a manual operator step; those entries pass `--app-pipe`.
+
+`TC_SMOKECO_2_7.py` really unmounts and mounts only endpoint 709, the one exposing the optional `Unmounted` attribute,
+through the app-pipe command `SetUnmounted` with `Unmounted` set to 1 or 0. On 7091 and 7092 it passes without checking it.
 
 # Known Issues
 

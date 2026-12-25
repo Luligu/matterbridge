@@ -148,7 +148,7 @@ describe('MatterbridgeTimeSynchronizationServer', () => {
   });
 
   test('should not accept SetUTCTime', async () => {
-    expect(withTimeSync((timeSync) => timeSync.setUtcTime({ utcTime: nowUs(), granularity: TimeSynchronization.Granularity.SecondsGranularity }))).rejects.toThrow(
+    await expect(withTimeSync((timeSync) => timeSync.setUtcTime({ utcTime: nowUs(), granularity: TimeSynchronization.Granularity.SecondsGranularity }))).rejects.toThrow(
       TimeSynchronization.TimeNotAcceptedError,
     );
     expect(loggerInfoSpy).toHaveBeenCalledWith(
