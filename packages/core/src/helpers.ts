@@ -41,6 +41,7 @@ import { logModuleLoaded } from '@matterbridge/utils/loader';
 
 // matterbridge
 import type { Matterbridge } from './matterbridge.js';
+import { truncateUtf8 } from './matterNodeHelpers.js';
 
 logModuleLoaded('MatterbridgeHelpers');
 
@@ -88,7 +89,7 @@ export async function addVirtualDevice(
       vendorId: VendorId(0xfff1),
       vendorName: 'Matterbridge',
       productName: 'Matterbridge Virtual Device',
-      nodeLabel: name.slice(0, 32),
+      nodeLabel: truncateUtf8(name, 32),
       softwareVersion: 20000,
       softwareVersionString: '2.0.0',
     },

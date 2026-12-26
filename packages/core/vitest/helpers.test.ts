@@ -94,6 +94,12 @@ describe('Matterbridge ' + NAME, () => {
     expect(aggregator.parts.size).toBe(1);
   });
 
+  test('should limit the node label of a virtual device to its UTF-8 byte length when it has multibyte characters', async () => {
+    const virtualDevice = await addVirtualDevice(aggregator, '거실 화장실 온습도 센서', 'light', async () => {});
+    expect(virtualDevice.stateOf(BridgedDeviceBasicInformationServer).nodeLabel).toBe('거실 화장실 온습도 센');
+    await virtualDevice.delete();
+  });
+
   test('send command to the virtual device', async () => {
     expect(device).toBeDefined();
     expect(device.lifecycle.isReady).toBeTruthy();

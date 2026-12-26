@@ -199,6 +199,7 @@ import {
   updateAttribute,
 } from './matterbridgeEndpointHelpers.js';
 import type { MatterbridgeEndpointOptions, SerializedMatterbridgeEndpoint, SubscribeCommandListener } from './matterbridgeEndpointTypes.js';
+import { truncateUtf8 } from './matterNodeHelpers.js';
 
 logModuleLoaded('MatterbridgeEndpoint');
 
@@ -2571,12 +2572,12 @@ export class MatterbridgeEndpoint extends Endpoint {
       }),
       {
         vendorId: VendorId(vendorId),
-        vendorName: vendorName.slice(0, 32),
-        productName: productName.slice(0, 32),
-        productLabel: productLabel.replace(vendorName, '').trim().slice(0, 64),
+        vendorName: truncateUtf8(vendorName, 32),
+        productName: truncateUtf8(productName, 32),
+        productLabel: truncateUtf8(productLabel.replace(vendorName, '').trim(), 64),
         productUrl: isValidString(productUrl, 8, 256) && productUrl.startsWith('https://') ? productUrl : 'https://matterbridge.io',
-        nodeLabel: deviceName.slice(0, 32),
-        serialNumber: serialNumber.slice(0, 32),
+        nodeLabel: truncateUtf8(deviceName, 32),
+        serialNumber: truncateUtf8(serialNumber, 32),
         uniqueId: this.uniqueId.slice(0, 32),
         softwareVersion: isValidInteger(softwareVersion, 0, UINT32_MAX) ? softwareVersion : 1,
         softwareVersionString: isValidString(softwareVersionString, 1, 64) ? softwareVersionString : '1.0.0',
