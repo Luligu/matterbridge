@@ -59,6 +59,8 @@ import { isSoftwareUpdateBoot, MatterbridgeServer } from './matterbridgeServer.j
  * MATTERBRIDGE_CHIP_TEST enables managed transitions and bypasses both plugin callbacks.
  *
  * When ColorMode changes, its value must be copied to EnhancedColorMode (Matter 1.6.1 Application Cluster § 3.2.7.13).
+ * matter.js 0.18.2 copies it for its own commands. This class repairs a stored mismatch at startup and copies it with a reaction for every
+ * other change, except an EnhancedColorMode of 3 (EnhancedCurrentHueAndCurrentSaturation) that a ColorMode of 0 must not overwrite.
  * For commands that initiate movement, matter.js 0.18.2 handles the modes as follows:
  * - MoveToHue, MoveHue, StepHue and MoveToHueAndSaturation select 0 for both modes. Even when ColorMode
  *   stays at 0, matter.js switches EnhancedColorMode from 3 to 0 and derives CurrentHue from EnhancedCurrentHue
@@ -316,6 +318,9 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
    * the "colorTempPhysicalMinMireds to colorTempPhysicalMaxMireds" constraint, validated right after initialize(),
    * fails the whole endpoint (Luligu/matterbridge-hass#257).
    *
+   * Also copies the restored ColorMode to EnhancedColorMode. Both are non-volatile, so a mismatch stored by a version
+   * that did not copy it would otherwise last until the next ColorMode change.
+   *
    * @returns {MaybePromise} The result of the base class initialization.
    */
   override initialize(): MaybePromise {
@@ -336,7 +341,42 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
         this.state.colorTemperatureMireds = targetMireds;
       }
     }
+    // Matter 1.6.1 Application Cluster § 3.2.7.13: Repair a restored EnhancedColorMode that does not match the restored ColorMode.
+    this.#handleColorModeChanging(this.state.colorMode);
+    // Matter 1.6.1 Application Cluster § 3.2.7.13: Copy ColorMode changes to EnhancedColorMode before commit so both attributes commit atomically.
+    // oxlint-disable-next-line typescript/unbound-method
+    this.reactTo(this.events.colorMode$Changing, this.#handleColorModeChanging);
     return result;
+  }
+
+  /**
+   * Copies a ColorMode change to EnhancedColorMode, which Matter 1.6.1 Application Cluster § 3.2.7.13 requires to
+   * follow it.
+   *
+   * matter.js 0.18.2 copies it only inside its own commands (#switchColorModeTo). This handler copies a color mode written
+   * straight to the state — a plugin reporting its mode with setAttribute()/updateAttribute() — and initialize() calls it
+   * once to repair the restored values. ColorMode is read-only to controllers (Matter 1.6.1 Application Cluster § 3.2.7.10).
+   *
+   * ColorMode 0 (CurrentHueAndCurrentSaturation) is shared by the two hue modes and an enhanced hue command selects
+   * EnhancedColorMode 3 (EnhancedCurrentHueAndCurrentSaturation) with ColorMode 0, so a ColorMode of 0 leaves an
+   * EnhancedColorMode of 3 untouched. The colorMode$Changing reactor runs during pre-commit (at the end of the
+   * transaction), after an enhanced hue command has already settled EnhancedColorMode on 3, and updates
+   * EnhancedColorMode in the same transaction so storage, subscriptions, and colorMode$Changed observers see both
+   * attributes updated atomically.
+   *
+   * @param {ColorControl.ColorMode} colorMode - The new ColorMode value, or the restored one at startup.
+   */
+  #handleColorModeChanging(colorMode: ColorControl.ColorMode): void {
+    const enhancedColorMode = colorMode as unknown as ColorControl.EnhancedColorMode;
+    // Matter 1.6.1 Application Cluster § 3.2.7.13: ColorMode 0 (CurrentHueAndCurrentSaturation) is shared with EnhancedColorMode 3 (EnhancedCurrentHueAndCurrentSaturation), so keep 3 when it is already active.
+    if (
+      colorMode === ColorControl.ColorMode.CurrentHueAndCurrentSaturation &&
+      this.state.enhancedColorMode === ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation
+    )
+      return;
+    if (this.state.enhancedColorMode === enhancedColorMode) return;
+    // Matter 1.6.1 Application Cluster § 3.2.7.13: If the ColorMode attribute is changed, its new value SHALL be copied to the EnhancedColorMode attribute.
+    this.state.enhancedColorMode = enhancedColorMode;
   }
 
   /**

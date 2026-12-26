@@ -533,7 +533,11 @@ the restart, and the controller could never deallocate that stream (<code>INVALI
 Matterbridge then reuses an allocated stream with the same stream usage, or the first allocated one. It allocates a new
 one, with the same range as the default stream 0, only when none exists.</li>
 </ul>
-<p>The plugin <code>videoResolution</code> setting decides what happens next:</p>
+<p>Stream selection follows the endpoint&#39;s Camera AV Stream Management features. Cameras can select video and audio.
+<code>Intercom</code> and <code>AudioDoorbell</code> select audio only. Both enforce hard privacy and keep the audio stream in use until
+the last session releases it. An explicit request for an unsupported stream type fails with <code>INVALID_IN_STATE</code>.
+When the remote SDP offers both media types, the answer marks any unselected media section inactive.</p>
+<p>For video streams, the plugin <code>videoResolution</code> setting decides what happens next:</p>
 <table>
 <thead>
 <tr>
