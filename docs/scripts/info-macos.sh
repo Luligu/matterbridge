@@ -7,7 +7,8 @@
 #   curl -4 -fsSL https://matterbridge.io/scripts/info-macos.sh | bash
 #
 # The runtime lines are selected from the commands actually present, so the same script covers
-# hosts that ship Node.js only, Bun only, and both.
+# hosts that ship Node.js only, Bun only, and both. CPU temperature is shown when macmon
+# (brew install macmon) or osx-cpu-temp is installed.
 #
 
 set -euo pipefail
@@ -85,8 +86,24 @@ echo "🌐 IPv6: ${IPV6:-none}"
 GATEWAY=$(route -n get default 2>/dev/null | awk '/gateway:/ { print $2; exit }' || true)
 echo "🚪 Gateway: ${GATEWAY:-unavailable}"
 
-# CPU temperature, if available (no /sys on macOS, so it is reported as unavailable)
-echo "🌡️ CPU Temp: unavailable"
+# CPU temperature: macOS has no /sys, so it is read from macmon (Apple Silicon, sudoless) or
+# osx-cpu-temp when either is installed; otherwise it is reported as unavailable.
+CPU_TEMP=""
+GPU_TEMP=""
+if command -v macmon >/dev/null 2>&1; then
+  MACMON_JSON=$(macmon pipe -s 1 -i 100 2>/dev/null || true)
+  CPU_TEMP=$(printf '%s\n' "$MACMON_JSON" | awk 'match($0, /"cpu_temp_avg": *[0-9][0-9.]*/) { s = substr($0, RSTART, RLENGTH); sub(/.*: */, "", s); printf "%.1f", s; exit }')
+  GPU_TEMP=$(printf '%s\n' "$MACMON_JSON" | awk 'match($0, /"gpu_temp_avg": *[0-9][0-9.]*/) { s = substr($0, RSTART, RLENGTH); sub(/.*: */, "", s); printf "%.1f", s; exit }')
+fi
+if [ -z "$CPU_TEMP" ] && command -v osx-cpu-temp >/dev/null 2>&1; then
+  CPU_TEMP=$(osx-cpu-temp 2>/dev/null | awk 'match($0, /[0-9]+(\.[0-9]+)?/) { s = substr($0, RSTART, RLENGTH); printf "%.1f", s; exit }' || true)
+fi
+if [ -n "$CPU_TEMP" ]; then
+  echo "🌡️ CPU Temp: ${CPU_TEMP}°C"
+else
+  echo "🌡️ CPU Temp: unavailable"
+fi
+[ -z "$GPU_TEMP" ] || echo "🌡️ GPU Temp: ${GPU_TEMP}°C"
 
 # Bun-based installs ship a "node" (and sometimes "npm") shim that forwards to bun, so the presence
 # of the command is not enough: accept it only when it answers with a real version string.
