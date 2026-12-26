@@ -108,7 +108,7 @@ import type { MeasurementAccuracy, Semtag } from '@matter/types/globals';
 // @matterbridge
 import { inspectError } from '@matterbridge/utils/error';
 import { logModuleLoaded } from '@matterbridge/utils/loader';
-import { isValidInteger, isValidNumber, isValidObject, isValidString } from '@matterbridge/utils/validate';
+import { isValidInteger, isValidNumber, isValidObject, isValidStringUtf8 } from '@matterbridge/utils/validate';
 // AnsiLogger module
 import { AnsiLogger, CYAN, db, debugStringify, hk, LogLevel, or, TimestampFormat, YELLOW, zb } from 'node-ansi-logger';
 
@@ -2575,14 +2575,14 @@ export class MatterbridgeEndpoint extends Endpoint {
         vendorName: truncateUtf8(vendorName, 32),
         productName: truncateUtf8(productName, 32),
         productLabel: truncateUtf8(productLabel.replace(vendorName, '').trim(), 64),
-        productUrl: isValidString(productUrl, 8, 256) && productUrl.startsWith('https://') ? productUrl : 'https://matterbridge.io',
+        productUrl: isValidStringUtf8(productUrl, 8, 256) && productUrl.startsWith('https://') ? productUrl : 'https://matterbridge.io',
         nodeLabel: truncateUtf8(deviceName, 32),
         serialNumber: truncateUtf8(serialNumber, 32),
         uniqueId: this.uniqueId.slice(0, 32),
         softwareVersion: isValidInteger(softwareVersion, 0, UINT32_MAX) ? softwareVersion : 1,
-        softwareVersionString: isValidString(softwareVersionString, 1, 64) ? softwareVersionString : '1.0.0',
+        softwareVersionString: isValidStringUtf8(softwareVersionString, 1, 64) ? softwareVersionString : '1.0.0',
         hardwareVersion: isValidInteger(hardwareVersion, 0, UINT16_MAX) ? hardwareVersion : 1,
-        hardwareVersionString: isValidString(hardwareVersionString, 1, 64) ? hardwareVersionString : '1.0.0',
+        hardwareVersionString: isValidStringUtf8(hardwareVersionString, 1, 64) ? hardwareVersionString : '1.0.0',
         configurationVersion: isValidInteger(configurationVersion, 1, UINT32_MAX) ? configurationVersion : 1,
         reachable: true,
         ...(isValidInteger(productId, 0, UINT16_MAX) ? { productId } : {}),

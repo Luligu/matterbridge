@@ -78,7 +78,7 @@ import { getErrorMessage, inspectError, logError } from '@matterbridge/utils/err
 import { formatBytes, formatPercent, formatUptime } from '@matterbridge/utils/format';
 import { logModuleLoaded } from '@matterbridge/utils/loader';
 import { excludedInterfaceNamePattern } from '@matterbridge/utils/network';
-import { isValidInteger, isValidNumber, isValidObject, isValidString, parseVersionString } from '@matterbridge/utils/validate';
+import { isValidInteger, isValidNumber, isValidObject, isValidString, isValidStringUtf8, parseVersionString } from '@matterbridge/utils/validate';
 import { fireAndForget, wait } from '@matterbridge/utils/wait';
 // AnsiLogger module
 import {
@@ -2767,14 +2767,14 @@ export class Matterbridge extends EventEmitter<MatterbridgeEvents> {
     await setIfDifferent('productId', productId);
     await setIfDifferent('productName', truncateUtf8(productName, 32));
     await setIfDifferent('productLabel', truncateUtf8(productLabel.replace(vendorName, '').trim(), 64));
-    await setIfDifferent('productUrl', isValidString(productUrl, 8, 256) && productUrl.startsWith('https://') ? productUrl : 'https://matterbridge.io');
+    await setIfDifferent('productUrl', isValidStringUtf8(productUrl, 8, 256) && productUrl.startsWith('https://') ? productUrl : 'https://matterbridge.io');
     await setIfDifferent('nodeLabel', truncateUtf8(deviceName, 32));
-    await setIfDifferent('serialNumber', await storageContext.get('serialNumber', serialNumber ? truncateUtf8(serialNumber, 32) : 'SN' + random));
-    await setIfDifferent('uniqueId', await storageContext.get('uniqueId', uniqueId ? truncateUtf8(uniqueId, 32) : 'UI' + random));
+    await setIfDifferent('serialNumber', truncateUtf8(await storageContext.get('serialNumber', serialNumber?.length ? serialNumber : 'SN' + random), 32));
+    await setIfDifferent('uniqueId', truncateUtf8(await storageContext.get('uniqueId', uniqueId?.length ? uniqueId : 'UI' + random), 32));
     await setIfDifferent('softwareVersion', isValidInteger(softwareVersion, 0, UINT32_MAX) ? softwareVersion : 1);
-    await setIfDifferent('softwareVersionString', isValidString(softwareVersionString, 1, 64) ? softwareVersionString : '1.0.0');
+    await setIfDifferent('softwareVersionString', isValidStringUtf8(softwareVersionString, 1, 64) ? softwareVersionString : '1.0.0');
     await setIfDifferent('hardwareVersion', isValidInteger(hardwareVersion, 0, UINT16_MAX) ? hardwareVersion : 1);
-    await setIfDifferent('hardwareVersionString', isValidString(hardwareVersionString, 1, 64) ? hardwareVersionString : '1.0.0');
+    await setIfDifferent('hardwareVersionString', isValidStringUtf8(hardwareVersionString, 1, 64) ? hardwareVersionString : '1.0.0');
     await setIfDifferent('configurationVersion', isValidInteger(configurationVersion, 1, UINT32_MAX) ? configurationVersion : 1);
 
     this.log.debug(`Created server node storage context "${storeId}.persist" for ${storeId}:`);

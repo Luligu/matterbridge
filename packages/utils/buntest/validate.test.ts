@@ -19,6 +19,7 @@ import {
   isValidPromise,
   isValidRegExp,
   isValidString,
+  isValidStringUtf8,
   isValidUndefined,
   parseVersionString,
 } from '../src/validate.js';
@@ -135,6 +136,15 @@ describe('Validation Functions', () => {
       expect(isValidString('a', 2)).toBe(false);
       expect(isValidString('longer', undefined, 5)).toBe(false);
     });
+  });
+
+  test('isValidStringUtf8 should check inclusive UTF-8 byte limits', () => {
+    expect(isValidStringUtf8(null)).toBe(false);
+    expect(isValidStringUtf8('')).toBe(true);
+    expect(isValidStringUtf8('', 1)).toBe(false);
+    expect(isValidStringUtf8('é', 2, 2)).toBe(true);
+    expect(isValidStringUtf8('😀'.repeat(8), 1, 32)).toBe(true);
+    expect(isValidStringUtf8('거실 화장실 온습도 센서', undefined, 32)).toBe(false);
   });
 
   describe('isValidRegExp', () => {

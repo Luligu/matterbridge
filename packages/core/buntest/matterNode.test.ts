@@ -15,6 +15,7 @@ import path from 'node:path';
 
 import { StorageContext } from '@matter/general';
 import { BasicInformationServer } from '@matter/node/behaviors/basic-information';
+import { BridgedDeviceBasicInformationServer } from '@matter/node/behaviors/bridged-device-basic-information';
 import { PowerSourceServer } from '@matter/node/behaviors/power-source';
 import { TimeSynchronizationClient } from '@matter/node/behaviors/time-synchronization';
 import { Identify, PowerSource, PressureMeasurement, RelativeHumidityMeasurement, TemperatureMeasurement } from '@matter/types/clusters';
@@ -370,6 +371,9 @@ describe('MatterNode', () => {
   });
 
   test('should limit the server node strings to their UTF-8 byte length when they have multibyte characters', async () => {
+    const existing = matter.matterStorageManager?.createContext('matterbridge');
+    await existing?.set('serialNumber', '다'.repeat(11));
+    await existing?.set('uniqueId', '라'.repeat(11));
     const context = await matter.createServerNodeContext(
       'MultibyteStrings',
       '거실 화장실 온습도 센서', // 13 characters, 33 bytes
@@ -381,15 +385,21 @@ describe('MatterNode', () => {
       undefined,
       undefined,
       1,
-      '1.0.0',
+      '사'.repeat(22), // 66 bytes
       1,
-      '1.0.0',
+      '아'.repeat(22), // 66 bytes
       '마'.repeat(22),
+      'https://matterbridge.io/' + '자'.repeat(80), // 264 bytes
     );
     expect(await context.get('nodeLabel')).toBe('거실 화장실 온습도 센');
     expect(await context.get('vendorName')).toBe('가'.repeat(10));
     expect(await context.get('productName')).toBe('나'.repeat(10));
+    expect(await context.get('serialNumber')).toBe('다'.repeat(10));
+    expect(await context.get('uniqueId')).toBe('라'.repeat(10));
+    expect(await context.get('softwareVersionString')).toBe('1.0.0');
+    expect(await context.get('hardwareVersionString')).toBe('1.0.0');
     expect(await context.get('productLabel')).toBe('마'.repeat(21));
+    expect(await context.get('productUrl')).toBe('https://matterbridge.io');
   });
 
   test('should validate commissioning and Basic Information values before creating a Matter node', async () => {
@@ -750,6 +760,13 @@ describe('MatterNode', () => {
     expect(await matter.addVirtualEndpoint('matterbridge-mock1', 'Virtual device', 'switch', async () => {})).toBe(false);
     expect(deviceManager.length).toBe(0);
     expect(loggerErrorSpy).toHaveBeenCalledWith(`Virtual device ${plg}matterbridge-mock1${er}:${dev}Virtual device${er} already registered. Please use a different name.`);
+
+    // Preserve the legacy 32-character endpoint ID (and strip dots past character 32)
+    const longVirtualName = 'Virtual device with a name longer than 32.0';
+    expect(await matter.addVirtualEndpoint('matterbridge-mock1', longVirtualName, 'light', async () => {})).toBe(true);
+    expect(matter.aggregatorNode?.parts.get(longVirtualName.slice(0, 32).replaceAll(' ', '') + ':light')?.stateOf(BridgedDeviceBasicInformationServer).nodeLabel).toBe(
+      longVirtualName.slice(0, 32),
+    );
 
     expect(await matter.pluginManager.remove('./packages/core/src/mock/plugin1')).not.toBeNull();
     expect(await matter.pluginManager.remove('./packages/core/src/mock/plugin4')).not.toBeNull();

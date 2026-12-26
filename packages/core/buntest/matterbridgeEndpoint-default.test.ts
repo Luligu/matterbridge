@@ -338,7 +338,19 @@ describe('Matterbridge ' + NAME, () => {
   test('should limit the bridged device strings to their UTF-8 byte length when they have multibyte characters', async () => {
     const deviceName = '거실 화장실 온습도 센서'; // 13 characters, 33 bytes
     const device = new MatterbridgeEndpoint(onOffLight, { id: 'OnOffLight11-utf8' });
-    device.createDefaultBridgedDeviceBasicInformationClusterServer(deviceName, '가'.repeat(11), 0xfff1, '나'.repeat(11), '다'.repeat(11), 1, '1.0.0', 1, '1.0.0', '라'.repeat(22));
+    device.createDefaultBridgedDeviceBasicInformationClusterServer(
+      deviceName,
+      '가'.repeat(11),
+      0xfff1,
+      '나'.repeat(11),
+      '다'.repeat(11),
+      1,
+      '마'.repeat(22), // 66 bytes
+      1,
+      '바'.repeat(22), // 66 bytes
+      '라'.repeat(22),
+      'https://matterbridge.io/' + '사'.repeat(80), // 264 bytes
+    );
     expect(device.deviceName).toBe(deviceName);
 
     await add(device);
@@ -346,7 +358,10 @@ describe('Matterbridge ' + NAME, () => {
     expect(device.getAttribute(BridgedDeviceBasicInformation.id, 'serialNumber')).toBe('가'.repeat(10));
     expect(device.getAttribute(BridgedDeviceBasicInformation.id, 'vendorName')).toBe('나'.repeat(10));
     expect(device.getAttribute(BridgedDeviceBasicInformation.id, 'productName')).toBe('다'.repeat(10));
+    expect(device.getAttribute(BridgedDeviceBasicInformation.id, 'softwareVersionString')).toBe('1.0.0');
+    expect(device.getAttribute(BridgedDeviceBasicInformation.id, 'hardwareVersionString')).toBe('1.0.0');
     expect(device.getAttribute(BridgedDeviceBasicInformation.id, 'productLabel')).toBe('라'.repeat(21));
+    expect(device.getAttribute(BridgedDeviceBasicInformation.id, 'productUrl')).toBe('https://matterbridge.io');
   });
 
   test('createDefaultBridgedDeviceBasicInformationClusterServer with a valid productId', async () => {
