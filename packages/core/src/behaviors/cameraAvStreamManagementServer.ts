@@ -145,7 +145,6 @@ const MatterbridgeCameraAvStreamManagementServerBase = CameraAvStreamManagementS
   CameraAvStreamManagement.Feature.Video,
   CameraAvStreamManagement.Feature.Audio,
   CameraAvStreamManagement.Feature.Snapshot,
-  CameraAvStreamManagement.Feature.ImageControl,
   CameraAvStreamManagement.Feature.Privacy,
   CameraAvStreamManagement.Feature.Watermark,
   CameraAvStreamManagement.Feature.OnScreenDisplay,
@@ -956,6 +955,8 @@ export interface CameraAvStreamManagementClusterOptions {
   nightVision?: boolean;
   /** Advertise local storage recording controls (STOR). Default: false. */
   storage?: boolean;
+  /** Advertise image control (ICTL) attributes: image rotation, horizontal and vertical flip. Default: false. */
+  imageControl?: boolean;
   /** Initial physical privacy state, omitted when no switch is present. */
   hardPrivacyModeOn?: boolean;
   /** Indicates whether the status light is enabled. Default: true */
@@ -991,7 +992,7 @@ export interface CameraAvStreamManagementClusterOptions {
 }
 
 /**
- * Creates a Camera server with optional privacy, watermark and on-screen display controls.
+ * Creates a Camera server with optional privacy, watermark, on-screen display, night vision, local storage and image control features.
  *
  * @param {MatterbridgeEndpoint} endpoint - The endpoint to create the CameraAvStreamManagement cluster server on.
  * @param {CameraAvStreamManagementClusterOptions} options - The initial state of the CameraAvStreamManagement cluster server.
@@ -1004,6 +1005,7 @@ export function createDefaultCameraAvStreamManagementClusterServer(endpoint: Mat
     osd = true,
     nightVision = false,
     storage = false,
+    imageControl = false,
     hardPrivacyModeOn,
     statusLightEnabled = true,
     statusLightBrightness = ThreeLevelAuto.Auto,
@@ -1022,6 +1024,11 @@ export function createDefaultCameraAvStreamManagementClusterServer(endpoint: Mat
       localVideoRecordingEnabled: true,
       localSnapshotRecordingEnabled: true,
     }),
+    ...(imageControl && {
+      imageRotation: 0,
+      imageFlipVertical: false,
+      imageFlipHorizontal: false,
+    }),
     statusLightEnabled,
     statusLightBrightness,
     allocatedVideoStreams: [],
@@ -1032,21 +1039,18 @@ export function createDefaultCameraAvStreamManagementClusterServer(endpoint: Mat
     microphoneMaxLevel: 254,
     microphoneMinLevel: 0,
     microphoneAgcEnabled: false,
-    imageRotation: 0,
-    imageFlipVertical: false,
-    imageFlipHorizontal: false,
   };
   endpoint.behaviors.require(
     MatterbridgeCameraAvStreamManagementServer.with(
       CameraAvStreamManagement.Feature.Video,
       CameraAvStreamManagement.Feature.Audio,
       CameraAvStreamManagement.Feature.Snapshot,
-      CameraAvStreamManagement.Feature.ImageControl,
       ...(privacy ? [CameraAvStreamManagement.Feature.Privacy] : []),
       ...(watermark ? [CameraAvStreamManagement.Feature.Watermark] : []),
       ...(osd ? [CameraAvStreamManagement.Feature.OnScreenDisplay] : []),
       ...(nightVision ? [CameraAvStreamManagement.Feature.NightVision] : []),
       ...(storage ? [CameraAvStreamManagement.Feature.LocalStorage] : []),
+      ...(imageControl ? [CameraAvStreamManagement.Feature.ImageControl] : []),
     ),
     state,
   );

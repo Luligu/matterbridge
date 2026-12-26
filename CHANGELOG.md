@@ -38,6 +38,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Changed
 
+- [camera]: Make rotation and flip controls opt-in with `imageControl` (default `false`) on Camera, VideoDoorbell and FloodlightCamera. Demo cameras 1601 and 16011 opt in.
 - [matterbridge]: Bump `marked` to v.18.4.4.
 - [matterbridge]: Bump `oxlint` to v.1.99.0.
 - [matterbridge]: Bump `oxfmt` to v.0.84.0.
