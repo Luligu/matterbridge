@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Install Node.js (from the official tarball) and Bun on a Debian/Ubuntu container.
+# Install Node.js (from the official tarball) and Bun on a Debian container.
 #
 # Usage inside a container (runs as root):
 #   curl -4 -fsSL https://matterbridge.io/scripts/install-debian.sh | bash
@@ -23,21 +23,17 @@
 #
 # Run from the repository root: local script as entrypoint, interactive shell afterwards.
 #   docker run -it --pull always --hostname debian --name debian --network host -v "${PWD}/docs/scripts:/scripts:ro" --entrypoint bash debian:latest /scripts/install-debian.sh bash
-#   docker run -it --pull always --hostname ubuntu --name ubuntu --network host -v "${PWD}/docs/scripts:/scripts:ro" --entrypoint bash ubuntu:latest /scripts/install-debian.sh bash
 #
 # Restart that container later: the stamp is still there, so only the shell starts.
 #   docker start -ai debian
-#   docker start -ai ubuntu
 #
 # Same, script fetched from the network (the base image has no curl yet). The stamp check guards
 # the prelude as well, so a restart skips apt-get and curl; "_" stands in for $0, which leaves the
 # trailing arguments as "$@" for the final exec:
 #   docker run -it --pull always --hostname debian --name debian --network host --entrypoint bash debian:latest -c 'if [ ! -e /var/lib/matterbridge-install.done ]; then apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && curl -4 -fsSL https://matterbridge.io/scripts/install-debian.sh | bash || exit 1; fi; exec "$@"' _ bash
-#   docker run -it --pull always --hostname ubuntu --name ubuntu --network host --entrypoint bash ubuntu:latest -c 'if [ ! -e /var/lib/matterbridge-install.done ]; then apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && curl -4 -fsSL https://matterbridge.io/scripts/install-debian.sh | bash || exit 1; fi; exec "$@"' _ bash
 #
 # Re-enter the running container with an interactive Bash shell:
 #   docker exec -it debian bash
-#   docker exec -it ubuntu bash
 #
 # Drop the trailing command argument (and -it) to run the script and exit.
 #
@@ -118,7 +114,7 @@ else
   BUN_PROFILE_EXPORT="export BUN_INSTALL='$(printf '%s' "$BUN_INSTALL" | sed "s/'/'\\\\''/g")'"
   if ! grep -Fqx "$BUN_PROFILE_EXPORT" "$HOME/.bashrc" 2>/dev/null; then
     {
-      printf '\n# Bun environment for Debian/Ubuntu interactive Bash shells\n%s\n' "$BUN_PROFILE_EXPORT"
+      printf '\n# Bun environment for Debian interactive Bash shells\n%s\n' "$BUN_PROFILE_EXPORT"
       cat <<'EOF'
 case ":$PATH:" in
   *":$BUN_INSTALL/bin:"*) ;;
