@@ -15,11 +15,14 @@ set -euo pipefail
 OS_NAME=$(sw_vers -productName 2>/dev/null || echo 'unknown')
 OS_VERSION=$(sw_vers -productVersion 2>/dev/null || echo 'unknown')
 OS_BUILD=$(sw_vers -buildVersion 2>/dev/null || echo 'unknown')
+CHIP=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true)
+MODEL=$(sysctl -n hw.model 2>/dev/null || true)
 echo "🖥️ OS: $OS_NAME $OS_VERSION (Build $OS_BUILD)"
 echo "🧱 Architecture: $(uname -m)"
 echo "🧩 Kernel: Darwin $(uname -r)"
+echo "⚙️ Chip: ${CHIP:-unknown}${MODEL:+ ($MODEL)}"
 echo "👤 User: $(whoami)"
-echo "🏷️ Hostname: $(hostname)"
+echo "🏷️ Hostname: $(hostname -s)"
 echo "📅 Date: $(date)"
 
 # macOS "uptime" has no "-p" flag, so uptime is computed from the boot time.
@@ -113,6 +116,14 @@ if command -v bun >/dev/null 2>&1; then
   echo "📦 Bun global prefix: $BUN_ROOT/install/global/node_modules"
 fi
 
+# Homebrew is the usual package manager on a macOS host, so it is reported when installed.
+if command -v brew >/dev/null 2>&1; then
+  BREW_VERSION=$(brew --version 2>/dev/null | head -1 | awk '{print $2}' || true)
+  echo "🍺 Homebrew version: ${BREW_VERSION:-unknown}"
+else
+  echo "🍺 Homebrew: not installed"
+fi
+
 # The Docker CLI is only present when it is installed on the host, so the version line is printed
 # from the command output and falls back to a "not installed" note.
 if DOCKER_VER="$(docker -v 2>/dev/null)"; then
@@ -130,4 +141,20 @@ if DOCKER_VER="$(docker -v 2>/dev/null)"; then
   fi
 else
   echo "🐳 Docker: not installed"
+fi
+
+# Tailscale and native Matterbridge are reported only when they are installed on the host.
+if [ -d /Applications/Tailscale.app ] || command -v tailscale >/dev/null 2>&1; then
+  if pgrep -f 'Tailscale.app/Contents/MacOS/Tailscale|tailscaled' >/dev/null 2>&1; then
+    echo "🌍 Tailscale: running"
+  else
+    echo "🌍 Tailscale: not running"
+  fi
+fi
+if command -v matterbridge >/dev/null 2>&1; then
+  if pgrep -f 'matterbridge --homedir' >/dev/null 2>&1; then
+    echo "🏠 Native Matterbridge: running"
+  else
+    echo "🏠 Native Matterbridge: not running"
+  fi
 fi
