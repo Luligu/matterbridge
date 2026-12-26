@@ -4,15 +4,14 @@
  * @author Luca Liguori
  */
 
-// These tests raise the suite timeout because werift always gathers ICE against stun.l.google.com, even when
-// iceServers is set to []; a dropped STUN response stalls an offer/answer for werift's full 5s gathering timeout.
-// See https://github.com/shinyoshiaki/werift-webrtc/issues/691
+// Tests mock werift's RTCPeerConnection to skip the default public STUN server (stun.l.google.com:19302) and reuse the
+// process DTLS certificate so offers/answers finish in ~1ms instead of stalling on network I/O or 5s STUN timeouts.
 
 const NAME = 'WebRtcTransportProviderServerBehavior';
 const MATTER_PORT = 6005;
 const MATTER_CREATE_ONLY = true;
 
-import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 
 import { ClientNode, Node } from '@matter/main';
 import { WebRtcTransportRequestorClient } from '@matter/node/behaviors/web-rtc-transport-requestor';
@@ -52,19 +51,48 @@ import { bridgedNode, camera } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
 import { internalFor } from '../../src/matterbridgeEndpointHelpers.js';
 
-// The webcam used by these tests doesn't exist, so the real ffmpeg would exit with a warning at a random moment. Replace it
-// with an idle node process that runs until the session kills it.
+vi.mock('werift', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('werift')>();
+  class FastRTCPeerConnection extends actual.RTCPeerConnection {
+    constructor(config?: ConstructorParameters<typeof actual.RTCPeerConnection>[0]) {
+      super({ iceServers: [], iceUseDefaultStunServer: false, certificateScope: 'process', ...config });
+    }
+  }
+  return { ...actual, RTCPeerConnection: FastRTCPeerConnection };
+});
+
+let nextFakePid = 20_000;
+
+/**
+ * Creates an in-memory fake ffmpeg process so provider tests avoid spawning real OS processes.
+ *
+ * @returns {EventEmitter & { pid: number; killed: boolean; stderr: EventEmitter; kill(signal?: NodeJS.Signals | number): boolean }} A fake ChildProcess.
+ */
+function createFakeFfmpeg(): EventEmitter & { pid: number; killed: boolean; stderr: EventEmitter; kill(signal?: NodeJS.Signals | number): boolean } {
+  const stderr = new EventEmitter();
+  const proc = Object.assign(new EventEmitter(), {
+    pid: nextFakePid++,
+    killed: false,
+    stderr,
+    kill(signal?: NodeJS.Signals | number): boolean {
+      if (!proc.killed) {
+        proc.killed = true;
+        queueMicrotask(() => proc.emit('exit', null, typeof signal === 'string' ? signal : 'SIGTERM'));
+      }
+      return true;
+    },
+  });
+  return proc;
+}
+
+// The webcam used by these tests doesn't exist, so replace ffmpeg with an in-memory fake process that runs until closed.
 vi.mock('../../src/behaviors/ffmpeg.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/behaviors/ffmpeg.js')>();
-  return { ...actual, hasFfmpeg: vi.fn(() => true), runFfmpeg: vi.fn(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])) };
+  return { ...actual, hasFfmpeg: vi.fn(() => true), runFfmpeg: vi.fn(() => createFakeFfmpeg()) };
 });
 
 // Setup the test environment
 await setupTest(NAME, false);
-
-// Timeout raised for the STUN gathering stall described in the file header above: the WeriftWebRtcSession
-// instances these tests drive gather ICE the same way.
-vi.setConfig({ testTimeout: 30_000 });
 
 describe('MatterbridgeWebRtcTransportProviderServer', () => {
   let device: Camera;
@@ -120,6 +148,15 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     // Keep matter.js endpoint and behavior resolution, replacing only the outbound commands.
     Object.assign(requestor.commands, { [WebRtcTransportRequestorClient.id]: commands });
     const lookup = vi.spyOn(server.peers, 'forAddress').mockResolvedValue(peer);
+    const realSetTimeout = globalThis.setTimeout;
+    const deferred: Array<() => void> = [];
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+      if (delay === 250 && typeof callback === 'function') {
+        deferred.push(() => callback(...args));
+        return { unref: () => {} } as unknown as ReturnType<typeof setTimeout>;
+      }
+      return realSetTimeout(callback, delay, ...args);
+    }) as typeof setTimeout);
     try {
       const fields = { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreams: [0] };
       const remoteOffer = { ...fields, webRtcSessionId: null, sdp: 'v=0 o=- offer' };
@@ -139,7 +176,11 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       // Fill the five available slots and force the sixth session to be evicted.
       for (let i = 2; i < 5; i++) await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', remoteOffer);
       await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', fields);
-      await vi.waitFor(() => expect(commands.end).toHaveBeenCalledTimes(1));
+      for (const run of deferred.splice(0)) run();
+      await vi.waitFor(() => {
+        expect(commands.end).toHaveBeenCalledTimes(1);
+        expect(commands.iceCandidates).toHaveBeenCalledTimes(1);
+      });
       expect(commands.offer).toHaveBeenCalledTimes(1);
       expect(commands.offer).toHaveBeenCalledWith({ webRtcSessionId: 0, sdp: offering.peerConnection.localDescription?.sdp });
       expect(commands.answer).toHaveBeenCalledWith({ webRtcSessionId: 1, sdp: answering.peerConnection.localDescription?.sdp });
@@ -149,15 +190,19 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
 
       commands.end.mockRejectedValueOnce(new StatusResponseError('already ended', Status.NotFound)).mockRejectedValueOnce(new Error('end failed')).mockRejectedValueOnce('offline');
       await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
-      await vi.waitFor(() => expect(commands.end).toHaveBeenCalledTimes(6));
+      await vi.waitFor(() => {
+        for (const run of deferred.splice(0)) run();
+        expect(commands.end).toHaveBeenCalledTimes(6);
+        expect(loggerErrorSpy).toHaveBeenCalledTimes(2);
+      });
       expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
       expect(commands.end).toHaveBeenCalledWith({ webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.PrivacyMode });
       expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('End answered NOT_FOUND'));
-      expect(loggerErrorSpy).toHaveBeenCalledTimes(2);
       expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('WebRtcTransportRequestor: end failed'));
       expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('WebRtcTransportRequestor: offline'));
       loggerErrorSpy.mockClear();
     } finally {
+      setTimeoutSpy.mockRestore();
       lookup.mockRestore();
       await peer.close();
     }
@@ -1750,7 +1795,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
       const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
       if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
-      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 25;
 
       (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
 
@@ -1779,7 +1824,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
       if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
       const onSelfClose = vi.spyOn((webRtcPeer as unknown as Hooks).hooks, 'onSelfClose');
-      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 25;
 
       // The controller closes its connection, then sends EndSession, as a controller that hangs up properly does.
       (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
@@ -1790,7 +1835,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
       // Past the grace period: the cancelled notification never fires, so the session is not released a second time.
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 75));
       expect(onSelfClose).not.toHaveBeenCalled();
       expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining(`released self-closed webRTC session ${webRtcSessionId}`));
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
