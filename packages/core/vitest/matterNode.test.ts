@@ -368,6 +368,29 @@ describe('MatterNode', () => {
     }
   });
 
+  test('should limit the server node strings to their UTF-8 byte length when they have multibyte characters', async () => {
+    const context = await matter.createServerNodeContext(
+      'MultibyteStrings',
+      '거실 화장실 온습도 센서', // 13 characters, 33 bytes
+      matter.aggregatorDeviceType,
+      matter.aggregatorVendorId,
+      '가'.repeat(11),
+      matter.aggregatorProductId,
+      '나'.repeat(11),
+      undefined,
+      undefined,
+      1,
+      '1.0.0',
+      1,
+      '1.0.0',
+      '마'.repeat(22),
+    );
+    expect(await context.get('nodeLabel')).toBe('거실 화장실 온습도 센');
+    expect(await context.get('vendorName')).toBe('가'.repeat(10));
+    expect(await context.get('productName')).toBe('나'.repeat(10));
+    expect(await context.get('productLabel')).toBe('마'.repeat(21));
+  });
+
   test('should validate commissioning and Basic Information values before creating a Matter node', async () => {
     matter.matterStorageContext = await matter.createServerNodeContext(
       'InvalidCommissioning',

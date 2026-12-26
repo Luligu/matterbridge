@@ -157,6 +157,31 @@ describe('Matterbridge matterjs', () => {
     (matterbridge as any).matterStorageService = matterStorageService;
   });
 
+  test('should limit the server node strings to their UTF-8 byte length when they have multibyte characters', async () => {
+    const context = await (matterbridge as any).createServerNodeContext(
+      'MultibyteStrings',
+      '거실 화장실 온습도 센서', // 13 characters, 33 bytes
+      matterbridge.aggregatorDeviceType,
+      matterbridge.aggregatorVendorId,
+      '가'.repeat(11),
+      matterbridge.aggregatorProductId,
+      '나'.repeat(11),
+      '다'.repeat(11),
+      '라'.repeat(11),
+      1,
+      '1.0.0',
+      1,
+      '1.0.0',
+      '마'.repeat(22),
+    );
+    expect(await context.get('nodeLabel')).toBe('거실 화장실 온습도 센');
+    expect(await context.get('vendorName')).toBe('가'.repeat(10));
+    expect(await context.get('productName')).toBe('나'.repeat(10));
+    expect(await context.get('serialNumber')).toBe('다'.repeat(10));
+    expect(await context.get('uniqueId')).toBe('라'.repeat(10));
+    expect(await context.get('productLabel')).toBe('마'.repeat(21));
+  });
+
   test('validates Basic Information values before creating a Matter node', async () => {
     const context = await (matterbridge as any).createServerNodeContext(
       'InvalidBasicInformation',
