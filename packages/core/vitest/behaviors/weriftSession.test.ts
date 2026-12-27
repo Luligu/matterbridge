@@ -4,13 +4,12 @@
  * @author Luca Liguori
  */
 
-// These tests raise the suite timeout because werift always gathers ICE against stun.l.google.com, even when
-// iceServers is set to []; a dropped STUN response stalls an offer/answer for werift's full 5s gathering timeout.
-// See https://github.com/shinyoshiaki/werift-webrtc/issues/691
+// Tests mock werift's RTCPeerConnection to skip the default public STUN server (stun.l.google.com:19302) and reuse the
+// process DTLS certificate so offers/answers finish in ~1ms instead of stalling on network I/O or 5s STUN timeouts.
 
 const NAME = 'WeriftSession';
 
-import { ChildProcess, spawn } from 'node:child_process';
+import { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
 import { loggerDebugSpy, loggerErrorSpy, loggerInfoSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/vitest/setup';
@@ -20,6 +19,16 @@ import { navigator } from 'werift/nonstandard';
 
 import { hasFfmpeg, runFfmpeg } from '../../src/behaviors/ffmpeg.js';
 import { type WeriftOfferOptions, WeriftWebRtcSession } from '../../src/behaviors/weriftSession.js';
+
+vi.mock('werift', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('werift')>();
+  class FastRTCPeerConnection extends actual.RTCPeerConnection {
+    constructor(config?: ConstructorParameters<typeof actual.RTCPeerConnection>[0]) {
+      super({ iceServers: [], iceUseDefaultStunServer: false, certificateScope: 'process', ...config });
+    }
+  }
+  return { ...actual, RTCPeerConnection: FastRTCPeerConnection };
+});
 
 vi.mock('../../src/behaviors/ffmpeg.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/behaviors/ffmpeg.js')>();
@@ -37,13 +46,38 @@ delete process.env.MATTERBRIDGE_ICE_HOST_ADDRESSES;
 
 const realHasFfmpeg = await vi.importActual<typeof import('../../src/behaviors/ffmpeg.js')>('../../src/behaviors/ffmpeg.js').then((m) => m.hasFfmpeg);
 
+let nextFakePid = 10_000;
+
 /**
- * Makes `runFfmpeg` spawn a real, harmless `node` process instead of ffmpeg, so injection lifecycle (attach,
+ * Creates an in-memory fake ffmpeg process so injection lifecycle tests avoid spawning real OS processes.
+ *
+ * @returns {ChildProcess & { stderr: EventEmitter }} A fake ChildProcess with an EventEmitter stderr pipe.
+ */
+function createFakeFfmpeg(): ChildProcess & { stderr: EventEmitter } {
+  const stderr = new EventEmitter();
+  const proc = Object.assign(new EventEmitter(), {
+    pid: nextFakePid++,
+    killed: false,
+    stderr,
+    kill(signal?: NodeJS.Signals | number): boolean {
+      if (!proc.killed) {
+        proc.killed = true;
+        // Emit asynchronously like a real OS signal so session.close() clears its generator reference first.
+        queueMicrotask(() => proc.emit('exit', null, typeof signal === 'string' ? signal : 'SIGTERM'));
+      }
+      return true;
+    },
+  });
+  return proc as unknown as ChildProcess & { stderr: EventEmitter };
+}
+
+/**
+ * Makes `runFfmpeg` return an in-memory fake process instead of spawning ffmpeg, so injection lifecycle (attach,
  * kill-on-close) can be exercised without a real ffmpeg dependency.
  */
 function mockResolvableFfmpeg(): void {
   vi.mocked(hasFfmpeg).mockReturnValue(true);
-  vi.mocked(runFfmpeg).mockImplementation(() => spawn(process.execPath, ['-e', '""']));
+  vi.mocked(runFfmpeg).mockImplementation(() => createFakeFfmpeg());
 }
 
 /**
@@ -124,9 +158,6 @@ async function createRemoteAnswerSdp(offerSdp: string): Promise<string> {
   await remote.close();
   return sdp;
 }
-
-// Timeout raised for the STUN gathering stall described in the file header above.
-vi.setConfig({ testTimeout: 30_000 });
 
 describe('WeriftWebRtcSession', () => {
   let options: WeriftOfferOptions;
@@ -1282,10 +1313,10 @@ describe('WeriftWebRtcSession', () => {
   describe('ffmpeg generator exit logging', () => {
     type GeneratorState = { testVideoGenerator?: ChildProcess; testAudioGenerator?: ChildProcess };
 
-    /** Makes runFfmpeg spawn a node process that streams until it is killed, like a real ffmpeg generator. */
+    /** Makes runFfmpeg return an in-memory fake process that stays alive until killed, like a real ffmpeg generator. */
     function mockStreamingFfmpeg(): void {
       vi.mocked(hasFfmpeg).mockReturnValue(true);
-      vi.mocked(runFfmpeg).mockImplementation(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']));
+      vi.mocked(runFfmpeg).mockImplementation(() => createFakeFfmpeg());
     }
 
     /**
@@ -1344,15 +1375,17 @@ describe('WeriftWebRtcSession', () => {
     });
 
     it('should warn when an audio generator exits on its own while its track is attached', async () => {
+      const generator = createFakeFfmpeg();
       vi.mocked(hasFfmpeg).mockReturnValue(true);
-      vi.mocked(runFfmpeg).mockImplementation(() => spawn(process.execPath, ['-e', 'setTimeout(() => process.exit(1), 200)']));
+      vi.mocked(runFfmpeg).mockReturnValueOnce(generator);
       const session = new WeriftWebRtcSession(1, { ...options });
       loggerWarnSpy.mockClear();
 
       await session.createAnswer(await createRemoteAudioOfferSdp());
-      expect((session as unknown as GeneratorState).testAudioGenerator).toBeDefined();
+      expect((session as unknown as GeneratorState).testAudioGenerator).toBe(generator);
+      generator.emit('exit', 1, null);
 
-      await vi.waitFor(() => expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Ffmpeg audio generator exited unexpectedly with code 1')));
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Ffmpeg audio generator exited unexpectedly with code 1'));
       await session.close();
       expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopping ffmpeg audio generator'));
     });
@@ -1382,17 +1415,16 @@ describe('WeriftWebRtcSession', () => {
   describe('ffmpeg generator stderr logging', () => {
     it('should log the ffmpeg generator stderr at debug level', async () => {
       loggerDebugSpy.mockClear();
-      // -loglevel error means a healthy ffmpeg writes nothing here, so stand in a process that does.
+      const generator = createFakeFfmpeg();
       vi.mocked(hasFfmpeg).mockReturnValue(true);
-      vi.mocked(runFfmpeg).mockImplementation(() => spawn(process.execPath, ['-e', 'process.stderr.write("Invalid argument\\n")']));
+      vi.mocked(runFfmpeg).mockReturnValueOnce(generator);
       const session = new WeriftWebRtcSession(1, { ...options });
       const offerSdp = await createRemoteAudioOfferSdp();
 
       await session.createAnswer(offerSdp);
+      generator.stderr.emit('data', Buffer.from('Invalid argument\n'));
 
-      await vi.waitFor(() => {
-        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Ffmpeg audio generator: Invalid argument'));
-      });
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Ffmpeg audio generator: Invalid argument'));
 
       await session.close();
     });
@@ -1532,7 +1564,7 @@ describe('WeriftWebRtcSession', () => {
 
     it('should close once when ICE fails after connecting and does not recover within the grace period', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 25 });
       const close = vi.spyOn(session, 'close');
       const pc = session.peerConnection;
       pc.iceConnectionStateChange.execute('failed');
@@ -1596,7 +1628,7 @@ describe('WeriftWebRtcSession', () => {
 
     it('should close at once but notify onSelfClose only after the grace period when a DTLS transport reaches closed on its own', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 25 });
       const closeSpy = vi.spyOn(session, 'close');
       await session.createOffer();
       const [dtlsTransport] = session.peerConnection.dtlsTransports;
@@ -1608,7 +1640,7 @@ describe('WeriftWebRtcSession', () => {
       expect((session as unknown as { closing: boolean }).closing).toBe(true);
       expect(onSelfClose).not.toHaveBeenCalled();
       expect((session as unknown as TimerState).dtlsCloseNotification?.hasRef()).toBe(false);
-      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Waiting 50ms for the controller to end session 1 before releasing it'));
+      expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Waiting 25ms for the controller to end session 1 before releasing it'));
       await vi.waitFor(() => expect(onSelfClose).toHaveBeenCalledExactlyOnceWith(session, 'dtlsClosed'));
       expect((session as unknown as TimerState).dtlsCloseNotification).toBeUndefined();
     });
@@ -1645,7 +1677,7 @@ describe('WeriftWebRtcSession', () => {
 
     it('should close with answerTimeout when a local offer is not answered within the connect timeout', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 25 });
       const closeSpy = vi.spyOn(session, 'close');
       await session.createOffer();
 
@@ -1656,10 +1688,9 @@ describe('WeriftWebRtcSession', () => {
 
     it('should close with connectTimeout when the offer/answer exchange completed but the peer connection never connected', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 1_000 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 100 });
       const closeSpy = vi.spyOn(session, 'close');
       const offerSdp = await session.createOffer();
-      // Answer before gathering remote candidates. setLocalDescription would wait for STUN while the timer runs.
       const remote = new RTCPeerConnection();
       try {
         await remote.setRemoteDescription({ type: 'offer', sdp: offerSdp });
@@ -1674,7 +1705,7 @@ describe('WeriftWebRtcSession', () => {
 
     it('should close with connectTimeout when a remote offer was answered but the peer connection never connected', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, connectTimeoutMs: 1_000 });
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, connectTimeoutMs: 25 });
       const closeSpy = vi.spyOn(session, 'close');
       await session.createAnswer(await createRemoteOfferSdp());
 
@@ -1684,7 +1715,7 @@ describe('WeriftWebRtcSession', () => {
 
     it('should stop the connect timer once the peer connection connects and not arm it again on a renegotiation', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false }, { onSelfClose, connectTimeoutMs: 25 });
       await session.createOffer();
       expect((session as unknown as TimerState).connectTimeout).toBeDefined();
 
@@ -1693,7 +1724,7 @@ describe('WeriftWebRtcSession', () => {
       await session.createOffer();
       expect((session as unknown as TimerState).connectTimeout).toBeUndefined();
 
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 75));
       expect(onSelfClose).not.toHaveBeenCalled();
       await session.close();
     });

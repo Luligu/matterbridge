@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Install Node.js (from the official tarball) and Bun on a Fedora or CentOS Stream container.
+# Install Node.js (from the official tarball) and Bun on a Fedora container.
 #
 # Usage inside a container (runs as root):
 #   curl -4 -fsSL https://matterbridge.io/scripts/install-fedora.sh | bash
@@ -23,21 +23,17 @@
 #
 # Run from the repository root: local script as entrypoint, interactive shell afterwards.
 #   docker run -it --pull always --hostname fedora --name fedora --network host -v "${PWD}/docs/scripts:/scripts:ro" --entrypoint bash fedora:latest /scripts/install-fedora.sh bash
-#   docker run -it --pull always --hostname centos --name centos --network host -v "${PWD}/docs/scripts:/scripts:ro" --entrypoint bash quay.io/centos/centos:latest /scripts/install-fedora.sh bash
 #
 # Restart that container later: the stamp is still there, so only the shell starts.
 #   docker start -ai fedora
-#   docker start -ai centos
 #
 # Same, script fetched from the network (the base image already has curl). The stamp check
 # guards the fetch as well, so a restart skips it; "_" stands in for $0, which leaves the
 # trailing arguments as "$@" for the final exec:
 #   docker run -it --pull always --hostname fedora --name fedora --network host --entrypoint bash fedora:latest -c 'if [ ! -e /var/lib/matterbridge-install.done ]; then curl -4 -fsSL https://matterbridge.io/scripts/install-fedora.sh | bash || exit 1; fi; exec "$@"' _ bash
-#   docker run -it --pull always --hostname centos --name centos --network host --entrypoint bash quay.io/centos/centos:latest -c 'if [ ! -e /var/lib/matterbridge-install.done ]; then curl -4 -fsSL https://matterbridge.io/scripts/install-fedora.sh | bash || exit 1; fi; exec "$@"' _ bash
 #
 # Re-enter the running container with an interactive Bash shell:
 #   docker exec -it fedora bash
-#   docker exec -it centos bash
 #
 # Drop the trailing command argument (and -it) to run the script and exit.
 #
@@ -64,7 +60,10 @@ else
   echo "==> Installing prerequisites"
   LANGPACK="glibc-langpack-${LANG%%_*}"
   LANGPACK="${LANGPACK%%.*}"
-  $SUDO dnf install -y --setopt=install_weak_deps=False tzdata curl ca-certificates tar xz libatomic unzip iproute hostname procps-ng findutils less nano "$LANGPACK"
+  # ip_resolve=4: dnf5/libcurl otherwise tries IPv6 first for the metalink URLs, and the
+  # TLS handshake to the Fedora mirrors drops with "unexpected eof while reading",
+  # aborting the metadata download even though IPv4 (as used by every curl -4 call below) works.
+  $SUDO dnf install -y --setopt=install_weak_deps=False --setopt=ip_resolve=4 tzdata curl ca-certificates tar xz libatomic unzip iproute hostname procps-ng findutils less nano "$LANGPACK"
 
   echo "==> Setting timezone to $TZ"
   [ -f "/usr/share/zoneinfo/$TZ" ] || { echo "Unknown timezone: $TZ" >&2; exit 1; }

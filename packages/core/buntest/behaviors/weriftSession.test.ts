@@ -6,13 +6,13 @@
 
 const NAME = 'WeriftSession';
 
-import { afterEach, beforeEach, describe, expect, mock, setDefaultTimeout, spyOn, test, vi } from 'bun:test';
-import { ChildProcess, spawn } from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, vi } from 'bun:test';
+import { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
 import { loggerDebugSpy, loggerErrorSpy, loggerInfoSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { getFreePortRange } from '@matterbridge/utils/port';
-import { Candidate, CandidatePair, RTCPeerConnection, RTCRtpCodecParameters, StunProtocol, useH264, usePCMU } from 'werift';
+import { Candidate, CandidatePair, RTCRtpCodecParameters, StunProtocol, useH264, usePCMU } from 'werift';
 import { navigator } from 'werift/nonstandard';
 
 import type { WeriftOfferOptions } from '../../src/behaviors/weriftSession.js';
@@ -21,9 +21,43 @@ import { waitFor } from '../bunUtils.js';
 await setupTest(NAME, false);
 delete process.env.MATTERBRIDGE_ICE_PORT_RANGE;
 delete process.env.MATTERBRIDGE_ICE_HOST_ADDRESSES;
-setDefaultTimeout(30_000);
 
-// ffmpeg is replaced by a process that exits at once, so no real encoder runs; the real hasFfmpeg is kept for restores.
+// Disable the default public STUN server (stun.l.google.com:19302) and reuse the process DTLS certificate so
+// offers/answers finish in ~1ms instead of stalling on network I/O or 5s STUN timeouts.
+const weriftModule = await import('werift');
+class FastRTCPeerConnection extends weriftModule.RTCPeerConnection {
+  constructor(config?: ConstructorParameters<typeof weriftModule.RTCPeerConnection>[0]) {
+    super({ iceServers: [], iceUseDefaultStunServer: false, certificateScope: 'process', ...config });
+  }
+}
+await mock.module('werift', () => ({ ...weriftModule, RTCPeerConnection: FastRTCPeerConnection }));
+
+let nextFakePid = 10_000;
+
+/**
+ * Creates an in-memory fake ffmpeg process so injection lifecycle tests avoid spawning real OS processes.
+ *
+ * @returns {ChildProcess & { stderr: EventEmitter }} A fake ChildProcess with an EventEmitter stderr pipe.
+ */
+function createFakeFfmpeg(): ChildProcess & { stderr: EventEmitter } {
+  const stderr = new EventEmitter();
+  const proc = Object.assign(new EventEmitter(), {
+    pid: nextFakePid++,
+    killed: false,
+    stderr,
+    kill(signal?: NodeJS.Signals | number): boolean {
+      if (!proc.killed) {
+        proc.killed = true;
+        // Emit asynchronously like a real OS signal so session.close() clears its generator reference first.
+        queueMicrotask(() => proc.emit('exit', null, typeof signal === 'string' ? signal : 'SIGTERM'));
+      }
+      return true;
+    },
+  });
+  return proc as unknown as ChildProcess & { stderr: EventEmitter };
+}
+
+// ffmpeg is replaced by an in-memory fake process, so no real encoder or OS child process runs; the real hasFfmpeg is kept for restores.
 const ffmpegModule = await import('../../src/behaviors/ffmpeg.js');
 const realHasFfmpeg = ffmpegModule.hasFfmpeg;
 const hasFfmpeg = vi.fn(realHasFfmpeg);
@@ -32,24 +66,24 @@ await mock.module('../../src/behaviors/ffmpeg.js', () => ({ ...ffmpegModule, has
 const { WeriftWebRtcSession } = await import('../../src/behaviors/weriftSession.js');
 
 /**
- * Makes ffmpeg resolvable, with every generator a process that exits at once.
+ * Makes ffmpeg resolvable, returning an in-memory fake process for every generator.
  *
  * @returns {void}
  */
 function mockResolvableFfmpeg(): void {
   hasFfmpeg.mockReturnValue(true);
-  runFfmpeg.mockImplementation(() => spawn(process.execPath, ['-e', '""']));
+  runFfmpeg.mockImplementation(() => createFakeFfmpeg());
 }
 
 /**
  * Creates the SDP offer of a remote peer.
  *
  * @param {'video' | 'audio'} kind - The media of the offer.
- * @param {ConstructorParameters<typeof RTCPeerConnection>[0]} [config] - The peer configuration, for a codec restriction.
+ * @param {ConstructorParameters<typeof FastRTCPeerConnection>[0]} [config] - The peer configuration, for a codec restriction.
  * @returns {Promise<string>} The offer SDP.
  */
-async function remoteOffer(kind: 'video' | 'audio', config?: ConstructorParameters<typeof RTCPeerConnection>[0]): Promise<string> {
-  const remote = new RTCPeerConnection(config);
+async function remoteOffer(kind: 'video' | 'audio', config?: ConstructorParameters<typeof FastRTCPeerConnection>[0]): Promise<string> {
+  const remote = new FastRTCPeerConnection(config);
   remote.addTransceiver(kind, { direction: 'sendonly' });
   const offer = await remote.createOffer();
   await remote.setLocalDescription(offer);
@@ -65,7 +99,7 @@ async function remoteOffer(kind: 'video' | 'audio', config?: ConstructorParamete
  * @returns {Promise<string>} The answer SDP.
  */
 async function remoteAnswer(offerSdp: string): Promise<string> {
-  const remote = new RTCPeerConnection();
+  const remote = new FastRTCPeerConnection();
   await remote.setRemoteDescription({ type: 'offer', sdp: offerSdp });
   const answer = await remote.createAnswer();
   await remote.setLocalDescription(answer);
@@ -78,11 +112,11 @@ async function remoteAnswer(offerSdp: string): Promise<string> {
  * Creates the SDP offer of a remote peer with several transceivers.
  *
  * @param {('video' | 'audio')[]} kinds - The media of the transceivers, in order.
- * @param {(peer: RTCPeerConnection) => void} [configure] - Adjusts the peer before the offer.
+ * @param {(peer: FastRTCPeerConnection) => void} [configure] - Adjusts the peer before the offer.
  * @returns {Promise<string>} The offer SDP.
  */
-async function remoteOfferWith(kinds: ('video' | 'audio')[], configure?: (peer: RTCPeerConnection) => void): Promise<string> {
-  const remote = new RTCPeerConnection();
+async function remoteOfferWith(kinds: ('video' | 'audio')[], configure?: (peer: FastRTCPeerConnection) => void): Promise<string> {
+  const remote = new FastRTCPeerConnection();
   for (const kind of kinds) remote.addTransceiver(kind, { direction: 'sendonly' });
   configure?.(remote);
   const offer = await remote.createOffer();
@@ -92,7 +126,7 @@ async function remoteOfferWith(kinds: ('video' | 'audio')[], configure?: (peer: 
   return sdp;
 }
 
-const h264Only: ConstructorParameters<typeof RTCPeerConnection>[0] = { codecs: { video: [useH264()] } };
+const h264Only: ConstructorParameters<typeof FastRTCPeerConnection>[0] = { codecs: { video: [useH264()] } };
 const lastArgs = (): string[] => runFfmpeg.mock.calls.at(-1)?.[0] ?? [];
 
 /**
@@ -244,7 +278,7 @@ describe('WeriftWebRtcSession', () => {
   });
 
   test('should mark unselected media inactive and skip ffmpeg injection when answering a mixed offer', async () => {
-    const remote = new RTCPeerConnection({ iceServers: [] });
+    const remote = new FastRTCPeerConnection({ iceServers: [] });
     let offerSdp: string;
     try {
       remote.addTransceiver('audio', { direction: 'recvonly' });
@@ -718,9 +752,9 @@ describe('WeriftWebRtcSession', () => {
       if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
       (dtlsTransport as unknown as { setState(state: string): void }).setState(state);
     };
-    const streaming = (script: string): void => {
+    const streaming = (): void => {
       hasFfmpeg.mockReturnValue(true);
-      runFfmpeg.mockImplementation(() => spawn(process.execPath, ['-e', script]));
+      runFfmpeg.mockImplementation(() => createFakeFfmpeg());
     };
     const videoSession = async (): Promise<Session> => {
       const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
@@ -740,7 +774,7 @@ describe('WeriftWebRtcSession', () => {
     });
 
     test('a generator stopped by close is logged without a warning, one killed while attached warns', async () => {
-      streaming('setInterval(() => {}, 1000)');
+      streaming();
       const session = await videoSession();
       const generator = generators(session).testVideoGenerator;
       expect(generator).toBeDefined();
@@ -759,19 +793,25 @@ describe('WeriftWebRtcSession', () => {
     });
 
     test('an audio generator that exits on its own warns, and its stderr is logged at debug level', async () => {
-      streaming('setTimeout(() => process.exit(1), 200)');
+      const exiting = createFakeFfmpeg();
+      hasFfmpeg.mockReturnValue(true);
+      runFfmpeg.mockReturnValueOnce(exiting);
       await withSession({ ...options }, async (session) => {
         await session.createAnswer(await remoteOffer('audio'));
-        expect(generators(session).testAudioGenerator).toBeDefined();
-        await waitFor(() => logged(loggerWarnSpy, 'Ffmpeg audio generator exited unexpectedly with code 1'), 5000);
+        expect(generators(session).testAudioGenerator).toBe(exiting);
+        exiting.emit('exit', 1, null);
+        expect(logged(loggerWarnSpy, 'Ffmpeg audio generator exited unexpectedly with code 1')).toBe(true);
       });
       expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopping ffmpeg audio generator'));
       loggerWarnSpy.mockClear();
 
-      streaming('process.stderr.write("Invalid argument\\n")');
+      const noisy = createFakeFfmpeg();
+      hasFfmpeg.mockReturnValue(true);
+      runFfmpeg.mockReturnValueOnce(noisy);
       await withSession({ ...options }, async (session) => {
         await session.createAnswer(await remoteOffer('audio'));
-        await waitFor(() => logged(loggerDebugSpy, 'Ffmpeg audio generator: Invalid argument'), 5000);
+        noisy.stderr.emit('data', Buffer.from('Invalid argument\n'));
+        expect(logged(loggerDebugSpy, 'Ffmpeg audio generator: Invalid argument')).toBe(true);
       });
       loggerWarnSpy.mockClear();
     });
@@ -864,7 +904,7 @@ describe('WeriftWebRtcSession', () => {
 
     test('should close once when ICE fails after connecting and does not recover within the grace period', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 25 });
       const close = spyOn(session, 'close');
       const pc = session.peerConnection;
       pc.iceConnectionStateChange.execute('failed');
@@ -926,7 +966,7 @@ describe('WeriftWebRtcSession', () => {
 
     test('a DTLS transport reaching closed on its own closes at once and notifies dtlsClosed after the grace period', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 25 });
       const close = spyOn(session, 'close');
       await session.createOffer();
       const [dtlsTransport] = session.peerConnection.dtlsTransports;
@@ -967,13 +1007,13 @@ describe('WeriftWebRtcSession', () => {
 
     test('an unanswered offer closes with answerTimeout, an answered one that never connects with connectTimeout', async () => {
       const unanswered = vi.fn();
-      const offering = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose: unanswered, connectTimeoutMs: 50 });
+      const offering = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose: unanswered, connectTimeoutMs: 25 });
       await offering.createOffer();
       await waitFor(() => unanswered.mock.calls.length === 1);
       expect(unanswered).toHaveBeenCalledWith(offering, 'answerTimeout');
 
       const notConnected = vi.fn();
-      const answering = new WeriftWebRtcSession(2, { ...options }, { onSelfClose: notConnected, connectTimeoutMs: 1_000 });
+      const answering = new WeriftWebRtcSession(2, { ...options }, { onSelfClose: notConnected, connectTimeoutMs: 25 });
       await answering.createAnswer(await remoteOffer('video'));
       await waitFor(() => notConnected.mock.calls.length === 1, 5_000);
       expect(notConnected).toHaveBeenCalledWith(answering, 'connectTimeout');
@@ -981,14 +1021,14 @@ describe('WeriftWebRtcSession', () => {
 
     test('a connected session clears the connect timer and does not arm it again on a renegotiation', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, connectTimeoutMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, connectTimeoutMs: 25 });
       await session.createOffer();
       expect(timer(session).connectTimeout).toBeDefined();
       session.peerConnection.connectionStateChange.execute('connected');
       expect(timer(session).connectTimeout).toBeUndefined();
       await session.createOffer();
       expect(timer(session).connectTimeout).toBeUndefined();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 75));
       expect(onSelfClose).not.toHaveBeenCalled();
       await session.close();
     });

@@ -1150,6 +1150,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
     osd: true,
     nightVision: true,
     storage: true,
+    imageControl: true,
     hardPrivacyModeOn: false,
     statusLightEnabled: true,
     statusLightBrightness: ThreeLevelAuto.Auto,
@@ -1160,6 +1161,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   ep = new Camera('Camera Ptz', 'CAMERA-16-01-1', {
     id: 'CameraPtz',
     number: EndpointNumber(16_01_1),
+    imageControl: true,
     ptz: true,
     identifyType: Identify.IdentifyType.VisibleIndicator,
     weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', audioSource: 'test' },

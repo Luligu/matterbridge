@@ -41,7 +41,7 @@ import type { MatterbridgeEndpointOptions } from '../matterbridgeEndpointTypes.j
 /**
  * Options for configuring a {@link Camera} instance.
  *
- * The CameraAvStreamManagement Video, Audio, Snapshot, ImageControl and optional Privacy, Watermark, OnScreenDisplay, NightVision and LocalStorage features, the optional mechanical PTZ
+ * The CameraAvStreamManagement Video, Audio, Snapshot and optional Privacy, Watermark, OnScreenDisplay, NightVision, LocalStorage and ImageControl features, the optional mechanical PTZ
  * CameraAvSettingsUserLevelManagement cluster and the WebRtcTransportProvider cluster are implemented, together with
  * the WebRtcTransportRequestor client used to invoke Offer, Answer, ICECandidates and End on the peer.
  */
@@ -67,6 +67,8 @@ export interface CameraOptions extends MatterbridgeEndpointOptions {
   nightVision?: boolean;
   /** Expose local storage recording controls (STOR). Default: false. */
   storage?: boolean;
+  /** Expose image rotation and horizontal and vertical flip controls (ICTL, Matter 1.6.1 Application Cluster § 11.2.5.6). Default: false. */
+  imageControl?: boolean;
   /** Initial physical privacy switch state. Omit to leave out the read-only attribute, independent of PRIV. */
   hardPrivacyModeOn?: boolean;
   /** Indicates whether the status light is enabled. Default: true */
@@ -127,8 +129,8 @@ export class Camera extends MatterbridgeEndpoint {
   /**
    * Creates an instance of the Camera class.
    *
-   * A Camera device provides interfaces for controlling and transporting captured media. It implements the
-   * CameraAvStreamManagement cluster with the Video, Audio, Snapshot and ImageControl features enabled, optional privacy controls, and the WebRtcTransportProvider cluster.
+   * A Camera device implements CameraAvStreamManagement with Video, Audio and Snapshot, and uses
+   * WebRtcTransportProvider to transport captured media. See {@link CameraOptions} for optional features.
    *
    * @param {string} name - The name of the camera.
    * @param {string} serial - The serial number of the camera.
@@ -143,6 +145,7 @@ export class Camera extends MatterbridgeEndpoint {
    *  - osd: true
    *  - nightVision: false
    *  - storage: false
+   *  - imageControl: false (when enabled, imageRotation starts at 0 and both image flips start at false)
    *  - hardPrivacyModeOn: undefined
    *  - statusLightEnabled: true
    *  - statusLightBrightness: ThreeLevelAuto.Auto
@@ -157,9 +160,6 @@ export class Camera extends MatterbridgeEndpoint {
    *  - rateDistortionTradeOffPoints: [{ resolution: 1920x1080, minBitRate: 1000000 }, { resolution: 1280x960, minBitRate: 700000 }, { resolution: 1280x720, minBitRate: 500000 }, { resolution: 640x480, minBitRate: 250000 }, { resolution: 640x360, minBitRate: 200000 }, { resolution: 320x240, minBitRate: 150000 }], each with codec: VideoCodec.H264, largest first (the CHIP AVSM tests allocate over MinViewportResolution..sensor size with the first entry's minBitRate, so the first entry must lie in that range)
    *  - currentFrameRate: 30
    *  - viewport: { x1: 0, y1: 0, x2: sensorWidth, y2: sensorHeight }
-   *  - imageRotation: 0
-   *  - imageFlipHorizontal: false
-   *  - imageFlipVertical: false
    *  - microphoneCapabilities: { maxNumberOfChannels: 1, supportedCodecs: [AudioCodec.Opus], supportedSampleRates: [48000], supportedBitDepths: [16] }
    *  - snapshotCapabilities: [{ resolution: 320x240 }, { resolution: 640x360 }, { resolution: 640x480 }, { resolution: 1280x720 }, { resolution: 1280x960 }, { resolution: 1920x1080 }], each with maxFrameRate: 10, imageCodec: ImageCodec.Jpeg, requiresEncodedPixels: false
    *
@@ -184,6 +184,7 @@ export class Camera extends MatterbridgeEndpoint {
       osd = true,
       nightVision = false,
       storage = false,
+      imageControl = false,
       hardPrivacyModeOn,
       statusLightEnabled = true,
       statusLightBrightness = ThreeLevelAuto.Auto,
@@ -255,6 +256,7 @@ export class Camera extends MatterbridgeEndpoint {
       osd,
       nightVision,
       storage,
+      imageControl,
       hardPrivacyModeOn,
       statusLightEnabled,
       statusLightBrightness,

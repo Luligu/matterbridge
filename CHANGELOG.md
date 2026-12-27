@@ -39,13 +39,14 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Changed
 
+- [camera]: Make rotation and flip controls opt-in with `imageControl` (default `false`) on Camera, VideoDoorbell and FloodlightCamera. Demo cameras 1601 and 16011 opt in.
 - [matterbridge]: Bump `marked` to v.18.4.4.
 - [matterbridge]: Bump `oxlint` to v.1.99.0.
 - [matterbridge]: Bump `oxfmt` to v.0.84.0.
 - [frontend]: Bump `globals` to v.17.15.1.
 - [frontend]: Bump `vite` to v.8.4.6.
 - [frontend]: Bump `@vitejs/plugin-react` to v.6.4.0.
-- [thread]: Bump `@zip.js/zip.js` to v.2.28.2.
+- [thread]: Bump `@zip.js/zip.js` to v.2.29.0.
 - [agents]: Use `AGENTS.md` directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.
 - [docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.
 - [bun]: Enforce 100% line and function coverage in `bunfig.toml`.

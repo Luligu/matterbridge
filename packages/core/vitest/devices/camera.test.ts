@@ -162,14 +162,11 @@ describe('Camera', () => {
         'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[ { audioStreamId: 0, streamUsage: 3, audioCodec: 0, channelCount: 1, sampleRate: 48000, bitRate: 32000, bitDepth: 16, referenceCount: 0 } ]',
         'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[ { snapshotStreamId: 0, imageCodec: 0, frameRate: 10, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, quality: 90, referenceCount: 0, encodedPixels: false, hardwareEncoder: false, watermarkEnabled: false, osdEnabled: false } ]',
         'cameraAvStreamManagement(0x551).allocatedVideoStreams(0xf)=[ { videoStreamId: 0, streamUsage: 3, videoCodec: 0, minFrameRate: 1, maxFrameRate: 60, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, minBitRate: 1000000, maxBitRate: 4000000, keyFrameInterval: 4000, watermarkEnabled: false, osdEnabled: false, referenceCount: 0 } ]',
-        'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 24, 29, 30, 31, 32, 33, 34, 35, 36, 39, 40, 65528, 65529, 65531, 65532, 65533 ]',
+        'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 24, 29, 30, 31, 32, 33, 39, 40, 65528, 65529, 65531, 65532, 65533 ]',
         'cameraAvStreamManagement(0x551).clusterRevision(0xfffd)=2',
         'cameraAvStreamManagement(0x551).currentFrameRate(0xc)=30',
-        'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: true, video: true, snapshot: true, privacy: true, speaker: false, imageControl: true, watermark: true, onScreenDisplay: true, localStorage: false, highDynamicRange: false, nightVision: false }',
+        'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: true, video: true, snapshot: true, privacy: true, speaker: false, imageControl: false, watermark: true, onScreenDisplay: true, localStorage: false, highDynamicRange: false, nightVision: false }',
         'cameraAvStreamManagement(0x551).generatedCommandList(0xfff8)=[ 1, 4, 8, 13 ]',
-        'cameraAvStreamManagement(0x551).imageFlipHorizontal(0x23)=false',
-        'cameraAvStreamManagement(0x551).imageFlipVertical(0x24)=false',
-        'cameraAvStreamManagement(0x551).imageRotation(0x22)=0',
         'cameraAvStreamManagement(0x551).maxConcurrentEncoders(0x0)=1',
         'cameraAvStreamManagement(0x551).maxContentBufferSize(0x6)=4194304',
         'cameraAvStreamManagement(0x551).maxEncodedPixelRate(0x1)=124416000',
@@ -260,6 +257,22 @@ describe('Camera', () => {
     expect(await device.setAttribute(CameraAvStreamManagement, 'localSnapshotRecordingEnabled', false)).toBe(true);
     expect(device.getAttribute(CameraAvStreamManagement, 'localVideoRecordingEnabled')).toBe(false);
     expect(device.getAttribute(CameraAvStreamManagement, 'localSnapshotRecordingEnabled')).toBe(false);
+  });
+
+  it('should create a camera device with image control enabled', async () => {
+    const device = new Camera('Camera Image Control', 'CAMERA-IMAGE-CONTROL', { imageControl: true });
+
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    expect(device.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ imageControl: true });
+    expect(device.getAttribute(CameraAvStreamManagement, 'imageRotation')).toBe(0);
+    expect(device.getAttribute(CameraAvStreamManagement, 'imageFlipHorizontal')).toBe(false);
+    expect(device.getAttribute(CameraAvStreamManagement, 'imageFlipVertical')).toBe(false);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'imageRotation', 90)).toBe(true);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'imageFlipHorizontal', true)).toBe(true);
+    expect(await device.setAttribute(CameraAvStreamManagement, 'imageFlipVertical', true)).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'imageRotation')).toBe(90);
+    expect(device.getAttribute(CameraAvStreamManagement, 'imageFlipHorizontal')).toBe(true);
+    expect(device.getAttribute(CameraAvStreamManagement, 'imageFlipVertical')).toBe(true);
   });
 
   it('should allow a physical switch without controller privacy controls', async () => {
