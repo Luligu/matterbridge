@@ -1086,10 +1086,11 @@ describe('Matterbridge ' + NAME, () => {
       await featureDevice.setAttribute(EnergyEvse.id, 'state', PluggedInDischarging);
       await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', 400_000);
       await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', 0);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyCharged', 200_000);
       await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', 100_000);
       await featureDevice.invokeBehaviorCommand(EnergyEvseServer, 'disable');
       expect(energyTransferStopped).toHaveBeenLastCalledWith(
-        expect.objectContaining({ state: PluggedInDischarging, energyTransferred: 0, energyDischarged: 100_000 }),
+        expect.objectContaining({ state: PluggedInDischarging, energyTransferred: 200_000, energyDischarged: 100_000 }),
         expect.anything(),
       );
       expect(energyTransferStopped).toHaveBeenCalledTimes(2);
