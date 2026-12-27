@@ -96,6 +96,12 @@ export interface EvseOptions {
 
 /**
  * Matterbridge endpoint representing an EVSE (electric vehicle supply equipment).
+ *
+ * `EnergyTransferStopped` reports the energy transferred since the last `EnergyTransferStarted`, measured from the
+ * session energy attributes of the EnergyEvse cluster. The plugin must therefore:
+ * - keep `SessionEnergyCharged` (and `SessionEnergyDischarged` with the V2X feature) updated;
+ * - reset them when a vehicle is plugged in;
+ * - trigger the `EnergyTransferStarted` event when it sets `State` to `PluggedInCharging` or `PluggedInDischarging` itself.
  */
 export class Evse extends MatterbridgeEndpoint {
   /**
@@ -291,9 +297,6 @@ export class Evse extends MatterbridgeEndpoint {
   }
 }
 
-/** V2X event of the Energy EVSE server: the class only declares the `ChargingPreferences` feature. */
-type V2xEvents = { sessionEnergyDischarged$Changed: EnergyEvseServer['events']['sessionEnergyCharged$Changed'] };
-
 /**
  * Energy EVSE server that forwards charging commands and applies the validation and state-update mandates from
  * Matter 1.6.1 Application Cluster § 9.3.8, § 9.3.9.
@@ -334,17 +337,12 @@ export class MatterbridgeEnergyEvseServer extends EnergyEvseServer.with(EnergyEv
       // oxlint-disable-next-line typescript/unbound-method
       this.reactTo(userMaximumChargeCurrentChanged, this.#handleUserMaximumChargeCurrentChanged);
     }
-    // Matter 1.6.1 Application Cluster § 9.3.10.4.4, § 9.3.10.4.5: Measure the energy of each transfer from the session energy reported by the device.
+    // Matter 1.6.1 Application Cluster § 9.3.10.4.4, § 9.3.10.4.5: Measure the energy of each transfer from the session energy at its start.
+    this.#saveSessionEnergy();
     // oxlint-disable-next-line typescript/unbound-method
-    this.reactTo(this.events.energyTransferStarted, this.#resetTransferEnergy);
+    this.reactTo(this.events.energyTransferStarted, this.#saveSessionEnergy);
     // oxlint-disable-next-line typescript/unbound-method
-    this.reactTo(this.events.energyTransferStopped, this.#resetTransferEnergy);
-    // oxlint-disable-next-line typescript/unbound-method
-    this.reactTo(this.events.sessionEnergyCharged$Changed, this.#handleSessionEnergyChargedChanged);
-    if (this.features.v2X) {
-      // oxlint-disable-next-line typescript/unbound-method, typescript/no-unsafe-type-assertion
-      this.reactTo((this.events as unknown as V2xEvents).sessionEnergyDischarged$Changed, this.#handleSessionEnergyDischargedChanged);
-    }
+    this.reactTo(this.events.energyTransferStopped, this.#saveSessionEnergy);
   }
 
   /**
@@ -610,30 +608,22 @@ export class MatterbridgeEnergyEvseServer extends EnergyEvseServer.with(EnergyEv
     this.state.maximumDischargeCurrent = Math.min(Number(this.state.circuitCapacity), Number(this.state.requestedMaximumDischargeCurrent));
   }
 
-  /** Restarts the energy measurement of the current transfer. */
-  #resetTransferEnergy(): void {
-    this.internal.energyTransferred = 0;
-    this.internal.energyDischarged = 0;
+  /** Saves the current session energy as the start of the next energy transfer measurement. */
+  #saveSessionEnergy(): void {
+    this.internal.savedEnergyCharged = Number(this.state.sessionEnergyCharged ?? 0);
+    this.internal.savedEnergyDischarged = Number(this.state.sessionEnergyDischarged ?? 0);
   }
 
   /**
-   * Adds the energy charged since the previous update to the current transfer. A decrease is the reset of a new session.
+   * Computes the energy transferred since the session energy was saved.
    *
-   * @param {number | bigint | null} value - The new `SessionEnergyCharged` in mWh.
-   * @param {number | bigint | null} oldValue - The previous `SessionEnergyCharged` in mWh.
+   * @param {number | bigint | null} current - The current session energy in mWh.
+   * @param {number} saved - The saved session energy in mWh.
+   * @returns {number} The energy in mWh. A current value lower than the saved one means that the session was reset, so it is returned as is.
    */
-  #handleSessionEnergyChargedChanged(value: number | bigint | null, oldValue: number | bigint | null): void {
-    this.internal.energyTransferred += Math.max(0, Number(value) - Number(oldValue));
-  }
-
-  /**
-   * Adds the energy discharged since the previous update to the current transfer. A decrease is the reset of a new session.
-   *
-   * @param {number | bigint | null} value - The new `SessionEnergyDischarged` in mWh.
-   * @param {number | bigint | null} oldValue - The previous `SessionEnergyDischarged` in mWh.
-   */
-  #handleSessionEnergyDischargedChanged(value: number | bigint | null, oldValue: number | bigint | null): void {
-    this.internal.energyDischarged += Math.max(0, Number(value) - Number(oldValue));
+  #getTransferEnergy(current: number | bigint | null, saved: number): number {
+    const energy = Number(current ?? 0);
+    return energy < saved ? energy : energy - saved;
   }
 
   #stopCharging(reason: EnergyEvse.EnergyTransferStoppedReason): void {
@@ -647,8 +637,8 @@ export class MatterbridgeEnergyEvseServer extends EnergyEvseServer.with(EnergyEv
           sessionId: this.state.sessionId ?? 0,
           state: this.state.state,
           reason,
-          energyTransferred: this.internal.energyTransferred,
-          ...(this.features.v2X ? { energyDischarged: this.internal.energyDischarged } : {}),
+          energyTransferred: this.#getTransferEnergy(this.state.sessionEnergyCharged, this.internal.savedEnergyCharged),
+          ...(this.features.v2X ? { energyDischarged: this.#getTransferEnergy(this.state.sessionEnergyDischarged, this.internal.savedEnergyDischarged) } : {}),
         },
         this.context,
       );
@@ -677,8 +667,8 @@ export class MatterbridgeEnergyEvseServer extends EnergyEvseServer.with(EnergyEv
           sessionId: this.state.sessionId ?? 0,
           state: this.state.state,
           reason,
-          energyTransferred: this.internal.energyTransferred,
-          energyDischarged: this.internal.energyDischarged,
+          energyTransferred: this.#getTransferEnergy(this.state.sessionEnergyCharged, this.internal.savedEnergyCharged),
+          energyDischarged: this.#getTransferEnergy(this.state.sessionEnergyDischarged, this.internal.savedEnergyDischarged),
         },
         this.context,
       );
@@ -913,10 +903,10 @@ export namespace MatterbridgeEnergyEvseServer {
     chargingExpiryTimer: Timer | undefined;
     dischargingExpiryTimer: Timer | undefined;
     maximumChargeCurrentUpdateTimer: Timer | undefined;
-    /** Energy charged since the last EnergyTransferStarted event, in mWh. */
-    energyTransferred = 0;
-    /** Energy discharged since the last EnergyTransferStarted event, in mWh. */
-    energyDischarged = 0;
+    /** SessionEnergyCharged at the last EnergyTransferStarted or EnergyTransferStopped event, in mWh. */
+    savedEnergyCharged = 0;
+    /** SessionEnergyDischarged at the last EnergyTransferStarted or EnergyTransferStopped event, in mWh. */
+    savedEnergyDischarged = 0;
   }
   /** Persistent Energy EVSE command state not represented by cluster attributes. */
   export class State extends EnergyEvseServer.with(EnergyEvse.Feature.ChargingPreferences).State {

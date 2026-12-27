@@ -1078,7 +1078,7 @@ describe('Matterbridge ' + NAME, () => {
         expect.anything(),
       );
 
-      // A new session resets the session energy during the transfer
+      // A new session resets the session energy: only the energy of the new session is reported
       await featureDevice.invokeBehaviorCommand(EnergyEvseServer.with(EnergyEvse.Feature.V2X), 'enableDischarging', {
         dischargingEnabledUntil: null,
         maximumDischargeCurrent: 16_000,
@@ -1089,7 +1089,7 @@ describe('Matterbridge ' + NAME, () => {
       await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', 100_000);
       await featureDevice.invokeBehaviorCommand(EnergyEvseServer, 'disable');
       expect(energyTransferStopped).toHaveBeenLastCalledWith(
-        expect.objectContaining({ state: PluggedInDischarging, energyTransferred: 0, energyDischarged: 500_000 }),
+        expect.objectContaining({ state: PluggedInDischarging, energyTransferred: 0, energyDischarged: 100_000 }),
         expect.anything(),
       );
       expect(energyTransferStopped).toHaveBeenCalledTimes(2);
@@ -1098,6 +1098,25 @@ describe('Matterbridge ' + NAME, () => {
       await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyCharged', null);
       await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', null);
     }
+  });
+
+  test('should include the energy written by the command handlers when the transfer stops', async () => {
+    const handled = new Evse('EVSE Handled', 'EVSE-HANDLED', { state: EnergyEvse.State.PluggedInDemand });
+    await addBridgedDevice(aggregator, handled);
+    const energyTransferStopped = vi.fn();
+    (handled.events as any).energyEvse.energyTransferStopped.on(energyTransferStopped);
+    handled.addCommandHandler('EnergyEvse.enableCharging', ({ attributes }) => {
+      attributes.sessionEnergyCharged = 1_000_000;
+    });
+    handled.addCommandHandler('EnergyEvse.disable', ({ attributes }) => {
+      attributes.sessionEnergyCharged = 1_600_000;
+    });
+
+    await handled.invokeBehaviorCommand(EnergyEvseServer, 'enableCharging', { chargingEnabledUntil: null, minimumChargeCurrent: 6_000, maximumChargeCurrent: 16_000 });
+    await handled.setAttribute(EnergyEvse.id, 'sessionEnergyCharged', 1_500_000);
+    await handled.invokeBehaviorCommand(EnergyEvseServer, 'disable');
+    expect(energyTransferStopped).toHaveBeenCalledTimes(1);
+    expect(energyTransferStopped).toHaveBeenCalledWith(expect.objectContaining({ energyTransferred: 600_000 }), expect.anything());
   });
 
   test('should emit completed EVSE commands after forwarding and state updates', async () => {
