@@ -54,6 +54,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 - [core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.
 - [core]: Keep unselected media inactive when answering WebRTC offers.
+- [evse]: Report in `EnergyTransferStopped` the energy charged and discharged since the last `EnergyTransferStarted` (was always 0), measured from `SessionEnergyCharged` and `SessionEnergyDischarged`.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

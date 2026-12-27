@@ -1061,6 +1061,45 @@ describe('Matterbridge ' + NAME, () => {
     }
   });
 
+  test('report the energy of the transfer in EnergyTransferStopped', async () => {
+    const energyTransferStopped = vi.fn();
+    (featureDevice.events as any).energyEvse.energyTransferStopped.on(energyTransferStopped);
+    const { PluggedInCharging, PluggedInDemand, PluggedInDischarging } = EnergyEvse.State;
+    try {
+      // Energy charged before the transfer is not part of it
+      await featureDevice.setAttribute(EnergyEvse.id, 'state', PluggedInDemand);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyCharged', 1_000_000);
+      await featureDevice.invokeBehaviorCommand(EnergyEvseServer, 'enableCharging', { chargingEnabledUntil: null, minimumChargeCurrent: 6_000, maximumChargeCurrent: 16_000 });
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyCharged', 1_200_000);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyCharged', 1_600_000);
+      await featureDevice.invokeBehaviorCommand(EnergyEvseServer, 'disable');
+      expect(energyTransferStopped).toHaveBeenLastCalledWith(
+        expect.objectContaining({ state: PluggedInCharging, energyTransferred: 600_000, energyDischarged: 0 }),
+        expect.anything(),
+      );
+
+      // A new session resets the session energy during the transfer
+      await featureDevice.invokeBehaviorCommand(EnergyEvseServer.with(EnergyEvse.Feature.V2X), 'enableDischarging', {
+        dischargingEnabledUntil: null,
+        maximumDischargeCurrent: 16_000,
+      });
+      await featureDevice.setAttribute(EnergyEvse.id, 'state', PluggedInDischarging);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', 400_000);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', 0);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', 100_000);
+      await featureDevice.invokeBehaviorCommand(EnergyEvseServer, 'disable');
+      expect(energyTransferStopped).toHaveBeenLastCalledWith(
+        expect.objectContaining({ state: PluggedInDischarging, energyTransferred: 0, energyDischarged: 500_000 }),
+        expect.anything(),
+      );
+      expect(energyTransferStopped).toHaveBeenCalledTimes(2);
+    } finally {
+      (featureDevice.events as any).energyEvse.energyTransferStopped.off(energyTransferStopped);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyCharged', null);
+      await featureDevice.setAttribute(EnergyEvse.id, 'sessionEnergyDischarged', null);
+    }
+  });
+
   test('should emit completed EVSE commands after forwarding and state updates', async () => {
     const observed = new Evse('EVSE Observable', 'EVSE-OBSERVABLE', { v2x: true });
     await addBridgedDevice(aggregator, observed);
