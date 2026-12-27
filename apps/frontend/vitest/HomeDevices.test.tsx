@@ -292,6 +292,38 @@ describe('HomeDevices', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('should prefill the controller name dialog with a 32-byte UTF-8 truncated default name', async () => {
+    const { sendMessage } = renderWithDevice('', { deviceName: '거실 화장실 온습도 센서', uniqueId: 'device-unique-1' }, { useUiProvider: true });
+    sendMessage.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Device actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Change controller name...' }));
+    const dialog = screen.getByRole('dialog', { name: /Rename the device on the controller/ });
+    expect(within(dialog).getByRole('textbox', { name: 'Controller name' })).toHaveValue('거실 화장실 온습도 센');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      id: 7,
+      sender: 'HomeDevices',
+      method: '/api/rename-device',
+      src: 'Frontend',
+      dst: 'Matterbridge',
+      params: { pluginName: 'matterbridge-test', serialNumber: 'test1', uniqueId: 'device-unique-1', label: '거실 화장실 온습도 센' },
+    });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it.each(['', '거실 화장실 온습도 센서'])('should reject an empty or oversized controller name "%s" before sending it', (value) => {
+    const { sendMessage } = renderWithDevice('', { uniqueId: 'device-unique-1' }, { useUiProvider: true });
+    sendMessage.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Device actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Change controller name...' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Controller name' }), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(screen.getByText('The controller name must be 1 to 32 UTF-8 bytes long')).toBeInTheDocument();
+  });
+
   it.each(['OK', 'Cancel'])('should send the edited controller name only when confirmed, choosing %s', async (action) => {
     const { sendMessage } = renderWithDevice('', { uniqueId: 'device-unique-1' }, { useUiProvider: true });
     sendMessage.mockClear();

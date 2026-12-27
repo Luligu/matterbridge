@@ -70,6 +70,12 @@ describe('Matterbridge ' + NAME, () => {
     await press(device, () => callback.mock.calls.length === 1);
   });
 
+  test('should limit the node label of a virtual device to its UTF-8 byte length when it has multibyte characters', async () => {
+    const virtualDevice = await addVirtualDevice(aggregator, '거실 화장실 온습도 센서', 'light', async () => {});
+    expect(virtualDevice.stateOf(BridgedDeviceBasicInformationServer).nodeLabel).toBe('거실 화장실 온습도 센');
+    await virtualDevice.delete();
+  });
+
   test('a virtual device ignores a rejected callback and a rejected turn off', async () => {
     const callback = vi.fn(async () => {
       throw new Error('callback failed');
