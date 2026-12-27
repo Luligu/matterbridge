@@ -30,6 +30,7 @@ import { waiter } from '@matterbridge/utils';
 import { getInterfaceName } from '@matterbridge/utils/network';
 import { db, LogLevel, rs, UNDERLINE, UNDERLINEOFF } from 'node-ansi-logger';
 
+import { addVirtualDevice } from '../src/helpers.js';
 import { Matterbridge } from '../src/matterbridge.js';
 import { pressureSensor } from '../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../src/matterbridgeEndpoint.js';
@@ -214,6 +215,11 @@ describe('Matterbridge loadInstance() and cleanup() -bridge mode', () => {
     matterbridge.aggregatorNode = { parts: { has: () => false } } as any;
     expect(await matterbridge.addVirtualEndpoint('matterbridge-mock1', 'Virtual', 'outlet', {} as any)).toBe(true);
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining(`Created virtual endpoint`));
+
+    vi.clearAllMocks();
+    const longVirtualName = 'Virtual device with a name longer than 32.0';
+    expect(await matterbridge.addVirtualEndpoint('matterbridge-mock1', longVirtualName, 'outlet', {} as any)).toBe(true);
+    expect(addVirtualDevice).toHaveBeenCalledWith(matterbridge.aggregatorNode, longVirtualName.slice(0, 32), 'outlet', {});
 
     expect(await plugins.remove('./packages/core/src/mock/plugin1')).not.toBeNull();
   });
