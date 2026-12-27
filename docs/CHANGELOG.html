@@ -155,6 +155,7 @@
 <h2 id="31110-2027-01-01">[3.11.10] - 2027-01-01</h2>
 <h3 id="added">Added</h3>
 <ul>
+<li>[utils]: Add <code>isValidStringUtf8()</code> to check string length in UTF-8 bytes.</li>
 <li>[chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.</li>
 <li>[core]: Copy <code>ColorMode</code> to <code>EnhancedColorMode</code> on every <code>ColorMode</code> change, not only for the matter.js commands and at startup, keeping <code>EnhancedColorMode</code> 3 for the enhanced hue commands.</li>
 </ul>
@@ -176,6 +177,8 @@
 <ul>
 <li>[core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.</li>
 <li>[core]: Keep unselected media inactive when answering WebRTC offers.</li>
+<li>[core]: Truncate the Basic Information strings of bridged devices, virtual devices and server nodes to their UTF-8 byte length. Devices with a multibyte name (e.g. Korean) over 32 bytes were not added.</li>
+<li>[frontend]: Check the 32-byte UTF-8 limit for controller names in the frontend and backend.</li>
 </ul>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a></p>
 <h2 id="3119-2026-12-25">[3.11.9] - 2026-12-25</h2>

@@ -622,7 +622,8 @@ export function getVendorIdName(vendorId: number | undefined): string {
 
 /**
  * Truncates a string to a maximum number of UTF-8 bytes without splitting a character.
- * It is used for the device name of the commissionable advertisement: Matter 1.6.1 Core § 4.3.1.9 limits the DN TXT key to 32 bytes.
+ * It is used for the device name of the commissionable advertisement: Matter 1.6.1 Core § 4.3.1.9 limits the DN TXT key to 32 bytes,
+ * and for the Basic Information strings, whose maximum lengths are in bytes too.
  *
  * @param {string} value - The string to truncate.
  * @param {number} maxBytes - The maximum length in UTF-8 bytes.

@@ -33,6 +33,7 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Added
 
+- [utils]: Add `isValidStringUtf8()` to check string length in UTF-8 bytes.
 - [chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.
 - [core]: Copy `ColorMode` to `EnhancedColorMode` on every `ColorMode` change, not only for the matter.js commands and at startup, keeping `EnhancedColorMode` 3 for the enhanced hue commands.
 
@@ -54,6 +55,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 - [core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.
 - [core]: Keep unselected media inactive when answering WebRTC offers.
+- [core]: Truncate the Basic Information strings of bridged devices, virtual devices and server nodes to their UTF-8 byte length. Devices with a multibyte name (e.g. Korean) over 32 bytes were not added.
+- [frontend]: Check the 32-byte UTF-8 limit for controller names in the frontend and backend.
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
 

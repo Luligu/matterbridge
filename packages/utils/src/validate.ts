@@ -90,6 +90,22 @@ export function isValidString(value: unknown, minLength?: number, maxLength?: nu
 }
 
 /**
+ * Checks if a string fits the specified UTF-8 byte limits.
+ *
+ * @param {unknown} value - The value to check.
+ * @param {number} [minLength] - Minimum length in bytes.
+ * @param {number} [maxLength] - Maximum length in bytes.
+ * @returns {value is string} True if the value is a string within the inclusive limits.
+ */
+export function isValidStringUtf8(value: unknown, minLength?: number, maxLength?: number): value is string {
+  if (typeof value !== 'string') return false;
+  const length = Buffer.byteLength(value);
+  if (minLength !== undefined && length < minLength) return false;
+  if (maxLength !== undefined && length > maxLength) return false;
+  return true;
+}
+
+/**
  * Checks if a value is a valid RegExp.
  *
  * @param {unknown} value - The value to be checked.
