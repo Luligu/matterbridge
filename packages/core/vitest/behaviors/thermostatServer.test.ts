@@ -457,6 +457,11 @@ describe('MatterbridgeThermostatServer', () => {
       // Hold off keeps the duration but has no expiry
       await device.setAttribute(Thermostat, 'temperatureSetpointHold', SetpointHoldOff);
       expect(expiry()).toBeNull();
+      // Hold and duration changed in the same transaction
+      await device.setStateOf(MatterbridgeThermostatServer.with(Thermostat.Feature.Heating), { temperatureSetpointHold: SetpointHoldOn, temperatureSetpointHoldDuration: 45 });
+      expect(expiry()).toBe(now / 1000 + 600 + 2700);
+      await device.setStateOf(MatterbridgeThermostatServer.with(Thermostat.Feature.Heating), { temperatureSetpointHold: SetpointHoldOff, temperatureSetpointHoldDuration: 30 });
+      expect(expiry()).toBeNull();
 
       // A controller write: SetpointHoldExpiryTimestamp is read-only for the controller, not for the server
       const fabric = new ProtocolMocks.Fabric({ fabricIndex: FabricIndex(1) });
