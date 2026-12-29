@@ -36,6 +36,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [utils]: Add `isValidStringUtf8()` to check string length in UTF-8 bytes.
 - [chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.
 - [core]: Copy `ColorMode` to `EnhancedColorMode` on every `ColorMode` change, not only for the matter.js commands and at startup, keeping `EnhancedColorMode` 3 for the enhanced hue commands.
+- [thermostat]: Update `SetpointHoldExpiryTimestamp`, when a plugin enables it, on every change of `TemperatureSetpointHold` or `TemperatureSetpointHoldDuration`.
 
 ### Changed
 

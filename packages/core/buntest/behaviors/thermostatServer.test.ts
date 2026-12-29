@@ -213,6 +213,34 @@ describe('MatterbridgeThermostatServer', () => {
     expect(emittedRemove).toEqual([removeRequest]);
   });
 
+  test('should update SetpointHoldExpiryTimestamp when the hold or its duration changes', async () => {
+    const { SetpointHoldOff, SetpointHoldOn } = Thermostat.TemperatureSetpointHold;
+    const device = await addThermostat('thermostatHold', (endpoint) =>
+      endpoint.behaviors.require(MatterbridgeThermostatServer.with(Feature.Heating), {
+        controlSequenceOfOperation: Thermostat.ControlSequenceOfOperation.HeatingOnly,
+        systemMode: SystemMode.Heat,
+        temperatureSetpointHold: SetpointHoldOff,
+        temperatureSetpointHoldDuration: null,
+        setpointHoldExpiryTimestamp: null,
+      }),
+    );
+    const expiry = (): unknown => device.getAttribute(Thermostat.id, 'setpointHoldExpiryTimestamp');
+
+    const now = Date.parse('2026-01-15T10:00:00Z');
+    setSystemTime(new Date(now));
+    await device.setAttribute(Thermostat, 'temperatureSetpointHold', SetpointHoldOn);
+    expect(expiry()).toBeNull();
+    await device.setAttribute(Thermostat, 'temperatureSetpointHoldDuration', 60);
+    expect(expiry()).toBe(now / 1000 + 3600);
+    await device.setAttribute(Thermostat, 'temperatureSetpointHold', SetpointHoldOff);
+    expect(expiry()).toBeNull();
+
+    // Time not synchronized
+    setSystemTime(new Date('2020-01-01T00:00:00Z'));
+    await device.setAttribute(Thermostat, 'temperatureSetpointHold', SetpointHoldOn);
+    expect(expiry()).toBeNull();
+  });
+
   test('schedules: setActiveScheduleRequest stores a copy of a known handle and rejects an unknown one', async () => {
     const device = await addThermostat('thermostatScheduleBehavior', (endpoint) =>
       endpoint.createDefaultSchedulesThermostatClusterServer(...base, Uint8Array.from([0]), schedules, scheduleTypes),

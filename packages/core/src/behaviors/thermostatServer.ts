@@ -23,6 +23,7 @@
 
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 
+import { Time } from '@matter/general';
 import { ThermostatServer } from '@matter/node/behaviors/thermostat';
 import { Thermostat } from '@matter/types/clusters/thermostat';
 
@@ -43,6 +44,36 @@ export class MatterbridgeThermostatServer extends ThermostatServer.with(
 ) {
   /** The endpoint that owns this behavior. Narrowed to MatterbridgeEndpoint: this server is only ever added to a Matterbridge endpoint. */
   declare readonly endpoint: MatterbridgeEndpoint;
+
+  /**
+   * Maintains the optional SetpointHoldExpiryTimestamp attribute, that matter.js 0.18.2 does not update.
+   */
+  override async initialize(): Promise<void> {
+    await super.initialize();
+    if (this.state.setpointHoldExpiryTimestamp === undefined) return;
+    // Matter 1.6.1 Application Cluster § 4.3.11.27, § 4.3.11.28: Update the expiry before commit, so a controller never sees a new hold with an old expiry.
+    // oxlint-disable-next-line typescript/unbound-method
+    this.maybeReactTo(this.events.temperatureSetpointHold$Changing, this.#updateSetpointHoldExpiry);
+    // oxlint-disable-next-line typescript/unbound-method
+    this.maybeReactTo(this.events.temperatureSetpointHoldDuration$Changing, this.#updateSetpointHoldExpiry);
+  }
+
+  /**
+   * Sets SetpointHoldExpiryTimestamp to the end of a timed hold, or to null when the hold is off, has no duration or the
+   * time is not synchronized (Matter 1.6.1 Application Cluster § 4.3.11.52).
+   *
+   * The server does not end the hold when it expires: the plugin sets TemperatureSetpointHold to SetpointHoldOff.
+   */
+  #updateSetpointHoldExpiry(): void {
+    const { temperatureSetpointHold, temperatureSetpointHoldDuration } = this.state;
+    const timedHold = temperatureSetpointHold === Thermostat.TemperatureSetpointHold.SetpointHoldOn && typeof temperatureSetpointHoldDuration === 'number';
+    // The attribute is in Unix seconds: matter.js converts it to the Matter epoch.
+    const expiry = timedHold && this.hasSynchronizedTime() ? Math.floor(Time.nowMs / 1000) + temperatureSetpointHoldDuration * 60 : null;
+    // The attribute is read-only: asLocalActor() authorizes the update when a controller writes the hold.
+    this.agent.asLocalActor(() => {
+      this.state.setpointHoldExpiryTimestamp = expiry;
+    });
+  }
 
   /**
    * Forwards SetpointRaiseLower requests to the Matterbridge command handler and updates occupied setpoints.

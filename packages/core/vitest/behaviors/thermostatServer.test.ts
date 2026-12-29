@@ -10,7 +10,11 @@ const NAME = 'ThermostatServer';
 const MATTER_PORT = 13400;
 const MATTER_CREATE_ONLY = true;
 
+import { AccessLevel } from '@matter/model';
+import { RemoteActorContext } from '@matter/node';
+import { ProtocolMocks } from '@matter/protocol';
 import { Thermostat } from '@matter/types/clusters/thermostat';
+import { FabricIndex, NodeId } from '@matter/types/datatype';
 import { Status } from '@matter/types/globals';
 import {
   addBridgedDevice,
@@ -19,6 +23,7 @@ import {
   createTestEnvironment,
   destroyTestEnvironment,
   flushServerNode,
+  server,
   startServerNode,
   stopServerNode,
 } from '@matterbridge/test-utils/vitest/matter';
@@ -413,6 +418,60 @@ describe('MatterbridgeThermostatServer', () => {
       expect(device.getAttribute(Thermostat.id, 'thermostatSuggestionNotFollowingReason')).toBeNull();
       expect(device.getAttribute(Thermostat.id, 'activePresetHandle')).toEqual(Uint8Array.from([1]));
       expect(emittedRemove.mock.calls).toEqual([[removeRequest]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('should update SetpointHoldExpiryTimestamp when the hold or its duration changes', async () => {
+    const { SetpointHoldOff, SetpointHoldOn } = Thermostat.TemperatureSetpointHold;
+    const device = new MatterbridgeEndpoint(thermostat, { id: 'thermostatHold' });
+    device.behaviors.require(MatterbridgeThermostatServer.with(Thermostat.Feature.Heating), {
+      controlSequenceOfOperation: Thermostat.ControlSequenceOfOperation.HeatingOnly,
+      systemMode: Thermostat.SystemMode.Heat,
+      temperatureSetpointHold: SetpointHoldOff,
+      temperatureSetpointHoldDuration: null,
+      setpointHoldExpiryTimestamp: null,
+    });
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    const expiry = (): unknown => device.getAttribute(Thermostat.id, 'setpointHoldExpiryTimestamp');
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const now = Date.parse('2026-01-15T10:00:00Z');
+      vi.setSystemTime(now);
+      // Hold on without a duration
+      await device.setAttribute(Thermostat, 'temperatureSetpointHold', SetpointHoldOn);
+      expect(expiry()).toBeNull();
+      // A new duration during the hold
+      await device.setAttribute(Thermostat, 'temperatureSetpointHoldDuration', 60);
+      expect(expiry()).toBe(now / 1000 + 3600);
+      vi.setSystemTime(now + 600_000);
+      await device.setAttribute(Thermostat, 'temperatureSetpointHoldDuration', 30);
+      expect(expiry()).toBe(now / 1000 + 600 + 1800);
+      // Duration removed, then set again
+      await device.setAttribute(Thermostat, 'temperatureSetpointHoldDuration', null);
+      expect(expiry()).toBeNull();
+      await device.setAttribute(Thermostat, 'temperatureSetpointHoldDuration', 30);
+      // Hold off keeps the duration but has no expiry
+      await device.setAttribute(Thermostat, 'temperatureSetpointHold', SetpointHoldOff);
+      expect(expiry()).toBeNull();
+
+      // A controller write: SetpointHoldExpiryTimestamp is read-only for the controller, not for the server
+      const fabric = new ProtocolMocks.Fabric({ fabricIndex: FabricIndex(1) });
+      vi.spyOn(fabric.accessControl, 'accessLevelsFor').mockReturnValue([AccessLevel.View, AccessLevel.Operate, AccessLevel.Manage]);
+      const session = new ProtocolMocks.NodeSession({ fabric, peerNodeId: NodeId(100) });
+      const exchange = new ProtocolMocks.Exchange({ context: { session } });
+      await RemoteActorContext({ node: server, exchange }).act((context) => {
+        device.agentFor(context).get(MatterbridgeThermostatServer.with(Thermostat.Feature.Heating)).state.temperatureSetpointHold = SetpointHoldOn;
+      });
+      expect(expiry()).toBe(now / 1000 + 600 + 1800);
+
+      // Time not synchronized
+      vi.setSystemTime(Date.parse('2020-01-01T00:00:00Z'));
+      await device.setAttribute(Thermostat, 'temperatureSetpointHoldDuration', 45);
+      expect(expiry()).toBeNull();
     } finally {
       vi.useRealTimers();
     }
