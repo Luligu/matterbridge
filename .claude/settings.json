@@ -4,7 +4,16 @@
   "sandbox": {
     "enabled": true,
     "autoAllowBashIfSandboxed": true,
-    "excludedCommands": ["npm run test*", "npm run test:bun*", "bun run test*", "bun run test:bun*"],
+    "excludedCommands": [
+      "npm run test*",
+      "npm run test:bun*",
+      "bun run test*",
+      "bun run test:bun*",
+      "npm run docker:build:local*",
+      "bun run docker:build:local*",
+      "docker pull *",
+      "docker images *"
+    ],
     "network": {
       "allowLocalBinding": true,
       "allowedDomains": [
