@@ -369,13 +369,13 @@ or <code>FloodlightCamera</code>. Enabling a Camera AV Stream Management feature
 </tr>
 <tr>
 <td><code>watermark</code></td>
-<td><code>true</code></td>
-<td><code>Watermark</code>: <code>WatermarkEnabled</code> is false on default streams.</td>
+<td><code>false</code></td>
+<td><code>Watermark</code> (WMARK) is omitted. When <code>true</code>, <code>WatermarkEnabled</code> is false on default streams.</td>
 </tr>
 <tr>
 <td><code>osd</code></td>
-<td><code>true</code></td>
-<td><code>OnScreenDisplay</code>: <code>OSDEnabled</code> is false on default streams.</td>
+<td><code>false</code></td>
+<td><code>OnScreenDisplay</code> (OSD) is omitted. When <code>true</code>, <code>OSDEnabled</code> is false on default streams.</td>
 </tr>
 <tr>
 <td><code>nightVision</code></td>
@@ -408,7 +408,7 @@ or <code>FloodlightCamera</code>. Enabling a Camera AV Stream Management feature
 <td>The status light brightness is <code>Auto</code> (<code>StatusLightBrightness</code>).</td>
 </tr>
 </tbody></table>
-<p>Set <code>privacy</code>, <code>watermark</code> or <code>osd</code> to <code>false</code> to omit that feature independently.</p>
+<p>Set <code>privacy</code> to <code>false</code> to omit it. Set <code>watermark</code> or <code>osd</code> to <code>true</code> only if the plugin draws that overlay itself.</p>
 <p><strong>Camera (1601)</strong> and <strong>Camera PTZ (16011)</strong> set <code>imageControl: true</code> in both normal and CHIP test runs.
 Endpoint 1601 also sets <code>nightVision: true</code>, <code>storage: true</code> and <code>hardPrivacyModeOn: false</code>.
 The simulated privacy switch starts off. The CHIP test app pipe can toggle it.</p>
@@ -416,7 +416,7 @@ The simulated privacy switch starts off. The CHIP test app pipe can toggle it.</
 For example, <code>mptzPosition: { pan: 10 }</code> starts at 10° pan, 0° tilt and 1× zoom.
 Omitting <code>mptzPosition</code> or passing <code>{}</code> starts at 0° pan, 0° tilt and 1× zoom.</p>
 <h2 id="watermark-and-on-screen-display">Watermark and on-screen display</h2>
-<p>Controllers can request overlays when allocating video and snapshot streams. <code>VideoStreamModify</code> changes
+<p>Both features are off by default. With <code>watermark: true</code> or <code>osd: true</code>, controllers can request overlays when allocating video and snapshot streams. <code>VideoStreamModify</code> changes
 only the supplied settings. <code>SnapshotStreamModify</code> returns <code>INVALID_COMMAND</code> if both <code>WatermarkEnabled</code>
 and <code>OSDEnabled</code> are omitted. A valid request for a software-encoded snapshot returns <code>DYNAMIC_CONSTRAINT_ERROR</code>.
 Matterbridge stores the requested settings but does not draw a watermark or text on the media.</p>

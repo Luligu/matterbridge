@@ -947,9 +947,9 @@ export namespace MatterbridgeCameraAvStreamManagementServer {
 export interface CameraAvStreamManagementClusterOptions {
   /** Enable both soft privacy controls. */
   privacy?: boolean;
-  /** Advertise watermark control. */
+  /** Advertise watermark control (WMARK). Default: false. */
   watermark?: boolean;
-  /** Advertise on-screen display control. */
+  /** Advertise on-screen display control (OSD). Default: false. */
   osd?: boolean;
   /** Advertise night vision control (NV). Default: false. */
   nightVision?: boolean;
@@ -1001,8 +1001,8 @@ export interface CameraAvStreamManagementClusterOptions {
 export function createDefaultCameraAvStreamManagementClusterServer(endpoint: MatterbridgeEndpoint, options: CameraAvStreamManagementClusterOptions): MatterbridgeEndpoint {
   const {
     privacy = true,
-    watermark = true,
-    osd = true,
+    watermark = false,
+    osd = false,
     nightVision = false,
     storage = false,
     imageControl = false,

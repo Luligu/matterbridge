@@ -372,7 +372,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
   });
 
   test('with nothing allocated, automatic assignment creates a new video and audio stream', async () => {
-    device = new Camera('WebRtc Behavior', 'WEBRTC-BEHAVIOR', { maxConcurrentEncoders: 10 });
+    device = new Camera('WebRtc Behavior', 'WEBRTC-BEHAVIOR', { maxConcurrentEncoders: 10, watermark: true, osd: true });
     expect(device.behaviors.has(MatterbridgeWebRtcTransportProviderServer)).toBeTruthy();
     expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
 
@@ -617,6 +617,8 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
 
   test('rejects an incompatible persisted allocation without creating a session or taking a reference', async () => {
     const endpoint = new Camera('Unavailable Video Mode', 'UNAVAILABLE-VIDEO-MODE', {
+      watermark: true,
+      osd: true,
       rateDistortionTradeOffPoints: [
         { codec: AV.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
         { codec: AV.VideoCodec.Hevc, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },

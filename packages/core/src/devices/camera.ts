@@ -59,9 +59,9 @@ export interface CameraOptions extends MatterbridgeEndpointOptions {
 
   /** Expose the writable recording and livestream privacy controls (PRIV). Default: true, both controls initially off. */
   privacy?: boolean;
-  /** Expose watermark control on video and snapshot streams. Default: true. */
+  /** Expose watermark control on video and snapshot streams. Matterbridge does not draw the watermark. Default: false. */
   watermark?: boolean;
-  /** Expose on-screen display control on video and snapshot streams. Default: true. */
+  /** Expose on-screen display control on video and snapshot streams. Matterbridge does not draw the overlay. Default: false. */
   osd?: boolean;
   /** Expose night vision controls (NV). Default: false. */
   nightVision?: boolean;
@@ -141,8 +141,8 @@ export class Camera extends MatterbridgeEndpoint {
    *  - identifyType: Identify.IdentifyType.None (the Identify cluster will not be created)
    *
    *  - privacy: true
-   *  - watermark: true
-   *  - osd: true
+   *  - watermark: false
+   *  - osd: false
    *  - nightVision: false
    *  - storage: false
    *  - imageControl: false (when enabled, imageRotation starts at 0 and both image flips start at false)
@@ -180,8 +180,8 @@ export class Camera extends MatterbridgeEndpoint {
       powerSourceType = 'Wired',
       ptz = false,
       privacy = true,
-      watermark = true,
-      osd = true,
+      watermark = false,
+      osd = false,
       nightVision = false,
       storage = false,
       imageControl = false,

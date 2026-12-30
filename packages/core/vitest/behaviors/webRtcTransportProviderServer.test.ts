@@ -321,7 +321,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
   it('should create and register a camera device using the MatterbridgeWebRtcTransportProviderServer behavior', async () => {
     // maxConcurrentEncoders is raised above the default of 1 because this shared device accumulates auto-allocated
     // and explicitly allocated video streams across many tests in this file.
-    device = new Camera('WebRtc Behavior', 'WEBRTC-BEHAVIOR', { maxConcurrentEncoders: 10 });
+    device = new Camera('WebRtc Behavior', 'WEBRTC-BEHAVIOR', { maxConcurrentEncoders: 10, watermark: true, osd: true });
     expect(device.behaviors.has(MatterbridgeWebRtcTransportProviderServer)).toBeTruthy();
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
   });
@@ -857,6 +857,8 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
 
   it('rejects an incompatible persisted allocation without creating a session or taking a reference', async () => {
     const endpoint = new Camera('Unavailable Video Mode', 'UNAVAILABLE-VIDEO-MODE', {
+      watermark: true,
+      osd: true,
       rateDistortionTradeOffPoints: [
         { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
         { codec: CameraAvStreamManagement.VideoCodec.Hevc, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },

@@ -828,8 +828,8 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     ).rejects.toThrow('setStreamPriorities cannot be invoked while snapshot, video or audio streams are allocated');
   });
 
-  it('should leave watermark and OSD unset and unadvertised when both features are disabled', async () => {
-    const endpoint = new Camera('Camera Default Stream Features', 'CAMERA-DEFAULT-STREAM-FEATURES', { watermark: false, osd: false });
+  it('should leave watermark and OSD unset and unadvertised by default', async () => {
+    const endpoint = new Camera('Camera Default Stream Features', 'CAMERA-DEFAULT-STREAM-FEATURES');
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
     expect(endpoint.getAttribute(CameraAvStreamManagement.id, 'featureMap')).toMatchObject({ watermark: false, onScreenDisplay: false });
@@ -868,7 +868,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
   });
 
   it('should validate snapshot overlay fields before checking the encoder', async () => {
-    const endpoint = new Camera('Camera Snapshot Modify', 'CAMERA-SNAPSHOT-MODIFY');
+    const endpoint = new Camera('Camera Snapshot Modify', 'CAMERA-SNAPSHOT-MODIFY', { watermark: true, osd: true });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
     const modify = async (watermarkEnabled?: boolean): Promise<void> =>
       endpoint.act(async (agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).snapshotStreamModify({ snapshotStreamId: 0, watermarkEnabled }));
@@ -877,7 +877,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
   });
 
   it('should reject missing and internal streams and preserve omitted hardware snapshot settings', async () => {
-    const endpoint = new Camera('Camera Modify', 'CAMERA-MODIFY');
+    const endpoint = new Camera('Camera Modify', 'CAMERA-MODIFY', { watermark: true, osd: true });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
     const server = MatterbridgeCameraAvStreamManagementServer;
     const modifyVideo = async (videoStreamId: number): Promise<void> =>
@@ -931,7 +931,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
   });
 
   it('should recompute the stale reference counts of the restored streams on initialize, even when self-allocation is skipped (Matter 1.6.1 § 11.2.6.11.13)', async () => {
-    const endpoint = new Camera('Camera Stale References', 'CAMERA-STALE-REFERENCES');
+    const endpoint = new Camera('Camera Stale References', 'CAMERA-STALE-REFERENCES', { watermark: true, osd: true });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
     // Counts persisted while three sessions were still open, as storage restores them after a restart.

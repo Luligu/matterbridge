@@ -257,8 +257,8 @@ or `FloodlightCamera`. Enabling a Camera AV Stream Management feature exposes it
 | Option                  | Default               | Initial state                                                                                                                           |
 | ----------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `privacy`               | `true`                | `Privacy` (PRIV): both writable soft privacy controls are off.                                                                          |
-| `watermark`             | `true`                | `Watermark`: `WatermarkEnabled` is false on default streams.                                                                            |
-| `osd`                   | `true`                | `OnScreenDisplay`: `OSDEnabled` is false on default streams.                                                                            |
+| `watermark`             | `false`               | `Watermark` (WMARK) is omitted. When `true`, `WatermarkEnabled` is false on default streams.                                            |
+| `osd`                   | `false`               | `OnScreenDisplay` (OSD) is omitted. When `true`, `OSDEnabled` is false on default streams.                                              |
 | `nightVision`           | `false`               | `NightVision` (NV) is omitted. When `true`, `NightVisionUsesInfrared` is `true` and `NightVision` / `NightVisionIllum` start at `Auto`. |
 | `storage`               | `false`               | `LocalStorage` (STOR) is omitted. When `true`, `LocalVideoRecordingEnabled` and `LocalSnapshotRecordingEnabled` start as `true`.        |
 | `imageControl`          | `false`               | When enabled, `ImageRotation` starts at 0° and both `ImageFlipHorizontal` and `ImageFlipVertical` start as `false`.                     |
@@ -266,7 +266,7 @@ or `FloodlightCamera`. Enabling a Camera AV Stream Management feature exposes it
 | `statusLightEnabled`    | `true`                | The status light is enabled (`StatusLightEnabled`).                                                                                     |
 | `statusLightBrightness` | `ThreeLevelAuto.Auto` | The status light brightness is `Auto` (`StatusLightBrightness`).                                                                        |
 
-Set `privacy`, `watermark` or `osd` to `false` to omit that feature independently.
+Set `privacy` to `false` to omit it. Set `watermark` or `osd` to `true` only if the plugin draws that overlay itself.
 
 **Camera (1601)** and **Camera PTZ (16011)** set `imageControl: true` in both normal and CHIP test runs.
 Endpoint 1601 also sets `nightVision: true`, `storage: true` and `hardPrivacyModeOn: false`.
@@ -278,7 +278,7 @@ Omitting `mptzPosition` or passing `{}` starts at 0° pan, 0° tilt and 1× zoom
 
 ## Watermark and on-screen display
 
-Controllers can request overlays when allocating video and snapshot streams. `VideoStreamModify` changes
+Both features are off by default. With `watermark: true` or `osd: true`, controllers can request overlays when allocating video and snapshot streams. `VideoStreamModify` changes
 only the supplied settings. `SnapshotStreamModify` returns `INVALID_COMMAND` if both `WatermarkEnabled`
 and `OSDEnabled` are omitted. A valid request for a software-encoded snapshot returns `DYNAMIC_CONSTRAINT_ERROR`.
 Matterbridge stores the requested settings but does not draw a watermark or text on the media.

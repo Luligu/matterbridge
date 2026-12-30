@@ -36,10 +36,12 @@ If you like this project and find it useful, please consider giving it a star on
 - [utils]: Add `isValidStringUtf8()` to check string length in UTF-8 bytes.
 - [chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.
 - [core]: Copy `ColorMode` to `EnhancedColorMode` on every `ColorMode` change, not only for the matter.js commands and at startup, keeping `EnhancedColorMode` 3 for the enhanced hue commands.
+- [demoDevices]: Add two Cameras with a fixed resolution: `640x360` on endpoint 16012 and `320x240` on endpoint 16013.
 
 ### Changed
 
 - [camera]: Make rotation and flip controls opt-in with `imageControl` (default `false`) on Camera, VideoDoorbell and FloodlightCamera. Demo cameras 1601 and 16011 opt in.
+- [camera]: Make `Watermark` and `OnScreenDisplay` opt-in with `watermark` and `osd` (default `false`) on Camera, VideoDoorbell and FloodlightCamera, since Matterbridge does not draw the overlays. Demo camera 1601 opts in.
 - [matterbridge]: Bump `marked` to v.18.4.4.
 - [matterbridge]: Bump `oxlint` to v.1.99.0.
 - [matterbridge]: Bump `oxfmt` to v.0.84.0.
