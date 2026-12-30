@@ -1168,21 +1168,19 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   });
   await registerDevice(ep, 'Camera Ptz', 'CAMERA-16-01-1');
 
-  // Fixed resolutions, the smallest 16:9 and 4:3: the video always has this size, whatever stream the controller allocates.
+  // One camera for each fixed resolution: the camera advertises this size as its maximum.
   // The other cameras use auto.
-  ep = new Camera('Camera 640x360', 'CAMERA-16-01-2', {
-    id: 'Camera640x360',
-    number: EndpointNumber(16_01_2),
-    weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', videoResolution: '640x360', audioSource: 'test' },
-  });
-  await registerDevice(ep, 'Camera 640x360', 'CAMERA-16-01-2');
-
-  ep = new Camera('Camera 320x240', 'CAMERA-16-01-3', {
-    id: 'Camera320x240',
-    number: EndpointNumber(16_01_3),
-    weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', videoResolution: '320x240', audioSource: 'test' },
-  });
-  await registerDevice(ep, 'Camera 320x240', 'CAMERA-16-01-3');
+  // Endpoints 16012 to 16017, in this order.
+  for (const [index, videoResolution] of ['640x360', '320x240', '640x480', '1280x720', '1280x960', '1920x1080'].entries()) {
+    const name = `Camera ${videoResolution}`;
+    const serial = `CAMERA-16-01-${index + 2}`;
+    ep = new Camera(name, serial, {
+      id: `Camera${videoResolution}`,
+      number: EndpointNumber(16_01_2 + index),
+      weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', videoResolution, audioSource: 'test' },
+    });
+    await registerDevice(ep, name, serial);
+  }
 
   ep = new FloodlightCamera('Floodlight Camera', 'CAMERA-16-02', {
     id: 'FloodlightCamera',
