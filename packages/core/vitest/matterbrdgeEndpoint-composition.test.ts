@@ -1,6 +1,7 @@
 /**
  * @file packages/core/vitest/matterbrdgeEndpoint-composition.test.ts
  * @description Audit Descriptor.PartsList and PowerSource.EndpointList for bridged devices.
+ * @author Luca Liguori
  */
 
 const NAME = 'EndpointComposition';
