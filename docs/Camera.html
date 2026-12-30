@@ -534,7 +534,8 @@ the restart, and the controller could never deallocate that stream (<code>INVALI
 <code>MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1</code> skips the default allocation.</p>
 <p>A controller that does not allocate its own stream ends up on the default stream 0 in one of two ways:</p>
 <ul>
-<li>It references stream 0 in <code>ProvideOffer</code>/<code>SolicitOffer</code> (the matter.js server does, see below).</li>
+<li>It references stream 0 in <code>ProvideOffer</code>/<code>SolicitOffer</code> without allocating it (the matter.js server did in 1.4.0, see
+below).</li>
 <li>It sends no stream fields at all (Home Assistant, SmartThings). Unless <code>MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1</code>,
 Matterbridge then reuses an allocated stream with the same stream usage, or the first allocated one. It allocates a new
 one, with the same range as the default stream 0, only when none exists.</li>
@@ -566,14 +567,15 @@ When the remote SDP offers both media types, the answer marks any unselected med
 <p>A fixed resolution always overrides the stream, whatever the controller asks for. With <code>auto</code> the stream follows the
 allocated stream, which is the controller&#39;s own stream only if the controller really allocated one and references it.</p>
 <p>Matter itself does not require any specific resolution; a camera advertises its own. The matter.js server dashboard
-falls back to 1920x1080, 1280x720 and 640x480 (<code>HA_DEFAULT_RESOLUTIONS</code>) when a camera advertises no
-<code>RateDistortionTradeOffPoints</code>.</p>
-<p>Observed with the matter.js server dashboard (OHF Matter Server 1.4.0): before allocating, the live view looks in
-<code>AllocatedVideoStreams</code> for a stream that covers the request (existing <code>MinResolution</code> ≤ wanted minimum and existing
-<code>MaxResolution</code> ≥ wanted maximum) and reuses it. Stream 0 spans 320x240 to 1920x1080, so it covers every quality choice.
-Picking 1280x720 therefore reuses stream 0 without sending <code>VideoStreamAllocate</code>, and with <code>auto</code> the stream is
-1920x1080. A fixed <code>videoResolution</code> in the plugin config is the reliable way to choose the stream resolution with this
-controller. Its snapshot quality choice is separate: it goes in the <code>RequestedResolution</code> of <code>CaptureSnapshot</code>.</p>
+lists the <code>RateDistortionTradeOffPoints</code> sizes plus common sizes, from <code>MinViewportResolution</code> up to the sensor size.</p>
+<p>With the matter.js server dashboard (OHF Matter Server 1.6.2), the live view sends the picked size as the maximum
+resolution. The default stream 0 goes up to 1920x1080 at 60 fps, which exceeds what a browser normally offers, so the
+server frees it when no session uses it and allocates a stream for the request. With <code>auto</code> the video then follows the
+picked size; the dashboard&#39;s own &quot;Auto&quot; gives at most 1280x720. The server also frees its stream when the live view
+ends, so no video stream is left until a controller needs one or Matterbridge restarts. If the stream cannot be freed,
+the server may use another one or fail. A fixed <code>videoResolution</code> overrides the picked size. Older versions (1.4.0)
+reused stream 0 for every choice, so <code>auto</code> always gave 1920x1080. The snapshot quality choice is separate: it goes in
+the <code>RequestedResolution</code> of <code>CaptureSnapshot</code>.</p>
 <p>Two environment variables control this behavior, mainly for testing:</p>
 <table>
 <thead>
@@ -594,8 +596,8 @@ controller. Its snapshot quality choice is separate: it goes in the <code>Reques
 <td>Strict spec conformance for <code>SolicitOffer</code>/<code>ProvideOffer</code>, for the CHIP WebRTC Transport Provider tests (<code>TC_WEBRTCP_2_*</code>): a request without stream fields is rejected with <code>InvalidCommand</code>, and a stream id that is not allocated is rejected (<code>InvalidInState</code> when none is allocated, <code>DynamicConstraintError</code> for an unknown id). By default these requests are accepted with automatic stream selection, for compatibility with controllers that never allocate.</td>
 </tr>
 </tbody></table>
-<p>Do not set <code>MATTERBRIDGE_STRICT_WEBRTCTRANSPORT</code> with a controller like the matter.js server: its offers reference a
-stream it never allocated and would be rejected.</p>
+<p>Do not set <code>MATTERBRIDGE_STRICT_WEBRTCTRANSPORT</code> with controllers that send no stream fields (Home Assistant,
+SmartThings) or reference a stream that is not allocated: their offers would be rejected.</p>
 <h2 id="test-video-source">Test video source</h2>
 <p>The <code>test</code> video source streams an ffmpeg synthetic moving test pattern (<code>testsrc</code>), so a camera can be validated end to
 end without a real capture device; the <code>test</code> audio source (<code>audioSource: test</code>) adds a 440 Hz test tone. The video

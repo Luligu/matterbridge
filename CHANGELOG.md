@@ -49,6 +49,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [thread]: Bump `@zip.js/zip.js` to v.2.29.0.
 - [agents]: Use `AGENTS.md` directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.
 - [docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.
+- [docs]: Update the camera guide for the stream allocation of the OHF Matter Server 1.6.2 dashboard.
 - [bun]: Enforce 100% line and function coverage in `bunfig.toml`.
 
 ### Fixed
