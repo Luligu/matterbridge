@@ -783,20 +783,6 @@ Check the matter.js readme.
 
 We believe in a welcoming and respectful community for all. Please make sure to follow our [Code of Conduct](./CODE_OF_CONDUCT.md) in all your interactions with the project.
 
-## Support
-
-If you find this project helpful and you wish to support the ongoing development, you can do so by buying me a coffee.
-
-On my side I sponsor the packages that I use in this project and single developers. It would be nice to have sponsors too.
-
-Click on the badge below to get started:
-
-<a href="https://www.buymeacoffee.com/luligugithub">
-  <img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120">
-</a>
-
-Thank you for your support!
-
 # Package structure
 
 Matterbridge is published as an npm **monorepo**. The package you install, `matterbridge`, is a thin top-level package that depends on and re-exports a set of focused `@matterbridge/*` packages. Each scoped package is also published independently to npm, shares the same version, and is released together with the others.
@@ -876,6 +862,46 @@ These classes will run as threads in the next releases:
 - all plugins in bridge mode;
 - each plugin in childbridge mode;
 
-# Licensing
+## Development guide
 
-Matterbridge is licensed under the [Apache License 2.0](./LICENSE).
+Refer to the Matterbridge [Development guide](https://matterbridge.io/README-DEV.html) for other guidelines.
+
+## Repository toolchain
+
+See [TOOLCHAIN.md](./TOOLCHAIN.md) for compilers, linting, formatting, testing, and editor support.
+
+## Shared agent instructions
+
+See [SHARED-AGENTS.md](./SHARED-AGENTS.md) for shared guidance, rules, skills, and configuration for coding agents.
+
+See [.agents/README.md](./.agents/README.md) for the shared instructions layout and versioning.
+
+## Shared dev container support
+
+See [.devcontainer/README.md](./.devcontainer/README.md) for the shared development container setup and usage.
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for contribution guidelines.
+
+## Style guide
+
+See [STYLEGUIDE.md](./STYLEGUIDE.md) for code style, naming, documentation, and testing conventions.
+
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for release history and notable changes.
+
+## Issues and feature requests
+
+Report bugs and suggest improvements on [GitHub Issues](https://github.com/Luligu/matterbridge/issues).
+
+## License
+
+Licensed under the [Apache License 2.0](./LICENSE).
+
+## Support the project
+
+If you find this project useful, please consider giving it a star on [GitHub](https://github.com/Luligu/matterbridge) and sponsoring it. Your support helps maintain and improve the project.
+
+[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/yellow_img.png)](https://www.buymeacoffee.com/luligugithub)
