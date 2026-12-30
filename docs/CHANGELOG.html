@@ -158,12 +158,13 @@
 <li>[utils]: Add <code>isValidStringUtf8()</code> to check string length in UTF-8 bytes.</li>
 <li>[chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.</li>
 <li>[core]: Copy <code>ColorMode</code> to <code>EnhancedColorMode</code> on every <code>ColorMode</code> change, not only for the matter.js commands and at startup, keeping <code>EnhancedColorMode</code> 3 for the enhanced hue commands.</li>
-<li>[demoDevices]: Add two Cameras with a fixed resolution: <code>640x360</code> on endpoint 16012 and <code>320x240</code> on endpoint 16013.</li>
+<li>[demoDevices]: Add a Camera for each fixed resolution: <code>640x360</code> on endpoint 16012, <code>320x240</code> on 16013, <code>640x480</code> on 16014, <code>1280x720</code> on 16015, <code>1280x960</code> on 16016 and <code>1920x1080</code> on 16017.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
 <li>[camera]: Make rotation and flip controls opt-in with <code>imageControl</code> (default <code>false</code>) on Camera, VideoDoorbell and FloodlightCamera. Demo cameras 1601 and 16011 opt in.</li>
 <li>[camera]: Make <code>Watermark</code> and <code>OnScreenDisplay</code> opt-in with <code>watermark</code> and <code>osd</code> (default <code>false</code>) on Camera, VideoDoorbell and FloodlightCamera, since Matterbridge does not draw the overlays. Demo camera 1601 opts in.</li>
+<li>[camera]: Use a fixed <code>videoResolution</code> as the maximum on Camera, VideoDoorbell and FloodlightCamera: the camera advertises no larger size and follows a smaller allocated stream.</li>
 <li>[matterbridge]: Bump <code>marked</code> to v.18.4.4.</li>
 <li>[matterbridge]: Bump <code>oxlint</code> to v.1.99.0.</li>
 <li>[matterbridge]: Bump <code>oxfmt</code> to v.0.84.0.</li>
@@ -180,6 +181,8 @@
 <ul>
 <li>[core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.</li>
 <li>[core]: Keep unselected media inactive when answering WebRTC offers.</li>
+<li>[core]: Apply remote ICE candidates with null <code>SDPMid</code> and <code>SDPMLineIndex</code> instead of dropping them.</li>
+<li>[core]: Reject WebRTC commands for a session of another fabric or node with <code>NOT_FOUND</code>.</li>
 <li>[core]: Truncate the Basic Information strings of bridged devices, virtual devices and server nodes to their UTF-8 byte length. Devices with a multibyte name (e.g. Korean) over 32 bytes were not added. Thanks dohun0310 (<a href="https://github.com/Luligu/matterbridge/pull/706">https://github.com/Luligu/matterbridge/pull/706</a>).</li>
 <li>[frontend]: Check the 32-byte UTF-8 limit for controller names in the frontend and backend. Thanks dohun0310 (<a href="https://github.com/Luligu/matterbridge/pull/706">https://github.com/Luligu/matterbridge/pull/706</a>).</li>
 </ul>

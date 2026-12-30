@@ -323,14 +323,16 @@ different: `CaptureSnapshot` carries its own `RequestedResolution`.
 
 For each WebRTC session, Matterbridge resolves the video resolution in this order:
 
-1. A fixed `weriftOfferOptions.videoResolution` set by the plugin, one of the supported resolutions below.
-2. With `auto` or no setting, Matterbridge selects the largest supported mode advertised for the allocated stream's
+1. A fixed `weriftOfferOptions.videoResolution` set by the plugin, one of the supported resolutions below, is the
+   maximum. The camera advertises only the supported resolutions that fit it (sensor size and
+   `RateDistortionTradeOffPoints`), so a controller cannot expect a larger video. Explicit capabilities set by the plugin win.
+2. Up to that maximum, or up to 1920x1080 with `auto` or no setting, Matterbridge selects the largest supported mode advertised for the allocated stream's
    codec. Both dimensions must fall within the stream's bounds and the mode's minimum bitrate must fit the stream's
-   maximum bitrate (Matter 1.6.1 Application Cluster §§ 11.2.6.8 and 11.2.6.11). For example, with the default camera,
+   maximum bitrate (Matter 1.6.1 Application Cluster § 11.2.6.8, § 11.2.6.11). For example, with the default camera,
    a stream up to 1280x960 capped at 500 kbps uses 1280x720. The 1280x960 mode requires at least 700 kbps.
    An incompatible persisted allocation fails with `DYNAMIC_CONSTRAINT_ERROR` before a new session is created.
-3. When no allocation is available, the session defaults to 640x360. An unsupported fixed setting also uses this
-   default and logs a warning.
+3. When no allocation is available, the session defaults to 640x360. A fixed setting is then used as is.
+   An unsupported fixed setting counts as 640x360 and logs a warning.
 
 The supported resolutions:
 
@@ -392,10 +394,12 @@ For video streams, the plugin `videoResolution` setting decides what happens nex
 | Plugin `videoResolution` | Default stream 0 present (normal)                             | No allocated stream (`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` and nothing persisted)                                 |
 | ------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `auto`                   | The largest supported resolution fitting stream 0 (1920x1080) | Stream 0 referenced but missing: `640x360`. No stream fields: a new stream is allocated up to the largest supported resolution (1920x1080). |
-| A supported resolution   | That resolution                                               | That resolution                                                                                                                             |
+| A supported resolution   | That resolution                                               | Stream 0 referenced but missing: that resolution. No stream fields: a new stream is allocated up to that resolution.                        |
 
-A fixed resolution always overrides the stream, whatever the controller asks for. With `auto` the stream follows the
-allocated stream, which is the controller's own stream only if the controller really allocated one and references it.
+The video always follows the allocated stream, which is the controller's own stream only if the controller really
+allocated one and references it. A fixed resolution is the maximum, so a controller that asks for less gets less, and one
+that accepts only larger sizes is refused with `DYNAMIC_CONSTRAINT_ERROR`. After a change of `videoResolution`, the
+restart replaces the saved default stream and drops the saved streams the camera can no longer serve.
 
 Matter itself does not require any specific resolution; a camera advertises its own. The matter.js server dashboard
 lists the `RateDistortionTradeOffPoints` sizes plus common sizes, from `MinViewportResolution` up to the sensor size.
@@ -405,7 +409,7 @@ resolution. The default stream 0 goes up to 1920x1080 at 60 fps, which exceeds w
 server frees it when no session uses it and allocates a stream for the request. With `auto` the video then follows the
 picked size; the dashboard's own "Auto" gives at most 1280x720. The server also frees its stream when the live view
 ends, so no video stream is left until a controller needs one or Matterbridge restarts. If the stream cannot be freed,
-the server may use another one or fail. A fixed `videoResolution` overrides the picked size. Older versions (1.4.0)
+the server may use another one or fail. A fixed `videoResolution` limits the sizes offered. Older versions (1.4.0)
 reused stream 0 for every choice, so `auto` always gave 1920x1080. The snapshot quality choice is separate: it goes in
 the `RequestedResolution` of `CaptureSnapshot`.
 
