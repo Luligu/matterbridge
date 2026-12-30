@@ -1,3 +1,9 @@
+/**
+ * @file apps/frontend/vitest/getQRColor.test.ts
+ * @description This file contains the tests for the QR code color utility.
+ * @author Luca Liguori
+ */
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApiMatter } from '../src/utils/backendShared';
