@@ -96,8 +96,7 @@ describe('Camera', () => {
     expect(device.hasAttributeServer(CameraAvStreamManagement, 'nightVisionUsesInfrared')).toBe(false);
     expect(device.hasAttributeServer(CameraAvStreamManagement, 'nightVision')).toBe(false);
     expect(device.hasAttributeServer(CameraAvStreamManagement, 'nightVisionIllum')).toBe(false);
-    // A default video stream is self-allocated on construction (see MatterbridgeCameraAvStreamManagementServer#initialize).
-    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining({ videoStreamId: 0, streamUsage: StreamUsage.LiveView })]);
+    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([]);
   });
 
   it('should create the default device for the attribute snapshot', async () => {
@@ -159,9 +158,9 @@ describe('Camera', () => {
         'bridgedDeviceBasicInformation(0x39).vendorId(0x2)=65521',
         "bridgedDeviceBasicInformation(0x39).vendorName(0x1)='Matterbridge'",
         'cameraAvStreamManagement(0x551).acceptedCommandList(0xfff9)=[ 0, 2, 3, 6, 7, 10, 11, 12 ]',
-        'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[ { audioStreamId: 0, streamUsage: 3, audioCodec: 0, channelCount: 1, sampleRate: 48000, bitRate: 32000, bitDepth: 16, referenceCount: 0 } ]',
-        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[ { snapshotStreamId: 0, imageCodec: 0, frameRate: 10, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, quality: 90, referenceCount: 0, encodedPixels: false, hardwareEncoder: false, watermarkEnabled: undefined, osdEnabled: undefined } ]',
-        'cameraAvStreamManagement(0x551).allocatedVideoStreams(0xf)=[ { videoStreamId: 0, streamUsage: 3, videoCodec: 0, minFrameRate: 1, maxFrameRate: 60, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, minBitRate: 1000000, maxBitRate: 4000000, keyFrameInterval: 4000, watermarkEnabled: undefined, osdEnabled: undefined, referenceCount: 0 } ]',
+        'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[  ]',
+        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[  ]',
+        'cameraAvStreamManagement(0x551).allocatedVideoStreams(0xf)=[  ]',
         'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 24, 29, 30, 31, 32, 33, 39, 40, 65528, 65529, 65531, 65532, 65533 ]',
         'cameraAvStreamManagement(0x551).clusterRevision(0xfffd)=2',
         'cameraAvStreamManagement(0x551).currentFrameRate(0xc)=30',
@@ -343,8 +342,7 @@ describe('Camera', () => {
       { resolution: { width: 1280, height: 960 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
       { resolution: { width: 1920, height: 1080 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
     ]);
-    // A default snapshot stream is self-allocated on construction (see MatterbridgeCameraAvStreamManagementServer#initialize).
-    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams')).toEqual([expect.objectContaining({ snapshotStreamId: 0 })]);
+    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams')).toEqual([]);
   });
 
   it('should create a camera device with ptz enabled', async () => {
@@ -393,6 +391,26 @@ describe('Camera', () => {
     expect(device.hasClusterServer(CameraAvSettingsUserLevelManagement.id)).toBeFalsy();
 
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+  });
+
+  it('should advertise the fixed video resolution of a camera as its maximum, unless the capabilities are given', async () => {
+    const weriftOfferOptions: WeriftOfferOptions = { offerVideo: true, offerAudio: false, videoSource: 'test', audioSource: 'none', videoResolution: '640x360' };
+    const videoSensorParams = { sensorWidth: 1280, sensorHeight: 720, maxFps: 30 };
+    for (const [id, options, width, height] of [
+      ['FIXED', { weriftOfferOptions }, 640, 360],
+      ['EXPLICIT', { weriftOfferOptions, videoSensorParams }, 1280, 720],
+    ] as const) {
+      const device = new Camera(`Camera ${id}`, `CAMERA-${id}`, options);
+      expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+      const endpoint = device;
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'videoSensorParams')).toMatchObject({ sensorWidth: width, sensorHeight: height });
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'viewport')).toEqual({ x1: 0, y1: 0, x2: width, y2: height });
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'rateDistortionTradeOffPoints')).toMatchObject([
+        { resolution: { width: 640, height: 360 } },
+        { resolution: { width: 320, height: 240 } },
+      ]);
+      expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([]);
+    }
   });
 
   it('should create a camera device with custom werift offer options', async () => {

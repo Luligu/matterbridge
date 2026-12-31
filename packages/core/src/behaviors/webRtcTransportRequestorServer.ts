@@ -45,6 +45,7 @@ export class MatterbridgeWebRtcTransportRequestorServer extends WebRtcTransportR
     device.log.info(
       `MatterbridgeWebRtcTransportRequestorServer: received an SDP offer for session ${request.webRtcSessionId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    // Matter 1.6.1 Application Cluster § 11.6.5.1: Respond with NOT_FOUND if WebRTCSessionID does not match an entry in CurrentSessions for the accessing fabric and PeerNodeID.
     await super.offer(request);
     this.endpoint.emitCommand(WebRtcTransportRequestor, 'offer', request, this.context);
   }
@@ -60,6 +61,7 @@ export class MatterbridgeWebRtcTransportRequestorServer extends WebRtcTransportR
     device.log.info(
       `MatterbridgeWebRtcTransportRequestorServer: received an SDP answer for session ${request.webRtcSessionId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    // Matter 1.6.1 Application Cluster § 11.6.5.2: Respond with NOT_FOUND if WebRTCSessionID does not match an entry in CurrentSessions for the accessing fabric and PeerNodeID.
     await super.answer(request);
     this.endpoint.emitCommand(WebRtcTransportRequestor, 'answer', request, this.context);
   }
@@ -75,6 +77,7 @@ export class MatterbridgeWebRtcTransportRequestorServer extends WebRtcTransportR
     device.log.info(
       `MatterbridgeWebRtcTransportRequestorServer: received ${request.iceCandidates.length} ICE candidate(s) for session ${request.webRtcSessionId} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    // Matter 1.6.1 Application Cluster § 11.6.5.3: Respond with NOT_FOUND if WebRTCSessionID does not match an entry in CurrentSessions for the accessing fabric and PeerNodeID.
     await super.iceCandidates(request);
     this.endpoint.emitCommand(WebRtcTransportRequestor, 'iceCandidates', request, this.context);
   }
@@ -90,6 +93,7 @@ export class MatterbridgeWebRtcTransportRequestorServer extends WebRtcTransportR
     device.log.info(
       `MatterbridgeWebRtcTransportRequestorServer: ending session ${request.webRtcSessionId} with reason ${request.reason} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    // Matter 1.6.1 Application Cluster § 11.6.5.4.3: Respond with NOT_FOUND if WebRTCSessionID does not match an entry in CurrentSessions for the accessing fabric and PeerNodeID; otherwise remove that entry.
     await super.end(request);
     this.endpoint.emitCommand(WebRtcTransportRequestor, 'end', request, this.context);
   }

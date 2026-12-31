@@ -19,8 +19,10 @@ import {
   createDefaultCameraAvSettingsUserLevelManagementClusterServer,
   MatterbridgeCameraAvSettingsUserLevelManagementServer,
 } from '../../src/behaviors/cameraAvSettingsUserLevelManagementServer.js';
+import { MatterbridgeCameraAvStreamManagementServer } from '../../src/behaviors/cameraAvStreamManagementServer.js';
 import { Camera } from '../../src/devices/camera.js';
 import { advanceTimersByTimeAsync, useServerNode } from '../bunUtils.js';
+import { allocateStreams } from './cameraTestUtils.js';
 
 await setupTest(NAME, false);
 
@@ -89,7 +91,9 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
     expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
     expect(position()).toEqual({ pan: 0, tilt: 0, zoom: 1 });
     expect([device.getAttribute(PTZ, 'movementState'), device.getAttribute(PTZ, 'maxPresets'), device.getAttribute(PTZ, 'mptzPresets')]).toEqual([Idle, 5, []]);
-    // Matter 1.6.1 Application Cluster § 11.3.6.4: seeded for the self-allocated video stream with the global Viewport.
+    expect(dptzStreams()).toEqual([]);
+    // Matter 1.6.1 Application Cluster § 11.3.6.4: seeded for the allocated video stream with the global Viewport.
+    await allocateStreams(device);
     expect(dptzStreams()).toEqual([{ videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 1920, y2: 1080 } }]);
     for (const command of commands) device.subscribeCommand(PTZ, command, (data) => emitted.push(data.command as Command));
   });
@@ -312,6 +316,7 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
   test('with two streams an allocation keeps the surviving entry and each viewport is set on its own', async () => {
     const camera = new Camera('Ptz Camera Two Streams', 'PTZ-CAMERA-TWO-STREAMS', { ptz: true, maxConcurrentEncoders: 2 });
     expect(await addBridgedDevice(aggregator, camera, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(camera);
     const [first] = dptzStreams(camera);
     const set = async (videoStreamId: number, viewport: Viewport): Promise<unknown> => camera.invokeBehaviorCommand(PTZ, 'dptzSetViewport', { videoStreamId, viewport });
     await set(first.videoStreamId, { x1: 640, y1: 360, x2: 1280, y2: 720 });
@@ -342,5 +347,40 @@ describe('MatterbridgeCameraAvSettingsUserLevelManagementServer', () => {
         maxPresets: 5,
       }),
     ).toBe(camera);
+  });
+
+  test('should restart a restored digital viewport that lies outside the sensor from the global viewport', async () => {
+    const camera = new Camera('Ptz Camera Restore', 'PTZ-CAMERA-RESTORE', {
+      ptz: true,
+      weriftOfferOptions: { offerVideo: true, offerAudio: false, videoSource: 'none', audioSource: 'none', videoResolution: '640x360' },
+    });
+    expect(await addBridgedDevice(aggregator, camera, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(camera);
+    const restart = async (viewport: { x1: number; y1: number; x2: number; y2: number }): Promise<void> => {
+      await camera.setStateOf(MatterbridgeCameraAvSettingsUserLevelManagementServer, { dptzStreams: [{ videoStreamId: 0, viewport }] });
+      await camera.act((agent) => agent.get(MatterbridgeCameraAvSettingsUserLevelManagementServer).initialize());
+    };
+
+    await restart({ x1: 0, y1: 0, x2: 1920, y2: 1080 });
+    expect(camera.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([{ videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 640, y2: 360 } }]);
+    await restart({ x1: 0, y1: 0, x2: 480, y2: 270 });
+    expect(camera.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([{ videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 480, y2: 270 } }]);
+
+    // With two streams, only the viewport outside the sensor restarts: the other one is kept.
+    await camera.act((agent) => {
+      const { state } = agent.get(MatterbridgeCameraAvStreamManagementServer);
+      state.allocatedVideoStreams = [0, 1].map((videoStreamId) => Object.assign({}, state.allocatedVideoStreams[0], { videoStreamId }));
+    });
+    await camera.act((agent) => {
+      agent.get(MatterbridgeCameraAvSettingsUserLevelManagementServer).state.dptzStreams = [
+        { videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 1920, y2: 1080 } },
+        { videoStreamId: 1, viewport: { x1: 160, y1: 90, x2: 480, y2: 270 } },
+      ];
+    });
+    await camera.act((agent) => agent.get(MatterbridgeCameraAvSettingsUserLevelManagementServer).initialize());
+    expect(camera.getAttribute(CameraAvSettingsUserLevelManagement, 'dptzStreams')).toEqual([
+      { videoStreamId: 0, viewport: { x1: 0, y1: 0, x2: 640, y2: 360 } },
+      { videoStreamId: 1, viewport: { x1: 160, y1: 90, x2: 480, y2: 270 } },
+    ]);
   });
 });

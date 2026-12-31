@@ -10,13 +10,14 @@ const MATTER_PORT = 6003;
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
-import { Status, StreamUsage } from '@matter/types/globals';
+import { Status, StreamUsage, type Viewport } from '@matter/types/globals';
 import { addBridgedDevice, aggregator } from '@matterbridge/test-utils/buntest/matter';
 import { loggerDebugSpy, loggerErrorSpy, loggerFatalSpy, loggerInfoSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
 
 import type { WeriftOfferOptions } from '../../src/behaviors/weriftSession.js';
 import type { MatterbridgeEndpoint as MatterbridgeEndpointType } from '../../src/matterbridgeEndpoint.js';
 import { useServerNode } from '../bunUtils.js';
+import { allocateStreams } from './cameraTestUtils.js';
 
 await setupTest(NAME, false);
 
@@ -26,15 +27,18 @@ const snapshotModule = await import('../../src/behaviors/snapshot.js');
 await mock.module('../../src/behaviors/snapshot.js', () => ({ ...snapshotModule, captureSnapshot }));
 const { TEST_SNAPSHOT_SOURCE } = snapshotModule;
 const {
+  allocateStreamId,
   createDefaultAudioCameraAvStreamManagementClusterServer,
   createDefaultCameraAvStreamManagementClusterServer,
   createDefaultIntercomCameraAvStreamManagementClusterServer,
   createDefaultSnapshotCameraAvStreamManagementClusterServer,
+  defaultVideoCapabilities,
   MatterbridgeCameraAvStreamManagementServer,
 } = await import('../../src/behaviors/cameraAvStreamManagementServer.js');
 const { addWebRtcTransportProviderClient, addWebRtcTransportRequestorClient } = await import('../../src/behaviors/clients.js');
 const { createDefaultWebRtcTransportProviderClusterServer, MatterbridgeWebRtcTransportProviderServer } = await import('../../src/behaviors/webRtcTransportProviderServer.js');
 const { createDefaultWebRtcTransportRequestorClusterServer } = await import('../../src/behaviors/webRtcTransportRequestorServer.js');
+const { WeriftWebRtcSession } = await import('../../src/behaviors/weriftSession.js');
 const { AudioDoorbell } = await import('../../src/devices/audioDoorbell.js');
 const { Camera } = await import('../../src/devices/camera.js');
 const { SnapshotCamera } = await import('../../src/devices/snapshotCamera.js');
@@ -78,21 +82,6 @@ const opus = { maxNumberOfChannels: 1, supportedCodecs: [AV.AudioCodec.Opus], su
 const streams = (endpoint: MatterbridgeEndpointType, name: StreamAttribute): Record<string, unknown>[] =>
   JSON.parse(JSON.stringify(endpoint.getAttribute(AV, name) ?? [])) as Record<string, unknown>[];
 
-/**
- * Adds an endpoint and releases the streams the server self-allocated, so a test starts from none.
- *
- * @param {MatterbridgeEndpointType} endpoint - The camera.
- * @param {StreamAttribute[]} release - The kinds of self-allocated stream 0 to deallocate.
- * @returns {Promise<MatterbridgeEndpointType>} The camera.
- */
-async function addAndRelease(endpoint: MatterbridgeEndpointType, release: StreamAttribute[]): Promise<MatterbridgeEndpointType> {
-  expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
-  if (release.includes('allocatedVideoStreams')) await endpoint.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 0 });
-  if (release.includes('allocatedAudioStreams')) await endpoint.invokeBehaviorCommand(AV, 'audioStreamDeallocate', { audioStreamId: 0 });
-  if (release.includes('allocatedSnapshotStreams')) await endpoint.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
-  return endpoint;
-}
-
 describe('MatterbridgeCameraAvStreamManagementServer', () => {
   useServerNode(MATTER_PORT);
 
@@ -112,7 +101,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
       streamUsagePriorities: [StreamUsage.Recording, StreamUsage.LiveView],
     });
     expect(device.behaviors.has(MatterbridgeCameraAvStreamManagementServer.with(AV.Feature.Snapshot))).toBeTruthy();
-    await addAndRelease(device, ['allocatedSnapshotStreams']);
+    expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
     const snapshot = (fields: object): CameraAvStreamManagement.SnapshotStreamAllocateRequest => ({
       imageCodec: AV.ImageCodec.Jpeg,
       maxFrameRate: 10,
@@ -220,20 +209,6 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
       streamUsagePriorities: [StreamUsage.Recording, StreamUsage.LiveView],
     });
     expect(await addBridgedDevice(aggregator, device, 0, 0, 0, 0)).toBeTruthy();
-    expect(streams(device, 'allocatedSnapshotStreams')).toEqual([
-      {
-        snapshotStreamId: 0,
-        imageCodec: AV.ImageCodec.Jpeg,
-        frameRate: 10,
-        minResolution: { width: 320, height: 240 },
-        maxResolution: { width: 1920, height: 1080 },
-        quality: 90,
-        referenceCount: 0,
-        encodedPixels: false,
-        hardwareEncoder: false,
-      },
-    ]);
-    await device.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
     expect(streams(device, 'allocatedSnapshotStreams')).toEqual([]);
     await expect(device.invokeBehaviorCommand(AV, 'captureSnapshot', { snapshotStreamId: null, requestedResolution: { width: 640, height: 480 } })).rejects.toThrow(
       'snapshot stream auto is not present in allocatedSnapshotStreams',
@@ -249,19 +224,9 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('setting stream priorities to [3, 1]'));
   });
 
-  test('a camera self-allocates one stream of each kind, all released by the deallocate commands', async () => {
+  test('a camera starts without streams, then video and audio streams are allocated, reused and deallocated', async () => {
     const camera = new Camera('Camera Behavior', 'CAMERA-AV-BEHAVIOR', { maxConcurrentEncoders: 2 });
     expect(await addBridgedDevice(aggregator, camera, 0, 0, 0, 0)).toBeTruthy();
-    expect(streams(camera, 'allocatedVideoStreams')).toEqual([expect.objectContaining({ videoStreamId: 0, streamUsage: StreamUsage.LiveView })]);
-    expect(streams(camera, 'allocatedAudioStreams')).toEqual([expect.objectContaining({ audioStreamId: 0, streamUsage: StreamUsage.LiveView })]);
-    expect(streams(camera, 'allocatedSnapshotStreams')).toEqual([expect.objectContaining({ snapshotStreamId: 0 })]);
-    for (const [command, field] of [
-      ['videoStreamDeallocate', 'videoStreamId'],
-      ['audioStreamDeallocate', 'audioStreamId'],
-      ['snapshotStreamDeallocate', 'snapshotStreamId'],
-    ] as const) {
-      await camera.invokeBehaviorCommand(AV, command, { [field]: 0 } as never);
-    }
     for (const name of ['allocatedVideoStreams', 'allocatedAudioStreams', 'allocatedSnapshotStreams'] as const) expect(streams(camera, name)).toEqual([]);
 
     // Video: invalid requests are rejected, then streams are allocated, reused and deallocated.
@@ -317,17 +282,19 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
   });
 
   test('MaxConcurrentEncoders, and an allocated video or audio stream blocking SetStreamPriorities', async () => {
-    const single = await addAndRelease(new Camera('Camera Single Encoder', 'CAMERA-SINGLE-ENCODER'), ['allocatedVideoStreams']);
+    const single = new Camera('Camera Single Encoder', 'CAMERA-SINGLE-ENCODER');
+    expect(await addBridgedDevice(aggregator, single, 0, 0, 0, 0)).toBeTruthy();
     await single.invokeBehaviorCommand(AV, 'videoStreamAllocate', video());
     await expect(single.invokeBehaviorCommand(AV, 'videoStreamAllocate', video({ streamUsage: StreamUsage.Recording }))).rejects.toThrow(
       'videoStreamAllocate would exceed maxConcurrentEncoders (1)',
     );
 
-    const all: StreamAttribute[] = ['allocatedVideoStreams', 'allocatedAudioStreams', 'allocatedSnapshotStreams'];
-    const videoOnly = await addAndRelease(new Camera('Camera Video Priorities', 'CAMERA-VIDEO-PRIORITIES'), all);
+    const videoOnly = new Camera('Camera Video Priorities', 'CAMERA-VIDEO-PRIORITIES');
+    expect(await addBridgedDevice(aggregator, videoOnly, 0, 0, 0, 0)).toBeTruthy();
     await videoOnly.invokeBehaviorCommand(AV, 'videoStreamAllocate', video());
     await expect(videoOnly.invokeBehaviorCommand(AV, 'setStreamPriorities', { streamPriorities: [StreamUsage.Recording, StreamUsage.LiveView] })).rejects.toThrow(priorityError);
-    const audioOnly = await addAndRelease(new Camera('Camera Audio Priorities', 'CAMERA-AUDIO-PRIORITIES'), all);
+    const audioOnly = new Camera('Camera Audio Priorities', 'CAMERA-AUDIO-PRIORITIES');
+    expect(await addBridgedDevice(aggregator, audioOnly, 0, 0, 0, 0)).toBeTruthy();
     await audioOnly.invokeBehaviorCommand(AV, 'audioStreamAllocate', audio());
     await expect(audioOnly.invokeBehaviorCommand(AV, 'setStreamPriorities', { streamPriorities: [StreamUsage.Recording, StreamUsage.LiveView] })).rejects.toThrow(priorityError);
   });
@@ -335,6 +302,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
   test.each([true, false])('should expose independent overlay controls when watermark is %s', async (watermark) => {
     const endpoint = new Camera(`Camera Overlay ${watermark}`, `CAMERA-OVERLAY-${watermark}`, { watermark, osd: !watermark, privacy: false });
     expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(endpoint);
     expect(endpoint.getAttribute(AV.id, 'featureMap')).toMatchObject({ privacy: false, watermark, onScreenDisplay: !watermark });
     const change = watermark ? { watermarkEnabled: true } : { osdEnabled: true };
     await endpoint.invokeBehaviorCommand(AV, 'videoStreamModify', { videoStreamId: 0, ...change });
@@ -354,6 +322,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
   test('should reject missing and internal streams and preserve omitted hardware snapshot settings', async () => {
     const endpoint = new Camera('Camera Modify', 'CAMERA-MODIFY', { watermark: true, osd: true });
     expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(endpoint);
     const server = MatterbridgeCameraAvStreamManagementServer;
     const modifyVideo = async (videoStreamId: number): Promise<unknown> => endpoint.invokeBehaviorCommand(AV, 'videoStreamModify', { videoStreamId, osdEnabled: true });
     const modifySnapshot = async (snapshotStreamId: number): Promise<void> =>
@@ -377,52 +346,29 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
   test('should validate snapshot overlay fields before checking the encoder', async () => {
     const endpoint = new Camera('Camera Snapshot Modify', 'CAMERA-SNAPSHOT-MODIFY', { watermark: true, osd: true });
     expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(endpoint);
     const modify = async (watermarkEnabled?: boolean): Promise<void> =>
       endpoint.act(async (agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).snapshotStreamModify({ snapshotStreamId: 0, watermarkEnabled }));
     await expect(modify()).rejects.toMatchObject({ code: Status.InvalidCommand });
     await expect(modify(false)).rejects.toMatchObject({ code: Status.DynamicConstraintError });
   });
 
-  test('the default streams: no watermark or OSD, the full snapshot range, and none with the skip variable', async () => {
-    const plain = new Camera('Camera Default Stream Features', 'CAMERA-DEFAULT-STREAM-FEATURES');
+  test('streams allocated without the watermark and OSD features have no overlay fields', async () => {
+    const plain = new Camera('Camera Stream Features', 'CAMERA-STREAM-FEATURES');
     expect(await addBridgedDevice(aggregator, plain, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(plain);
     expect(plain.getAttribute(AV.id, 'featureMap')).toMatchObject({ watermark: false, onScreenDisplay: false });
     const [videoStream] = streams(plain, 'allocatedVideoStreams');
     const [snapshotStream] = streams(plain, 'allocatedSnapshotStreams');
     for (const stream of [videoStream, snapshotStream]) expect([stream.watermarkEnabled, stream.osdEnabled]).toEqual([undefined, undefined]);
     expect(plain.getAttribute(AV.id, 'acceptedCommandList')).not.toContain(0x05);
     expect(plain.getAttribute(AV.id, 'acceptedCommandList')).not.toContain(0x09);
-
-    // Unsorted SnapshotCapabilities: the default stream spans the smallest to the largest.
-    const capability = (width: number, height: number, maxFrameRate: number): CameraAvStreamManagement.SnapshotCapabilities => ({
-      resolution: { width, height },
-      maxFrameRate,
-      imageCodec: AV.ImageCodec.Jpeg,
-      requiresEncodedPixels: false,
-    });
-    const unsorted = new Camera('Camera Unsorted Snapshots', 'CAMERA-UNSORTED-SNAPSHOTS', {
-      snapshotCapabilities: [capability(1280, 720, 5), capability(640, 480, 10), capability(1920, 1080, 15)],
-    });
-    expect(await addBridgedDevice(aggregator, unsorted, 0, 0, 0, 0)).toBeTruthy();
-    expect(streams(unsorted, 'allocatedSnapshotStreams')).toEqual([
-      expect.objectContaining({ snapshotStreamId: 0, minResolution: { width: 640, height: 480 }, maxResolution: { width: 1920, height: 1080 }, frameRate: 15 }),
-    ]);
-
-    const originalSkip = process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT;
-    process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT = '1';
-    try {
-      const skipped = new Camera('Camera Skip Auto Allocate', 'CAMERA-SKIP-AUTO-ALLOCATE');
-      expect(await addBridgedDevice(aggregator, skipped, 0, 0, 0, 0)).toBeTruthy();
-      for (const name of ['allocatedVideoStreams', 'allocatedAudioStreams', 'allocatedSnapshotStreams'] as const) expect(streams(skipped, name)).toEqual([]);
-    } finally {
-      if (originalSkip === undefined) delete process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT;
-      else process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT = originalSkip;
-    }
   });
 
-  test('initialize recomputes the stale reference counts of the restored streams, even when self-allocation is skipped (Matter 1.6.1 § 11.2.6.11.13)', async () => {
+  test('initialize recomputes the stale reference counts of the restored streams (Matter 1.6.1 § 11.2.6.11.13)', async () => {
     const camera = new Camera('Camera Stale References', 'CAMERA-STALE-REFERENCES', { watermark: true, osd: true });
     expect(await addBridgedDevice(aggregator, camera, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(camera);
 
     // Counts persisted while three sessions were still open, as storage restores them after a restart.
     const restored = camera.stateOf(MatterbridgeCameraAvStreamManagementServer);
@@ -435,25 +381,108 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     expect([stale.video.length, stale.audio.length, stale.snapshot.length]).toEqual([1, 1, 1]);
     await expect(camera.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 0 })).rejects.toThrow('video stream 0 is in use');
 
-    const originalSkip = process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT;
-    process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT = '1';
-    try {
-      // Run the startup path over the restored state, then again over counts that are already 0.
-      for (let restart = 0; restart < 2; restart++) {
-        await camera.act((agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).initialize());
+    // Run the startup path over the restored state, then again over counts that are already 0.
+    for (let restart = 0; restart < 2; restart++) {
+      await camera.act((agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).initialize());
 
-        // Only the counts change: the streams themselves are kept.
-        expect(streams(camera, 'allocatedVideoStreams')).toEqual(stale.video.map((stream) => ({ ...stream, referenceCount: 0 })));
-        expect(streams(camera, 'allocatedAudioStreams')).toEqual(stale.audio.map((stream) => ({ ...stream, referenceCount: 0 })));
-        expect(streams(camera, 'allocatedSnapshotStreams')).toEqual(stale.snapshot.map((stream) => ({ ...stream, referenceCount: 0 })));
-      }
-    } finally {
-      if (originalSkip === undefined) delete process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT;
-      else process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT = originalSkip;
+      // Only the counts change: the streams themselves are kept.
+      expect(streams(camera, 'allocatedVideoStreams')).toEqual(stale.video.map((stream) => ({ ...stream, referenceCount: 0 })));
+      expect(streams(camera, 'allocatedAudioStreams')).toEqual(stale.audio.map((stream) => ({ ...stream, referenceCount: 0 })));
+      expect(streams(camera, 'allocatedSnapshotStreams')).toEqual(stale.snapshot.map((stream) => ({ ...stream, referenceCount: 0 })));
     }
     await expect(camera.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 0 })).resolves.toBeUndefined();
     await expect(camera.invokeBehaviorCommand(AV, 'audioStreamDeallocate', { audioStreamId: 0 })).resolves.toBeUndefined();
     await expect(camera.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: 0 })).resolves.toBeUndefined();
+  });
+
+  test('should advertise a fixed resolution as the maximum and every supported resolution otherwise', () => {
+    const sizes = (videoResolution?: string): string[] =>
+      defaultVideoCapabilities(videoResolution).rateDistortionTradeOffPoints.map(({ resolution }) => `${resolution.width}x${resolution.height}`);
+
+    // The advertised modes are the resolutions the WebRTC session can send.
+    for (const videoResolution of [undefined, '', 'auto', '1920x1080']) expect(sizes(videoResolution)).toEqual([...WeriftWebRtcSession.SUPPORTED_VIDEO_RESOLUTIONS]);
+    expect(sizes('1280x960')).toEqual(['1280x960', '1280x720', '640x480', '640x360', '320x240']);
+    expect(sizes('1280x720')).toEqual(['1280x720', '640x480', '640x360', '320x240']);
+    expect(sizes('640x480')).toEqual(['640x480', '640x360', '320x240']);
+    expect(sizes('640x360')).toEqual(['640x360', '320x240']);
+    expect(sizes('320x240')).toEqual(['320x240']);
+    // An unsupported value is sent as the session default.
+    expect(sizes('4000x3000')).toEqual([WeriftWebRtcSession.DEFAULT_VIDEO_RESOLUTION, '320x240']);
+    expect(defaultVideoCapabilities('640x480')).toMatchObject({
+      videoSensorParams: { sensorWidth: 640, sensorHeight: 480, maxFps: 60 },
+      minViewportResolution: { width: 320, height: 240 },
+    });
+  });
+
+  test('should keep the restored streams that a mode can serve and replace the viewport that no longer suits the configured resolution on initialize', async () => {
+    // The default streams that Matterbridge up to 3.11.9 allocated at the first start for auto and for 320x240.
+    const full = {
+      streamUsage: StreamUsage.LiveView,
+      videoCodec: AV.VideoCodec.H264,
+      minFrameRate: 1,
+      maxFrameRate: 60,
+      minResolution: { width: 320, height: 240 },
+      maxResolution: { width: 1920, height: 1080 },
+      minBitRate: 1_000_000,
+      maxBitRate: 4_000_000,
+      keyFrameInterval: 4000,
+    };
+    const small = { ...full, maxResolution: { width: 320, height: 240 }, minBitRate: 150_000, maxBitRate: 600_000 };
+    const controller = { ...full, minFrameRate: 30, maxFrameRate: 30, minBitRate: 150_000 };
+    const weriftOfferOptions = { offerVideo: true, offerAudio: false, videoSource: 'none', audioSource: 'none' } as const;
+    const fixed = new Camera('Camera Fixed Restore', 'CAMERA-FIXED-RESTORE', {
+      watermark: true,
+      osd: true,
+      weriftOfferOptions: { ...weriftOfferOptions, videoResolution: '640x360' },
+    });
+    const auto = new Camera('Camera Auto Restore', 'CAMERA-AUTO-RESTORE', { watermark: true, osd: true, weriftOfferOptions });
+    const restart = async (endpoint: typeof fixed, stream: Readonly<CameraAvStreamManagement.VideoStreamAllocateRequest>, viewport: Viewport): Promise<unknown> => {
+      // Assigned as a whole, as a restore from storage does: setStateOf would patch the current stream field by field.
+      await endpoint.act((agent) => {
+        const { state } = agent.get(MatterbridgeCameraAvStreamManagementServer);
+        state.allocatedVideoStreams = [{ ...stream, videoStreamId: 7, referenceCount: 0, watermarkEnabled: false, osdEnabled: false }];
+        state.viewport = viewport;
+      });
+      await endpoint.act((agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).initialize());
+      return (endpoint.getAttribute(AV, 'allocatedVideoStreams') ?? []).map(({ videoStreamId, maxResolution }) => [videoStreamId, maxResolution.width, maxResolution.height]);
+    };
+    expect(await addBridgedDevice(aggregator, fixed, 0, 0, 0, 0)).toBeTruthy();
+    expect(await addBridgedDevice(aggregator, auto, 0, 0, 0, 0)).toBeTruthy();
+
+    // A stored stream is kept while a mode can serve it; only the viewport follows a lower maximum.
+    expect(await restart(fixed, full, { x1: 0, y1: 0, x2: 1920, y2: 1080 })).toEqual([[7, 1920, 1080]]);
+    expect(fixed.getAttribute(AV, 'viewport')).toEqual({ x1: 0, y1: 0, x2: 640, y2: 360 });
+    expect(await restart(auto, small, { x1: 100, y1: 100, x2: 740, y2: 460 })).toEqual([[7, 320, 240]]);
+    expect(auto.getAttribute(AV, 'viewport')).toEqual({ x1: 100, y1: 100, x2: 740, y2: 460 });
+    expect(await restart(auto, full, { x1: 0, y1: 0, x2: 1920, y2: 1080 })).toEqual([[7, 1920, 1080]]);
+    expect(await restart(fixed, controller, { x1: 0, y1: 0, x2: 640, y2: 360 })).toEqual([[7, 1920, 1080]]);
+    // No mode up to 640x360 can serve this one, so it is dropped and nothing replaces it.
+    expect(await restart(fixed, { ...controller, minResolution: { width: 1280, height: 720 } }, { x1: 0, y1: 0, x2: 640, y2: 360 })).toEqual([]);
+  });
+
+  test('a camera without encoder modes keeps its restored streams on initialize', async () => {
+    const endpoint = new Camera('Camera No Modes', 'CAMERA-NO-MODES', { rateDistortionTradeOffPoints: [] });
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    await endpoint.act((agent) => {
+      const cameraServer = agent.get(MatterbridgeCameraAvStreamManagementServer);
+      cameraServer.state.allocatedVideoStreams = [
+        {
+          videoStreamId: 7,
+          streamUsage: StreamUsage.LiveView,
+          videoCodec: AV.VideoCodec.H264,
+          minFrameRate: 1,
+          maxFrameRate: 30,
+          minResolution: { width: 320, height: 240 },
+          maxResolution: { width: 1920, height: 1080 },
+          minBitRate: 1_000_000,
+          maxBitRate: 4_000_000,
+          keyFrameInterval: 4000,
+          referenceCount: 0,
+        },
+      ];
+      cameraServer.initialize();
+    });
+    expect((endpoint.getAttribute(AV, 'allocatedVideoStreams') ?? []).map(({ videoStreamId }) => videoStreamId)).toEqual([7]);
   });
 
   test('should block snapshots for hard or live privacy but allow recording privacy', async () => {
@@ -462,6 +491,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
       weriftOfferOptions: { offerVideo: true, offerAudio: false, videoSource: 'test', audioSource: 'none' },
     });
     expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(endpoint);
     const capture = async (snapshotStreamId: number | null): Promise<CameraAvStreamManagement.CaptureSnapshotResponse> =>
       endpoint.act(async (agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).captureSnapshot({ snapshotStreamId, requestedResolution: { width: 640, height: 480 } }));
     captureSnapshot.mockReset();
@@ -485,6 +515,7 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
       weriftOfferOptions: { offerVideo: true, offerAudio: false, videoSource: 'test', audioSource: 'none' },
     });
     expect(await addBridgedDevice(aggregator, camera, 0, 0, 0, 0)).toBeTruthy();
+    await allocateStreams(camera);
     const request = { snapshotStreamId: null, requestedResolution: { width: 1920, height: 1080 } };
     const capture = async (): Promise<CameraAvStreamManagement.CaptureSnapshotResponse> =>
       camera.act(async (agent) => agent.get(MatterbridgeCameraAvStreamManagementServer).captureSnapshot(request));
@@ -611,6 +642,91 @@ describe('MatterbridgeCameraAvStreamManagementServer', () => {
     ]);
     expect(intercom.hasAttributeServer(AV, 'allocatedVideoStreams')).toBe(false);
     expect(intercom.hasAttributeServer(AV, 'allocatedSnapshotStreams')).toBe(false);
-    expect(streams(intercom, 'allocatedAudioStreams')).toEqual([expect.objectContaining({ audioStreamId: 0, streamUsage: StreamUsage.LiveView, audioCodec: AV.AudioCodec.Opus })]);
+    expect(streams(intercom, 'allocatedAudioStreams')).toEqual([]);
+  });
+
+  test('should allocate stream ids monotonically, wrap past 65534, skip active ids, and throw when exhausted', () => {
+    expect(allocateStreamId(0, new Set())).toEqual({ streamId: 0, nextCandidate: 1 });
+    expect(allocateStreamId(1, new Set([1, 2]))).toEqual({ streamId: 3, nextCandidate: 4 });
+    expect(allocateStreamId(65534, new Set())).toEqual({ streamId: 65534, nextCandidate: 0 });
+    expect(allocateStreamId(65534, new Set([65534, 0]))).toEqual({ streamId: 1, nextCandidate: 2 });
+
+    const allStreamIds = new Set(Array.from({ length: 65535 }, (_value, index) => index));
+    expect(() => allocateStreamId(0, allStreamIds)).toThrow('No stream identifier is available');
+  });
+
+  test('should increment stream ids across deallocations and seed from restored streams', async () => {
+    const endpoint = new Camera('Camera Monotonic Ids', 'CAMERA-MONOTONIC-IDS', { watermark: true, osd: true });
+    expect(await addBridgedDevice(aggregator, endpoint, 0, 0, 0, 0)).toBeTruthy();
+
+    const videoRequest = {
+      streamUsage: StreamUsage.LiveView,
+      videoCodec: AV.VideoCodec.H264,
+      minFrameRate: 15,
+      maxFrameRate: 30,
+      minResolution: { width: 640, height: 360 },
+      maxResolution: { width: 1920, height: 1080 },
+      minBitRate: 500_000,
+      maxBitRate: 2_000_000,
+      keyFrameInterval: 2000,
+    };
+    const audioRequest = {
+      streamUsage: StreamUsage.LiveView,
+      audioCodec: AV.AudioCodec.Opus,
+      channelCount: 1,
+      sampleRate: 48000,
+      bitRate: 32000,
+      bitDepth: 16,
+    };
+    const snapshotRequest = {
+      imageCodec: AV.ImageCodec.Jpeg,
+      maxFrameRate: 10,
+      minResolution: { width: 320, height: 240 },
+      maxResolution: { width: 640, height: 480 },
+      quality: 90,
+    };
+
+    for (const expectedId of [0, 1]) {
+      await endpoint.invokeBehaviorCommand(AV, 'videoStreamAllocate', videoRequest);
+      await endpoint.invokeBehaviorCommand(AV, 'audioStreamAllocate', audioRequest);
+      await endpoint.invokeBehaviorCommand(AV, 'snapshotStreamAllocate', snapshotRequest);
+      expect(streams(endpoint, 'allocatedVideoStreams')).toEqual([expect.objectContaining({ videoStreamId: expectedId })]);
+      expect(streams(endpoint, 'allocatedAudioStreams')).toEqual([expect.objectContaining({ audioStreamId: expectedId })]);
+      expect(streams(endpoint, 'allocatedSnapshotStreams')).toEqual([expect.objectContaining({ snapshotStreamId: expectedId })]);
+      await endpoint.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: expectedId });
+      await endpoint.invokeBehaviorCommand(AV, 'audioStreamDeallocate', { audioStreamId: expectedId });
+      await endpoint.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: expectedId });
+    }
+
+    // Seed past restored streams, including wrapping past 65534 back to 0.
+    const restoredVideo = { ...videoRequest, videoStreamId: 7, referenceCount: 0, watermarkEnabled: false, osdEnabled: false };
+    const restoredAudio = { ...audioRequest, audioStreamId: 65534, referenceCount: 0 };
+    const restoredSnapshot = {
+      ...snapshotRequest,
+      snapshotStreamId: 5,
+      frameRate: 10,
+      referenceCount: 0,
+      encodedPixels: false,
+      hardwareEncoder: false,
+      watermarkEnabled: false,
+      osdEnabled: false,
+    };
+    await endpoint.act((agent) => {
+      const server = agent.get(MatterbridgeCameraAvStreamManagementServer);
+      server.state.allocatedVideoStreams = [restoredVideo];
+      server.state.allocatedAudioStreams = [restoredAudio];
+      server.state.allocatedSnapshotStreams = [restoredSnapshot];
+      server.initialize();
+    });
+    await endpoint.invokeBehaviorCommand(AV, 'videoStreamDeallocate', { videoStreamId: 7 });
+    await endpoint.invokeBehaviorCommand(AV, 'audioStreamDeallocate', { audioStreamId: 65534 });
+    await endpoint.invokeBehaviorCommand(AV, 'snapshotStreamDeallocate', { snapshotStreamId: 5 });
+
+    await endpoint.invokeBehaviorCommand(AV, 'videoStreamAllocate', videoRequest);
+    await endpoint.invokeBehaviorCommand(AV, 'audioStreamAllocate', audioRequest);
+    await endpoint.invokeBehaviorCommand(AV, 'snapshotStreamAllocate', snapshotRequest);
+    expect(streams(endpoint, 'allocatedVideoStreams')).toEqual([expect.objectContaining({ videoStreamId: 8 })]);
+    expect(streams(endpoint, 'allocatedAudioStreams')).toEqual([expect.objectContaining({ audioStreamId: 0 })]);
+    expect(streams(endpoint, 'allocatedSnapshotStreams')).toEqual([expect.objectContaining({ snapshotStreamId: 6 })]);
   });
 });
