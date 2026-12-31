@@ -28,6 +28,7 @@ import {
   type SharedMatterbridge,
 } from '@matterbridge/types';
 import type express from 'express';
+import { response as expressResponse } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { LogLevel } from 'node-ansi-logger';
 
@@ -206,19 +207,20 @@ describe('BackendExpress', () => {
     });
   };
 
-  const makeGetRequestAndAbortEarly = async (reqPath: string): Promise<void> => {
-    return new Promise<void>((resolve) => {
-      const req = http.request(`${baseUrl}${reqPath}`, { method: 'GET' });
-
-      req.on('response', (res) => {
-        res.destroy();
-      });
-      req.on('error', () => resolve());
-
-      req.end();
-      setImmediate(() => req.destroy());
-      setTimeout(resolve, 25);
+  // Make res.download() fail without depending on timing: with ECONNABORTED (client gone) no 500 is sent, with any other error a 500 is
+  const makeFailedDownloadRequest = async (reqPath: string, code?: string): Promise<{ status: number; body: any }> => {
+    const downloadSpy = vi.spyOn(expressResponse, 'download').mockImplementation(function (this: typeof expressResponse, ...args: unknown[]) {
+      const done = args[args.length - 1] as (error: Error) => void;
+      done(Object.assign(new Error('Test download error'), { code }));
+      // The client is still connected here, so end the response to complete the aborted request
+      if (!this.headersSent) this.end();
     });
+    try {
+      const { status, body } = await makeRequest(reqPath, 'GET');
+      return { status, body };
+    } finally {
+      downloadSpy.mockRestore();
+    }
   };
 
   const makeGetRequestAndDrain = async (reqPath: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; bytes: number }> => {
@@ -581,9 +583,9 @@ describe('BackendExpress', () => {
     expect(sawSuccess).toBe(true);
   });
 
-  test('GET /api/download-mblog aborted download triggers error callback branch', async () => {
-    const result = await makeGetRequestAndAbortEarly('/api/download-mblog');
-    expect(result).toBeUndefined();
+  test('GET /api/download-mblog should send a 500 when the download fails but not when the client aborts', async () => {
+    expect(await makeFailedDownloadRequest('/api/download-mblog', 'ECONNABORTED')).toEqual({ status: 200, body: '' });
+    expect(await makeFailedDownloadRequest('/api/download-mblog')).toEqual({ status: 500, body: 'Error downloading the matterbridge log file' });
   });
 
   test('GET /api/view-mjlog success then error', async () => {
@@ -623,9 +625,9 @@ describe('BackendExpress', () => {
     expect(sawSuccess).toBe(true);
   });
 
-  test('GET /api/download-mjlog aborted download triggers error callback branch', async () => {
-    const result = await makeGetRequestAndAbortEarly('/api/download-mjlog');
-    expect(result).toBeUndefined();
+  test('GET /api/download-mjlog should send a 500 when the download fails but not when the client aborts', async () => {
+    expect(await makeFailedDownloadRequest('/api/download-mjlog', 'ECONNABORTED')).toEqual({ status: 200, body: '' });
+    expect(await makeFailedDownloadRequest('/api/download-mjlog')).toEqual({ status: 500, body: 'Error downloading the matter log file' });
   });
 
   test('GET /api/view-diagnostic + /api/download-diagnostic', async () => {
@@ -670,9 +672,9 @@ describe('BackendExpress', () => {
     expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining('Error in /api/download-diagnostic'));
   });
 
-  test('GET /api/download-diagnostic aborted download triggers error callback branch', async () => {
-    const result = await makeGetRequestAndAbortEarly('/api/download-diagnostic');
-    expect(result).toBeUndefined();
+  test('GET /api/download-diagnostic should send a 500 when the download fails but not when the client aborts', async () => {
+    expect(await makeFailedDownloadRequest('/api/download-diagnostic', 'ECONNABORTED')).toEqual({ status: 200, body: '' });
+    expect(await makeFailedDownloadRequest('/api/download-diagnostic')).toEqual({ status: 500, body: 'Error downloading the diagnostic log file' });
   });
 
   test('GET /api/view-history + download-history success then error', async () => {
@@ -711,12 +713,12 @@ describe('BackendExpress', () => {
     expect(response.body).toContain('Error reading history file');
   });
 
-  test('GET /api/download-history aborted download triggers error callback branch', async () => {
+  test('GET /api/download-history should send a 500 when the download fails but not when the client aborts', async () => {
     const historyPath = path.join(HOMEDIR, MATTERBRIDGE_HISTORY_FILE);
     await fs.writeFile(historyPath, '<html>HISTORY_ABORT</html>', 'utf8');
 
-    const result = await makeGetRequestAndAbortEarly('/api/download-history');
-    expect(result).toBeUndefined();
+    expect(await makeFailedDownloadRequest('/api/download-history', 'ECONNABORTED')).toEqual({ status: 200, body: '' });
+    expect(await makeFailedDownloadRequest('/api/download-history')).toEqual({ status: 500, body: 'Error downloading history file' });
   });
 
   test('GET /api/download-* zip endpoints error callback branches (missing file)', async () => {
