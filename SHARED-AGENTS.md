@@ -1,6 +1,6 @@
 ## Shared agent instructions for Matterbridge
 
-This repository supplies shared guidance through [AGENTS.md](./AGENTS.md) and [.agents/](./.agents/), the **single source of truth** for agent instructions, rules, and skills. Edit the shared guidance there; the instruction and skill wrappers under `.github/` and `.claude/` point back to it. Those folders also contain other configuration, workflows, and metadata; `.codex/` and `.antigravity/` contain tool-specific configuration. See [.agents/README.md](./.agents/README.md) for the full layout.
+This repository supplies shared guidance through [AGENTS.md](./AGENTS.md) and [.agents/](./.agents/), the **single source of truth** for agent instructions, rules, and skills. Edit the shared guidance there; the rule and skill wrappers under `.github/` and `.claude/` point back to it. Those folders also contain other configuration, workflows, and metadata; `.codex/` and `.antigravity/` contain tool-specific configuration. See [.agents/README.md](./.agents/README.md) for the full layout.
 
 | File                                                     | Notes                                                                                                                                                      |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,14 +18,14 @@ This repository supplies shared guidance through [AGENTS.md](./AGENTS.md) and [.
 | `.agents/skills/verify-server-endpoint-context/SKILL.md` | Verify server endpoint context, type narrowing, forwarding, observables and Matter comments                                                                |
 | `.agents/skills/verify-version-alignment/SKILL.md`       | Verify package, Docker, test helper, docs update and workflow versions                                                                                     |
 
-Shared rules and skills live in `.agents/`; the main instructions live in `AGENTS.md`, which also references `STYLEGUIDE.md`. Claude Code and Copilot reach them through pointer files; Codex, Gemini / Antigravity and Bionic / LM Studio read `AGENTS.md` and `.agents/` directly. Loading depends on the client and its configuration; the table describes the repository setup.
+All five agents use `AGENTS.md` at the repository root for project instructions, including the reference to `STYLEGUIDE.md`. Claude Code and Copilot keep separate pointers for scoped rules and skills. Loading depends on the client and its configuration.
 
 | Tool                               | Instructions                                           | Rules                                                 | Skills                               |
 | ---------------------------------- | ------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------ |
 | Codex                              | `AGENTS.md` — read natively                            | `.agents/rules/` — linked from `AGENTS.md`, on demand | `.agents/skills/` — native, `$name`  |
-| Copilot (VS Code and coding agent) | `.github/copilot-instructions.md` → `AGENTS.md`        | stubs in `.github/instructions/` — `applyTo` globs    | stubs in `.github/skills/` — `/name` |
-| Claude Code                        | `CLAUDE.md` imports `AGENTS.md`                        | stubs in `.claude/rules/` — `paths` globs             | stubs in `.claude/skills/` — `/name` |
-| Gemini / Antigravity               | `GEMINI.md` imports `AGENTS.md`                        | `.agents/rules/` — on demand                          | `.agents/skills/` — native, `/name`  |
+| Copilot (VS Code and coding agent) | `AGENTS.md` — read natively                            | stubs in `.github/instructions/` — `applyTo` globs    | stubs in `.github/skills/` — `/name` |
+| Claude Code                        | `AGENTS.md` — read natively                            | stubs in `.claude/rules/` — `paths` globs             | stubs in `.claude/skills/` — `/name` |
+| Gemini / Antigravity               | `AGENTS.md` — read natively                            | `.agents/rules/` — on demand                          | `.agents/skills/` — native, `/name`  |
 | Bionic / LM Studio                 | `AGENTS.md` — read natively from the working directory | `.agents/rules/` — linked from `AGENTS.md`, on demand | `.agents/skills/` — native, `@name`  |
 
 Matterbridge is the host every plugin runs in, so its rules cover both the core and the plugin-facing API:
@@ -40,12 +40,13 @@ Apart from `verify-agent-context`, the skills are specific to this monorepo: ope
 
 | File                                                                      | Notes                                                                                                                                              |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/copilot-instructions.md`                                         | Entry point importing or linking to AGENTS.md                                                                                                      |
+| `AGENTS.md`                                                               | Main project instructions — read natively, no pointer file needed                                                                                  |
 | `.github/instructions/testing/testing.instructions.md`                    | Testing standards — scoped to the test patterns listed below                                                                                       |
 | `.github/instructions/matterbridge/matterbridge.instructions.md`          | Endpoint guide — scoped to `packages/core/src/**`                                                                                                  |
 | `.github/instructions/plugin-frontend/plugin-frontend.instructions.md`    | Frontend guide — scoped to `apps/frontend/**` and `packages/core/src/frontend.ts`                                                                  |
 | `.github/instructions/chip-tests/matterbridge-chip-tests.instructions.md` | CHIP harness guide — scoped to the CHIP files listed below                                                                                         |
-| `.github/agents/matterbridge.agent.md`                                    | **Matterbridge** custom agent — follows the shared instructions and works without subagent delegation                                              |
+| `.github/agents/matterbridge-no-delegate.agent.md`                        | **Matterbridge No Delegate** — executes tasks directly                                                                                             |
+| `.github/agents/matterbridge-orchestrator.agent.md`                       | **Matterbridge Orchestrator** — collects independent answers from three specialist models                                                          |
 | `.github/skills/verify-agent-context/SKILL.md`                            | Skill invocable as `/verify-agent-context`                                                                                                         |
 | `.github/skills/chip-tool/SKILL.md`                                       | Skill invocable as `/chip-tool` — Pair or unpair Matterbridge and drive it with CHIP Tool                                                          |
 | `.github/skills/matterjs-pr-workflow/SKILL.md`                            | Skill invocable as `/matterjs-pr-workflow` — Sync the matter.js fork, implement and validate changes, and open an upstream PR                      |
@@ -60,7 +61,7 @@ The testing pointers for both Claude Code and Copilot cover `**/*.test.ts`, `**/
 
 | File                                                               | Notes                                                                                                                                              |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CLAUDE.md`                                                        | Entry point importing or linking to AGENTS.md                                                                                                      |
+| `AGENTS.md`                                                        | Main project instructions — read natively, no pointer file needed                                                                                  |
 | `.claude/settings.json`                                            | Claude permissions: allow, ask and deny rules                                                                                                      |
 | `.claude/rules/testing/testing.instructions.md`                    | Testing standards — scoped to the test patterns listed below                                                                                       |
 | `.claude/rules/matterbridge/matterbridge.instructions.md`          | Endpoint guide — scoped to `packages/core/src/**`                                                                                                  |
@@ -80,7 +81,7 @@ The CHIP pointers for both Claude Code and Copilot cover `chipTests.json`, `chip
 
 | File                         | Notes                                                             |
 | ---------------------------- | ----------------------------------------------------------------- |
-| `AGENTS.md`                  | Main project instructions — read directly, no pointer file needed |
+| `AGENTS.md`                  | Main project instructions — read natively, no pointer file needed |
 | `.codex/config.toml`         | Codex project permissions, approvals, and profiles                |
 | `.codex/rules/default.rules` | Codex command allow, prompt, and deny rules                       |
 
@@ -88,10 +89,10 @@ Codex discovers skills in `.agents/skills/`; skills are invoked as `$name`. Rule
 
 ### Gemini / Antigravity instructions
 
-| File                         | Notes                                                 |
-| ---------------------------- | ----------------------------------------------------- |
-| `GEMINI.md`                  | Entry point importing or linking to AGENTS.md         |
-| `.antigravity/settings.json` | Sandboxing and permissions: allow, ask and deny rules |
+| File                         | Notes                                                             |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `AGENTS.md`                  | Main project instructions — read natively, no pointer file needed |
+| `.antigravity/settings.json` | Sandboxing and permissions: allow, ask and deny rules             |
 
 The shared testing, Matterbridge endpoint, plugin frontend, and CHIP harness rules under `.agents/rules/` apply on demand for the relevant tasks, and `.agents/skills/` is discovered automatically as `/name`.
 
@@ -99,7 +100,7 @@ The shared testing, Matterbridge endpoint, plugin frontend, and CHIP harness rul
 
 | File        | Notes                                                             |
 | ----------- | ----------------------------------------------------------------- |
-| `AGENTS.md` | Main project instructions — read directly, no pointer file needed |
+| `AGENTS.md` | Main project instructions — read natively, no pointer file needed |
 
 Bionic loads `AGENTS.md` from the session working directory only, so open the project with the repository root as its working directory; it does not read a global or parent-folder `AGENTS.md`. It discovers skills in `.agents/skills/`; skills are invoked as `@name`. Rules in `.agents/rules/` are referenced by `AGENTS.md` and read when relevant; in Matterbridge, this includes `matterbridge.instructions.md`, `plugin-frontend.instructions.md`, and `matterbridge-chip-tests.instructions.md` alongside `testing.instructions.md`.
 

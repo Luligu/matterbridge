@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-23
- * @version 1.1.0
+ * @version 1.2.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -32,7 +32,7 @@ import { fireAndForget } from '@matterbridge/utils';
 
 // Matterbridge
 import { createDefaultCameraAvSettingsUserLevelManagementClusterServer } from '../behaviors/cameraAvSettingsUserLevelManagementServer.js';
-import { createDefaultCameraAvStreamManagementClusterServer } from '../behaviors/cameraAvStreamManagementServer.js';
+import { createDefaultCameraAvStreamManagementClusterServer, defaultVideoCapabilities } from '../behaviors/cameraAvStreamManagementServer.js';
 import { addChimeClient, addWebRtcTransportRequestorClient } from '../behaviors/clients.js';
 import { createDefaultWebRtcTransportProviderClusterServer } from '../behaviors/webRtcTransportProviderServer.js';
 import { camera, doorbell, powerSource, videoDoorbell } from '../matterbridgeDeviceTypes.js';
@@ -136,14 +136,16 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
     this.addRequiredClusters();
 
     /** Camera child endpoint */
+    const defaultCapabilities = defaultVideoCapabilities(cameraOptions.weriftOfferOptions?.videoResolution);
     const {
       identifyTime: cameraIdentifyTime = 0,
       identifyType: cameraIdentifyType = Identify.IdentifyType.None,
       privacy = true,
-      watermark = true,
-      osd = true,
+      watermark = false,
+      osd = false,
       nightVision = false,
       storage = false,
+      imageControl = false,
       hardPrivacyModeOn,
       statusLightEnabled = true,
       statusLightBrightness = ThreeLevelAuto.Auto,
@@ -153,16 +155,10 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
       streamUsagePriorities = supportedStreamUsages,
       maxConcurrentEncoders = 1,
       maxEncodedPixelRate = 1920 * 1080 * 60,
-      videoSensorParams = { sensorWidth: 1920, sensorHeight: 1080, maxFps: 60 },
-      minViewportResolution = { width: 320, height: 240 },
-      rateDistortionTradeOffPoints = [
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1920, height: 1080 }, minBitRate: 1_000_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 960 }, minBitRate: 700_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 360 }, minBitRate: 200_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 320, height: 240 }, minBitRate: 150_000 },
-      ],
+      weriftOfferOptions,
+      videoSensorParams = defaultCapabilities.videoSensorParams,
+      minViewportResolution = defaultCapabilities.minViewportResolution,
+      rateDistortionTradeOffPoints = defaultCapabilities.rateDistortionTradeOffPoints,
       currentFrameRate = 30,
       viewport = { x1: 0, y1: 0, x2: videoSensorParams.sensorWidth, y2: videoSensorParams.sensorHeight },
       microphoneCapabilities = { maxNumberOfChannels: 1, supportedCodecs: [CameraAvStreamManagement.AudioCodec.Opus], supportedSampleRates: [48000], supportedBitDepths: [16] },
@@ -174,7 +170,6 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
         { resolution: { width: 1280, height: 960 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
         { resolution: { width: 1920, height: 1080 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false },
       ],
-      weriftOfferOptions,
       ptz = false,
       panMin = -170,
       panMax = 170,
@@ -198,6 +193,7 @@ export class VideoDoorbell extends MatterbridgeEndpoint {
       osd,
       nightVision,
       storage,
+      imageControl,
       hardPrivacyModeOn,
       statusLightEnabled,
       statusLightBrightness,

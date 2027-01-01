@@ -1944,4 +1944,4 @@ function isChipTestAppPipeCommand(value: unknown): value is ChipTestAppPipeComma
     (!('MultiPressMax' in value) || typeof value.MultiPressMax === 'number')
   );
 }
-// v8 ignore end
+// v8 ignore stop

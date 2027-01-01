@@ -496,6 +496,68 @@ describe('MatterbridgeColorControlServer', () => {
     });
   });
 
+  test('copies a ColorMode change to EnhancedColorMode', async () => {
+    // Matter 1.6.1 Application Cluster § 3.2.7.13: matter.js 0.18.2 copies ColorMode to EnhancedColorMode for its own
+    // commands and Matterbridge at startup, so a color mode written straight to the state used to leave it behind.
+    const device = new MatterbridgeEndpoint([onOffLight, bridge, powerSource], { id: 'colorModeCopied' });
+    device.createDefaultBridgedDeviceBasicInformationClusterServer('Color Mode Copied', 'SN-COLORMODECOPIED');
+    device.createDefaultPowerSourceWiredClusterServer();
+    device.createDefaultOnOffClusterServer(true);
+    device.createEnhancedColorControlClusterServer();
+    device.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    const modes = (): [unknown, unknown] => [device.getAttribute(ColorControl, 'colorMode'), device.getAttribute(ColorControl, 'enhancedColorMode')];
+    const observed: [ColorControl.ColorMode, unknown][] = [];
+    device.subscribeAttribute(ColorControl, 'colorMode', (newValue) => {
+      observed.push([newValue, device.getAttribute(ColorControl, 'enhancedColorMode')]);
+    });
+    // createEnhancedColorControlClusterServer() starts in the enhanced hue mode.
+    expect(modes()).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation]);
+
+    // setAttribute() copies the color mode that changed before commit so subscribers see both attributes in sync.
+    expect(await device.setAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.ColorTemperatureMireds)).toBe(true);
+    expect(modes()).toEqual([ColorControl.ColorMode.ColorTemperatureMireds, ColorControl.EnhancedColorMode.ColorTemperatureMireds]);
+    expect(observed.at(-1)).toEqual([ColorControl.ColorMode.ColorTemperatureMireds, ColorControl.EnhancedColorMode.ColorTemperatureMireds]);
+
+    // setAttribute() copies CurrentXAndCurrentY before commit as well.
+    expect(await device.setAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.CurrentXAndCurrentY)).toBe(true);
+    expect(modes()).toEqual([ColorControl.ColorMode.CurrentXAndCurrentY, ColorControl.EnhancedColorMode.CurrentXAndCurrentY]);
+    expect(observed.at(-1)).toEqual([ColorControl.ColorMode.CurrentXAndCurrentY, ColorControl.EnhancedColorMode.CurrentXAndCurrentY]);
+
+    // An enhanced hue command that changes ColorMode still keeps the EnhancedColorMode 3 it selected.
+    const enhancedMoveToHueRequest = getEnhancedMoveToHueRequest(32000, 0, false);
+    await expectCommand(device, ColorControl, 'enhancedMoveToHue', enhancedMoveToHueRequest, (data) => {
+      expect(data.cluster).toBe('colorControl');
+    });
+    expect(modes()).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation]);
+    expect(observed.at(-1)).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation]);
+
+    // A plugin writing ColorMode 0 while in the enhanced hue mode leaves EnhancedColorMode at 3.
+    expect(await device.setAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.CurrentHueAndCurrentSaturation)).toBe(true);
+    expect(modes()).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation]);
+
+    // A color mode reported back unchanged leaves the enhanced hue mode alone.
+    expect(await device.updateAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.CurrentHueAndCurrentSaturation)).toBe(false);
+    expect(modes()).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation]);
+
+    // updateAttribute() copies the color mode that changed too.
+    expect(await device.updateAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.ColorTemperatureMireds)).toBe(true);
+    expect(modes()).toEqual([ColorControl.ColorMode.ColorTemperatureMireds, ColorControl.EnhancedColorMode.ColorTemperatureMireds]);
+    expect(observed.at(-1)).toEqual([ColorControl.ColorMode.ColorTemperatureMireds, ColorControl.EnhancedColorMode.ColorTemperatureMireds]);
+
+    // A color mode copied back from the color temperature mode is in the hue/saturation mode again.
+    expect(await device.updateAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.CurrentHueAndCurrentSaturation)).toBe(true);
+    expect(modes()).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation]);
+    expect(observed.at(-1)).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.CurrentHueAndCurrentSaturation]);
+
+    // A plugin changing ColorMode to 0 while EnhancedColorMode is already 3 leaves it at 3, as an enhanced hue command does.
+    expect(await device.setAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.ColorTemperatureMireds)).toBe(true);
+    expect(await device.setAttribute(ColorControl, 'enhancedColorMode', ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation)).toBe(true);
+    expect(await device.setAttribute(ColorControl, 'colorMode', ColorControl.ColorMode.CurrentHueAndCurrentSaturation)).toBe(true);
+    expect(modes()).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation]);
+    expect(observed.at(-1)).toEqual([ColorControl.ColorMode.CurrentHueAndCurrentSaturation, ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation]);
+  });
+
   test('should emit the command observable only when matter.js executes the command when the light is off', async () => {
     const device = new MatterbridgeEndpoint([onOffLight, bridge], { id: 'executeIfOffColor' });
     device.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffColor', 'SN-executeIfOffColor');

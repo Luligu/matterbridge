@@ -66,7 +66,6 @@ export class MatterbridgeServer extends Behavior {
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeServer {
   /**
    * State shared by Matterbridge servers.
@@ -75,5 +74,6 @@ export namespace MatterbridgeServer {
     log!: AnsiLogger;
     commandHandler!: CommandHandler;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

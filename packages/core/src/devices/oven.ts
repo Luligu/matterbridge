@@ -418,12 +418,12 @@ export class MatterbridgeOvenCavityOperationalStateServer extends MatterbridgeOv
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeOvenCavityOperationalStateServer {
   /** Internal timing state used to populate the mandatory OperationCompletion event. */
   export class Internal extends MatterbridgeOvenCavityOperationalStateServerBase.Internal {
     /** Wall-clock time at which the current operation began, or undefined when no operation is active. */
     operationStartedAt: number | undefined;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

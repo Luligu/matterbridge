@@ -1,6 +1,6 @@
 ---
 name: post-publish-check
-description: After a publish, verify the published Docker images by checking that Docker and the reflector container are running, then running every docker:run:hub script from package.json one at a time and checking each container's logs for warnings and errors. v.1.0.1
+description: After a publish, verify the published Docker images by checking that Docker and the reflector container are running, then running every docker:run:hub script from package.json one at a time and checking each container's logs for warnings and errors. v.1.0.2
 ---
 
 # Post-publish check of the Docker hub images
@@ -56,7 +56,7 @@ For each **service** script:
 1. Run `npm run <script>` and confirm it exits 0 (the image is pulled with `--pull always`, so this also verifies the tag exists on Docker Hub).
 2. Read the container name from the script (`--name <name>`) and confirm it is `running`:
    `docker inspect -f '{{.State.Status}} restarts={{.RestartCount}}' <name>`
-3. Wait for startup by re-reading the logs with a bounded loop (maximum about 30–120 seconds) until Matterbridge logs `Matterbridge started` (or frontend listening on port 8283) or the container exits. Note that at the default log level port 8283 is not printed to stdout (`api-check.mjs` in step 4 also retries `POST /api/login` until the frontend is listening). Do not use a fixed blind sleep and never gate on `docker logs -f ... | grep -m1`, which can hang.
+3. Do **not** gate startup on a log marker. `Matterbridge started at …` and the frontend-listening lines are `info` level, and the log level is persisted in the shared Docker volume (`matterbridgeLogLevel` in the `docker-storage` volume) — a persisted `warn` level suppresses both, so a bounded loop waiting for `Matterbridge started` waits out its full timeout on a container that is already up (observed on `latest`: 120 s loop, then `api-check.mjs` succeeded in 0.4 s, with only warnings in the logs). Instead, go straight to step 4: `api-check.mjs` retries `POST /api/login` until the frontend is listening. If a quick sanity check is wanted, re-read `docker inspect` (step 2) once after a short wait and confirm the container has not exited; never gate on `docker logs -f ... | grep -m1`, which can hang.
 4. Check the Matterbridge API with the bundled script, from the repository root:
 
    ```bash

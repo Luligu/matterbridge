@@ -297,6 +297,67 @@ describe('MatterbridgeColorControlServer', () => {
     await step(light, 'ColorControl.enhancedStepHue', getEnhancedStepHueRequest(StepMode.Up, 10, 3, false), {});
   });
 
+  test('copies a ColorMode change to EnhancedColorMode', async () => {
+    // Matter 1.6.1 Application Cluster § 3.2.7.13: matter.js 0.18.2 copies ColorMode to EnhancedColorMode for its own
+    // commands and Matterbridge at startup, so a color mode written straight to the state used to leave it behind.
+    const light = await addLight('colorModeCopied', (endpoint) => {
+      endpoint.createDefaultOnOffClusterServer(true);
+      endpoint.createEnhancedColorControlClusterServer();
+    });
+    const modes = (): Record<string, unknown> => ({
+      colorMode: light.getAttribute(ColorControl, 'colorMode'),
+      enhancedColorMode: light.getAttribute(ColorControl, 'enhancedColorMode'),
+    });
+    const observed: { colorMode: ColorControl.ColorMode; enhancedColorMode: unknown }[] = [];
+    light.subscribeAttribute(ColorControl, 'colorMode', (newValue) => {
+      observed.push({ colorMode: newValue, enhancedColorMode: light.getAttribute(ColorControl, 'enhancedColorMode') });
+    });
+    // createEnhancedColorControlClusterServer() starts in the enhanced hue mode.
+    expect(modes()).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation });
+
+    // setAttribute() copies the color mode that changed before commit so subscribers see both attributes in sync.
+    expect(await light.setAttribute(ColorControl, 'colorMode', CT)).toBe(true);
+    expect(modes()).toEqual({ colorMode: CT, enhancedColorMode: EnhancedColorMode.ColorTemperatureMireds });
+    expect(observed.at(-1)).toEqual({ colorMode: CT, enhancedColorMode: EnhancedColorMode.ColorTemperatureMireds });
+
+    // setAttribute() copies CurrentXAndCurrentY before commit as well.
+    expect(await light.setAttribute(ColorControl, 'colorMode', XY)).toBe(true);
+    expect(modes()).toEqual({ colorMode: XY, enhancedColorMode: EnhancedColorMode.CurrentXAndCurrentY });
+    expect(observed.at(-1)).toEqual({ colorMode: XY, enhancedColorMode: EnhancedColorMode.CurrentXAndCurrentY });
+
+    // An enhanced hue command that changes ColorMode still keeps the EnhancedColorMode 3 it selected.
+    await step(light, 'enhancedMoveToHue', getEnhancedMoveToHueRequest(32000, 0, false), {
+      colorMode: HS,
+      enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation,
+    });
+    expect(observed.at(-1)).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation });
+
+    // A plugin writing ColorMode 0 while in the enhanced hue mode leaves EnhancedColorMode at 3.
+    expect(await light.setAttribute(ColorControl, 'colorMode', HS)).toBe(true);
+    expect(modes()).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation });
+
+    // A color mode reported back unchanged leaves the enhanced hue mode alone.
+    expect(await light.updateAttribute(ColorControl, 'colorMode', HS)).toBe(false);
+    expect(modes()).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation });
+
+    // updateAttribute() copies the color mode that changed too.
+    expect(await light.updateAttribute(ColorControl, 'colorMode', CT)).toBe(true);
+    expect(modes()).toEqual({ colorMode: CT, enhancedColorMode: EnhancedColorMode.ColorTemperatureMireds });
+    expect(observed.at(-1)).toEqual({ colorMode: CT, enhancedColorMode: EnhancedColorMode.ColorTemperatureMireds });
+
+    // A color mode copied back from the color temperature mode is in the hue/saturation mode again.
+    expect(await light.updateAttribute(ColorControl, 'colorMode', HS)).toBe(true);
+    expect(modes()).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.CurrentHueAndCurrentSaturation });
+    expect(observed.at(-1)).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.CurrentHueAndCurrentSaturation });
+
+    // A plugin changing ColorMode to 0 while EnhancedColorMode is already 3 leaves it at 3, as an enhanced hue command does.
+    expect(await light.setAttribute(ColorControl, 'colorMode', CT)).toBe(true);
+    expect(await light.setAttribute(ColorControl, 'enhancedColorMode', EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation)).toBe(true);
+    expect(await light.setAttribute(ColorControl, 'colorMode', HS)).toBe(true);
+    expect(modes()).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation });
+    expect(observed.at(-1)).toEqual({ colorMode: HS, enhancedColorMode: EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation });
+  });
+
   test('should emit the command observable only when matter.js executes the command when the light is off', async () => {
     const device = new MatterbridgeEndpoint([onOffLight, bridge], { id: 'executeIfOffColor' });
     device.createDefaultBridgedDeviceBasicInformationClusterServer('executeIfOffColor', 'SN-executeIfOffColor');

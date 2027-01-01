@@ -45,7 +45,7 @@ import type {
 import { hasAnyParameter } from '@matterbridge/utils/cli';
 import { inspectError } from '@matterbridge/utils/error';
 import { logModuleLoaded } from '@matterbridge/utils/loader';
-import { isValidArray, isValidObject, isValidString } from '@matterbridge/utils/validate';
+import { isValidArray, isValidObject, isValidString, isValidStringUtf8 } from '@matterbridge/utils/validate';
 import { fireAndForget } from '@matterbridge/utils/wait';
 // Node AnsiLogger module
 import { type AnsiLogger, CYAN, db, debugStringify, er, type LogLevel, nf, wr } from 'node-ansi-logger';
@@ -56,7 +56,7 @@ import { type NodeStorage, NodeStorageManager } from 'node-persist-manager';
 import { bridgedNode } from './matterbridgeDeviceTypes.js';
 import { assertMatterbridgeEndpoint, type MatterbridgeEndpoint } from './matterbridgeEndpoint.js';
 import { checkNotLatinCharacters } from './matterbridgeEndpointHelpers.js';
-import { toApiClusters, toApiDevice } from './matterNodeHelpers.js';
+import { toApiClusters, toApiDevice, truncateUtf8 } from './matterNodeHelpers.js';
 
 logModuleLoaded('MatterbridgePlatform');
 
@@ -284,7 +284,9 @@ export class MatterbridgePlatform {
     this.log.debug(`Loading nodeLabels for plugin ${this.config.name}`);
     this.#nodeLabelsContextReady = this.#storage.createStorage('nodeLabels').then(async (context) => {
       const nodeLabels = await context.get<PlatformNodeLabel[]>('nodeLabels', []);
-      for (const label of nodeLabels) this.#nodeLabels.set(label.uniqueId, label.label);
+      for (const label of nodeLabels) {
+        if (isValidStringUtf8(label.label, 1, 32)) this.#nodeLabels.set(label.uniqueId, label.label);
+      }
       this.log.debug(`Loaded ${this.#nodeLabels.size} nodeLabels for plugin ${this.config.name}`);
       return;
     });
@@ -437,18 +439,24 @@ export class MatterbridgePlatform {
                   this.wssSendSnackbarMessage(`Device ${serialNumber} not found`, 5, 'warning');
                   return;
                 }
-                if (!isValidString(label, 1, 32)) {
-                  this.log.warn(`Rename device: the new name for device ${CYAN}${endpoint.deviceName}${wr} must be 1 to 32 characters long`);
-                  this.wssSendSnackbarMessage(`The new name must be 1 to 32 characters long`, 5, 'warning');
+                // Matter 1.6.1 Core § 11.1.5 limits NodeLabel to 32 UTF-8 bytes.
+                if (!isValidStringUtf8(label, 1, 32)) {
+                  this.log.warn(`Rename device: the new name for device ${CYAN}${endpoint.deviceName}${wr} must be 1 to 32 UTF-8 bytes long`);
+                  this.wssSendSnackbarMessage('The controller name must be 1 to 32 UTF-8 bytes long', 5, 'warning');
                   return;
                 }
-                // Renaming back to the device name removes the custom label
-                if (label === endpoint.deviceName) this.#nodeLabels.delete(endpoint.uniqueId);
+                if (!(await this.#setNodeLabel(endpoint, label))) {
+                  this.wssSendSnackbarMessage(`Failed to rename device ${endpoint.deviceName}`, 5, 'error');
+                  return;
+                }
+                // Renaming back to the default 32-byte UTF-8 controller name removes the custom label
+                /* v8 ignore next -- registerDevice() requires deviceName */
+                const defaultLabel = endpoint.deviceName ? truncateUtf8(endpoint.deviceName, 32) : '';
+                if (label === defaultLabel) this.#nodeLabels.delete(endpoint.uniqueId);
                 else this.#nodeLabels.set(endpoint.uniqueId, label);
                 const nodeLabels: PlatformNodeLabel[] = Array.from(this.#nodeLabels.entries()).map(([key, value]) => ({ uniqueId: key, label: value }));
                 const storage = await this.#storage.createStorage('nodeLabels');
                 await storage.set('nodeLabels', nodeLabels);
-                await this.#setNodeLabel(endpoint, label);
                 this.log.info(`Device ${endpoint.deviceName} renamed to ${label}`);
                 this.wssSendSnackbarMessage(`Device ${endpoint.deviceName} renamed to ${label}`, 5, 'success');
                 this.wssSendRestartRequired(true, true);
@@ -875,9 +883,7 @@ export class MatterbridgePlatform {
 
     // Apply the node label set from the frontend, if any
     const nodeLabel = this.#nodeLabels.get(device.uniqueId);
-    if (isValidString(nodeLabel, 1, 32)) {
-      await this.#setNodeLabel(device, nodeLabel);
-    }
+    if (nodeLabel) await this.#setNodeLabel(device, nodeLabel);
   }
 
   /**
@@ -886,16 +892,17 @@ export class MatterbridgePlatform {
    *
    * @param {MatterbridgeEndpoint} device - The device to set the nodeLabel on.
    * @param {string} nodeLabel - The nodeLabel to set.
-   * @returns {Promise<void>} A promise that resolves when the nodeLabel is set.
+   * @returns {Promise<boolean>} True if the nodeLabel was set.
    */
-  async #setNodeLabel(device: MatterbridgeEndpoint, nodeLabel: string): Promise<void> {
+  async #setNodeLabel(device: MatterbridgeEndpoint, nodeLabel: string): Promise<boolean> {
     this.log.debug(`Setting nodeLabel ${CYAN}${nodeLabel}${db} for device ${CYAN}${device.deviceName}${db}`);
     try {
-      if (device.hasClusterServer(BridgedDeviceBasicInformation)) await device.setAttribute(BridgedDeviceBasicInformation, 'nodeLabel', nodeLabel, this.log);
-      else if (device.hasClusterServer(BasicInformation)) await device.setAttribute(BasicInformation, 'nodeLabel', nodeLabel, this.log);
+      if (device.hasClusterServer(BridgedDeviceBasicInformation)) return await device.setAttribute(BridgedDeviceBasicInformation, 'nodeLabel', nodeLabel, this.log);
+      if (device.hasClusterServer(BasicInformation)) return await device.setAttribute(BasicInformation, 'nodeLabel', nodeLabel, this.log);
     } catch (error) {
       inspectError(this.log, `Failed to set nodeLabel ${nodeLabel} for device ${device.deviceName}`, error);
     }
+    return false;
   }
 
   /**

@@ -6,13 +6,15 @@
 
 const NAME = 'WeriftSession';
 
-import { afterEach, beforeEach, describe, expect, mock, setDefaultTimeout, spyOn, test, vi } from 'bun:test';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, vi } from 'bun:test';
+import { ChildProcess } from 'node:child_process';
+import { createSocket } from 'node:dgram';
 import { EventEmitter } from 'node:events';
 
-import { loggerDebugSpy, loggerErrorSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
+import { loggerDebugSpy, loggerErrorSpy, loggerInfoSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { getFreePortRange } from '@matterbridge/utils/port';
-import { RTCPeerConnection, RTCRtpCodecParameters, useH264, usePCMU } from 'werift';
+import { Candidate, CandidatePair, classes, Message, methods, parseMessage, RTCRtpCodecParameters, StunProtocol, useH264, usePCMU } from 'werift';
+import { navigator } from 'werift/nonstandard';
 
 import type { WeriftOfferOptions } from '../../src/behaviors/weriftSession.js';
 import { waitFor } from '../bunUtils.js';
@@ -20,9 +22,43 @@ import { waitFor } from '../bunUtils.js';
 await setupTest(NAME, false);
 delete process.env.MATTERBRIDGE_ICE_PORT_RANGE;
 delete process.env.MATTERBRIDGE_ICE_HOST_ADDRESSES;
-setDefaultTimeout(30_000);
 
-// ffmpeg is replaced by a process that exits at once, so no real encoder runs; the real hasFfmpeg is kept for restores.
+// Disable the default public STUN server (stun.l.google.com:19302) and reuse the process DTLS certificate so
+// offers/answers finish in ~1ms instead of stalling on network I/O or 5s STUN timeouts.
+const weriftModule = await import('werift');
+class FastRTCPeerConnection extends weriftModule.RTCPeerConnection {
+  constructor(config?: ConstructorParameters<typeof weriftModule.RTCPeerConnection>[0]) {
+    super({ iceServers: [], iceUseDefaultStunServer: false, certificateScope: 'process', ...config });
+  }
+}
+await mock.module('werift', () => ({ ...weriftModule, RTCPeerConnection: FastRTCPeerConnection }));
+
+let nextFakePid = 10_000;
+
+/**
+ * Creates an in-memory fake ffmpeg process so injection lifecycle tests avoid spawning real OS processes.
+ *
+ * @returns {ChildProcess & { stderr: EventEmitter }} A fake ChildProcess with an EventEmitter stderr pipe.
+ */
+function createFakeFfmpeg(): ChildProcess & { stderr: EventEmitter } {
+  const stderr = new EventEmitter();
+  const proc = Object.assign(new EventEmitter(), {
+    pid: nextFakePid++,
+    killed: false,
+    stderr,
+    kill(signal?: NodeJS.Signals | number): boolean {
+      if (!proc.killed) {
+        proc.killed = true;
+        // Emit asynchronously like a real OS signal so session.close() clears its generator reference first.
+        queueMicrotask(() => proc.emit('exit', null, typeof signal === 'string' ? signal : 'SIGTERM'));
+      }
+      return true;
+    },
+  });
+  return proc as unknown as ChildProcess & { stderr: EventEmitter };
+}
+
+// ffmpeg is replaced by an in-memory fake process, so no real encoder or OS child process runs; the real hasFfmpeg is kept for restores.
 const ffmpegModule = await import('../../src/behaviors/ffmpeg.js');
 const realHasFfmpeg = ffmpegModule.hasFfmpeg;
 const hasFfmpeg = vi.fn(realHasFfmpeg);
@@ -31,24 +67,24 @@ await mock.module('../../src/behaviors/ffmpeg.js', () => ({ ...ffmpegModule, has
 const { WeriftWebRtcSession } = await import('../../src/behaviors/weriftSession.js');
 
 /**
- * Makes ffmpeg resolvable, with every generator a process that exits at once.
+ * Makes ffmpeg resolvable, returning an in-memory fake process for every generator.
  *
  * @returns {void}
  */
 function mockResolvableFfmpeg(): void {
   hasFfmpeg.mockReturnValue(true);
-  runFfmpeg.mockImplementation(() => spawn(process.execPath, ['-e', '""']));
+  runFfmpeg.mockImplementation(() => createFakeFfmpeg());
 }
 
 /**
  * Creates the SDP offer of a remote peer.
  *
  * @param {'video' | 'audio'} kind - The media of the offer.
- * @param {ConstructorParameters<typeof RTCPeerConnection>[0]} [config] - The peer configuration, for a codec restriction.
+ * @param {ConstructorParameters<typeof FastRTCPeerConnection>[0]} [config] - The peer configuration, for a codec restriction.
  * @returns {Promise<string>} The offer SDP.
  */
-async function remoteOffer(kind: 'video' | 'audio', config?: ConstructorParameters<typeof RTCPeerConnection>[0]): Promise<string> {
-  const remote = new RTCPeerConnection(config);
+async function remoteOffer(kind: 'video' | 'audio', config?: ConstructorParameters<typeof FastRTCPeerConnection>[0]): Promise<string> {
+  const remote = new FastRTCPeerConnection(config);
   remote.addTransceiver(kind, { direction: 'sendonly' });
   const offer = await remote.createOffer();
   await remote.setLocalDescription(offer);
@@ -64,7 +100,7 @@ async function remoteOffer(kind: 'video' | 'audio', config?: ConstructorParamete
  * @returns {Promise<string>} The answer SDP.
  */
 async function remoteAnswer(offerSdp: string): Promise<string> {
-  const remote = new RTCPeerConnection();
+  const remote = new FastRTCPeerConnection();
   await remote.setRemoteDescription({ type: 'offer', sdp: offerSdp });
   const answer = await remote.createAnswer();
   await remote.setLocalDescription(answer);
@@ -77,11 +113,11 @@ async function remoteAnswer(offerSdp: string): Promise<string> {
  * Creates the SDP offer of a remote peer with several transceivers.
  *
  * @param {('video' | 'audio')[]} kinds - The media of the transceivers, in order.
- * @param {(peer: RTCPeerConnection) => void} [configure] - Adjusts the peer before the offer.
+ * @param {(peer: FastRTCPeerConnection) => void} [configure] - Adjusts the peer before the offer.
  * @returns {Promise<string>} The offer SDP.
  */
-async function remoteOfferWith(kinds: ('video' | 'audio')[], configure?: (peer: RTCPeerConnection) => void): Promise<string> {
-  const remote = new RTCPeerConnection();
+async function remoteOfferWith(kinds: ('video' | 'audio')[], configure?: (peer: FastRTCPeerConnection) => void): Promise<string> {
+  const remote = new FastRTCPeerConnection();
   for (const kind of kinds) remote.addTransceiver(kind, { direction: 'sendonly' });
   configure?.(remote);
   const offer = await remote.createOffer();
@@ -91,7 +127,7 @@ async function remoteOfferWith(kinds: ('video' | 'audio')[], configure?: (peer: 
   return sdp;
 }
 
-const h264Only: ConstructorParameters<typeof RTCPeerConnection>[0] = { codecs: { video: [useH264()] } };
+const h264Only: ConstructorParameters<typeof FastRTCPeerConnection>[0] = { codecs: { video: [useH264()] } };
 const lastArgs = (): string[] => runFfmpeg.mock.calls.at(-1)?.[0] ?? [];
 
 /**
@@ -142,6 +178,29 @@ async function withSession(options: WeriftOfferOptions, callback: (session: Inst
  */
 const valueOf = (args: string[], flag: string): string | undefined => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 
+/**
+ * Starts a local UDP STUN/TURN server.
+ *
+ * @param {boolean} answers - Whether it answers. A silent server only receives the requests.
+ * @returns {Promise<{ port: number; requests: () => number; close: () => void }>} The server port, its request counter and its close function.
+ */
+async function startIceServer(answers: boolean): Promise<{ port: number; requests: () => number; close: () => void }> {
+  const socket = createSocket('udp4');
+  let requests = 0;
+  socket.on('message', (data, remote) => {
+    requests++;
+    const request = parseMessage(data);
+    if (!answers || !request) return;
+    const response = new Message(request.messageMethod, classes.RESPONSE, request.transactionId).setAttribute('XOR-MAPPED-ADDRESS', ['203.0.113.1', 40_000]);
+    if (request.messageMethod === methods.ALLOCATE) response.setAttribute('XOR-RELAYED-ADDRESS', ['203.0.113.2', 50_000]).setAttribute('LIFETIME', 600);
+    socket.send(response.bytes, remote.port, remote.address);
+  });
+  await new Promise<void>((resolve) => {
+    socket.bind(0, '127.0.0.1', resolve);
+  });
+  return { port: socket.address().port, requests: () => requests, close: () => void socket.close() };
+}
+
 describe('WeriftWebRtcSession', () => {
   let options: WeriftOfferOptions;
 
@@ -153,6 +212,146 @@ describe('WeriftWebRtcSession', () => {
   afterEach(() => {
     hasFfmpeg.mockImplementation(realHasFfmpeg);
     runFfmpeg.mockReset();
+  });
+
+  describe('ICE servers of the client', () => {
+    const candidateTypes = (sdp: string): string[] => [...new Set([...sdp.matchAll(/a=candidate.* typ (\w+)/g)].map((match) => match[1]))].toSorted();
+    const audioOnly = (): WeriftOfferOptions => ({ ...options, offerVideo: false });
+
+    test('should use the requested STUN and TURN servers and never log their credentials', async () => {
+      const server = await startIceServer(true);
+      const session = new WeriftWebRtcSession(1, audioOnly());
+      try {
+        session.configureIce([{ urls: [`turn:127.0.0.1:${server.port}`, `stun:127.0.0.1:${server.port}`], username: 'secret-user', credential: 'secret-pass' }], 'all');
+        const sdp = await session.createAnswer(await remoteOffer('audio'));
+        expect(candidateTypes(sdp)).toEqual(['host', 'relay', 'srflx']);
+        expect(sdp).toContain('203.0.113.2 50000 typ relay');
+        expect(session.peerConnection.getConfiguration().iceUseDefaultStunServer).toBe(false);
+        expect(loggerDebugSpy).toHaveBeenCalledWith(`ICE configuration: servers=turn:127.0.0.1:${server.port}, stun:127.0.0.1:${server.port} policy=all`);
+        for (const spy of [loggerDebugSpy, loggerInfoSpy, loggerWarnSpy]) expect(JSON.stringify(spy.mock.calls)).not.toContain('secret-');
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should offer only relay candidates with the relay policy', async () => {
+      const server = await startIceServer(true);
+      const session = new WeriftWebRtcSession(1, audioOnly());
+      try {
+        session.configureIce([{ urls: [`stun:127.0.0.1:${server.port}`] }, { urls: [`turn:127.0.0.1:${server.port}`], username: 'user', credential: 'pass' }], 'relay');
+        expect(candidateTypes(await session.createOffer())).toEqual(['relay']);
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should not let a silent server delay the local description beyond the gathering timeout', async () => {
+      const server = await startIceServer(false);
+      const session = new WeriftWebRtcSession(1, audioOnly(), { iceGatheringTimeoutMs: 100 });
+      try {
+        session.configureIce([{ urls: [`turn:127.0.0.1:${server.port}`], username: 'user', credential: 'pass' }]);
+        const start = Date.now();
+        const sdp = await session.createOffer();
+        // werift alone waits more than 6 seconds for a silent TURN server.
+        expect(Date.now() - start).toBeLessThan(3_000);
+        expect(server.requests()).toBeGreaterThan(0);
+        expect(candidateTypes(sdp)).toEqual(['host']);
+        expect(loggerInfoSpy).toHaveBeenCalledWith('Not all the requested ICE servers answered within 100ms: continuing with the candidates gathered so far');
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should stop waiting for the servers when the session closes', async () => {
+      const server = await startIceServer(false);
+      const session = new WeriftWebRtcSession(1, audioOnly(), { iceGatheringTimeoutMs: 60_000 });
+      try {
+        session.configureIce([{ urls: [`turn:127.0.0.1:${server.port}`], username: 'user', credential: 'pass' }]);
+        const offer = session.createOffer();
+        while (server.requests() === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+        await session.close();
+        expect(await offer).toContain('m=audio');
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should not wait for the servers when nothing is gathering', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false }, { iceGatheringTimeoutMs: 500 });
+      try {
+        session.configureIce([{ urls: ['turn:127.0.0.1:9'], username: 'user', credential: 'pass' }]);
+        await session.createOffer();
+        // Without media there is no ICE transport, so the gathering never starts.
+        expect(session.peerConnection.iceGatheringState).toBe('new');
+        expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('ICE servers answered within 500ms'));
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('should keep the default configuration without servers and ignore an unknown policy', async () => {
+      const session = new WeriftWebRtcSession(1, audioOnly());
+      try {
+        const before = session.peerConnection.getConfiguration();
+        session.configureIce();
+        session.configureIce([], 'none');
+        const { iceServers, iceTransportPolicy, iceGatheringCompletion } = session.peerConnection.getConfiguration();
+        expect({ iceServers, iceTransportPolicy, iceGatheringCompletion }).toEqual({
+          iceServers: before.iceServers,
+          iceTransportPolicy: 'all',
+          iceGatheringCompletion: 'blocking',
+        });
+        expect(loggerWarnSpy).toHaveBeenCalledWith("Ignoring unknown ICE transport policy 'none' (supported: all, relay)");
+        // Without servers the relay policy leaves no candidate.
+        session.configureIce(undefined, 'relay');
+        expect(candidateTypes(await session.createOffer())).toEqual([]);
+      } finally {
+        await session.close();
+      }
+    });
+  });
+
+  test('should log the selected ICE route only after a pair is nominated', async () => {
+    await withSession(options, async (session) => {
+      const pc = session.peerConnection;
+      pc.addTransceiver('audio');
+      const { connection } = pc.iceTransports[0];
+      pc.iceConnectionStateChange.execute('connected');
+      expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('Selected ICE candidate pair'));
+      const protocol = new StunProtocol();
+      protocol.localCandidate = Candidate.fromSdp('1 1 udp 1 192.0.2.1 5000 typ host');
+      connection.nominated = new CandidatePair(protocol, Candidate.fromSdp('2 1 udp 1 192.0.2.2 6000 typ host'), true);
+      pc.iceConnectionStateChange.execute('completed');
+      expect(loggerInfoSpy).toHaveBeenCalledWith('Selected ICE candidate pair: local=192.0.2.1:5000 (host/udp) remote=192.0.2.2:6000 (host/udp)');
+    });
+  });
+
+  test.each(['video', 'audio'] as const)('should report %s generator errors and negotiate even when media attachment fails', async (kind) => {
+    const generator = new ChildProcess();
+    spyOn(generator, 'kill').mockReturnValue(true);
+    runFfmpeg.mockReturnValueOnce(generator);
+    const offer = await remoteOffer(kind);
+    await withSession(options, async (session) => {
+      await session.createAnswer(offer);
+      generator.emit('error', new Error('encoder failed'));
+      expect(loggerWarnSpy).toHaveBeenCalledWith(`${kind === 'video' ? 'Video' : 'Audio'} generator failed: encoder failed`);
+    });
+
+    const media = spyOn(navigator.mediaDevices, 'getUdpMedia').mockImplementationOnce(() => {
+      throw new Error('port unavailable');
+    });
+    try {
+      await withSession(options, async (session) => {
+        expect(await session.createAnswer(offer)).toContain(`m=${kind}`);
+        expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining(`${kind} track: port unavailable`));
+      });
+    } finally {
+      media.mockRestore();
+    }
   });
 
   test('local ICE candidates are gathered with a null default sdpMid/sdpMLineIndex, and a read-only copy is exposed', async () => {
@@ -203,6 +402,48 @@ describe('WeriftWebRtcSession', () => {
     await session.close();
   });
 
+  test('should mark unselected media inactive and skip ffmpeg injection when answering a mixed offer', async () => {
+    const remote = new FastRTCPeerConnection({ iceServers: [] });
+    let offerSdp: string;
+    try {
+      remote.addTransceiver('audio', { direction: 'recvonly' });
+      remote.addTransceiver('video', { direction: 'recvonly' });
+      const offer = await remote.createOffer();
+      await remote.setLocalDescription(offer);
+      offerSdp = remote.localDescription?.sdp ?? offer.sdp;
+    } finally {
+      await remote.close();
+    }
+
+    runFfmpeg.mockClear();
+    await withSession({ ...options, offerVideo: false, offerAudio: true }, async (session) => {
+      const answerSdp = await session.createAnswer(offerSdp);
+      const sections = answerSdp.split('m=');
+      expect(sections.find((section) => section.startsWith('audio'))).toContain('a=sendonly');
+      expect(sections.find((section) => section.startsWith('video'))).toContain('a=inactive');
+      expect(runFfmpeg).toHaveBeenCalledTimes(1);
+      const args = runFfmpeg.mock.calls[0]?.[0] ?? [];
+      expect(args).toContain('libopus');
+      expect(args).toContain('-vn');
+      expect(args.join(' ')).not.toContain('testsrc');
+    });
+
+    runFfmpeg.mockClear();
+    await withSession({ ...options, offerVideo: true, offerAudio: false }, async (session) => {
+      const answerSdp = await session.createAnswer(offerSdp);
+      const sections = answerSdp.split('m=');
+      expect(sections.find((section) => section.startsWith('video'))).toContain('a=sendonly');
+      expect(sections.find((section) => section.startsWith('audio'))).toContain('a=inactive');
+      expect(runFfmpeg).toHaveBeenCalledTimes(1);
+      const args = runFfmpeg.mock.calls[0]?.[0] ?? [];
+      expect(args.join(' ')).toContain('testsrc');
+      expect(args).toContain('-an');
+      expect(args).not.toContain('libopus');
+      // Larger packets get fragmented by the SRTP and TURN overhead and are lost on mobile networks.
+      expect(args.at(-1)).toMatch(/^rtp:\/\/127\.0\.0\.1:\d+\?pkt_size=1200$/);
+    });
+  });
+
   test('a remote answer applies to a local offer, and remote ICE candidates are accepted after it', async () => {
     const session = new WeriftWebRtcSession(1, { ...options, offerVideo: true, offerAudio: false });
     const offer = await session.createOffer();
@@ -211,6 +452,145 @@ describe('WeriftWebRtcSession', () => {
     await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', null, 0)).resolves.toBeUndefined();
     await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', '0', null)).resolves.toBeUndefined();
     await session.close();
+  });
+
+  describe('remote ICE candidates without sdpMid and sdpMLineIndex', () => {
+    const candidate = 'candidate:9 1 UDP 1 127.0.0.1 9 typ host';
+    const mediaOptions: WeriftOfferOptions = { offerVideo: true, offerAudio: true, videoSource: 'none', audioSource: 'none' };
+
+    /**
+     * Creates a session that has answered a remote offer with an audio (0) and a video (1) section, still trickling.
+     *
+     * @param {boolean} bundled - Whether the two sections share a transport.
+     * @param {(sdp: string) => string} [edit] - Changes the offer before it is answered.
+     * @returns {Promise<InstanceType<typeof WeriftWebRtcSession>>} The session.
+     */
+    async function answeredSession(bundled: boolean, edit: (sdp: string) => string = (sdp) => sdp): Promise<InstanceType<typeof WeriftWebRtcSession>> {
+      const remote = new FastRTCPeerConnection({ bundlePolicy: bundled ? 'max-compat' : 'disable' });
+      remote.addTransceiver('audio', { direction: 'recvonly' });
+      remote.addTransceiver('video', { direction: 'recvonly' });
+      const offer = await remote.createOffer();
+      await remote.setLocalDescription(offer);
+      const sdp = (remote.localDescription?.sdp ?? offer.sdp).replaceAll('a=end-of-candidates\r\n', '');
+      await remote.close();
+      const session = new WeriftWebRtcSession(1, mediaOptions);
+      await session.createAnswer(edit(sdp));
+      return session;
+    }
+
+    /**
+     * Returns the indexes of the remote media sections holding the test candidate.
+     *
+     * @param {InstanceType<typeof WeriftWebRtcSession>} session - The session.
+     * @returns {number[]} The media section indexes.
+     */
+    function sectionsWithCandidate(session: InstanceType<typeof WeriftWebRtcSession>): number[] {
+      const sections = (session.peerConnection.remoteDescription?.sdp ?? '').split(/^m=/m).slice(1);
+      return sections.flatMap((section, index) => (/a=candidate:9 1 udp 1 127\.0\.0\.1 9 typ host/i.test(section) ? [index] : []));
+    }
+
+    /**
+     * Gives the video section its own ICE ufrag.
+     *
+     * @param {string} sdp - The offer.
+     * @returns {string} The changed offer.
+     */
+    function withVideoUfrag(sdp: string): string {
+      const video = sdp.indexOf('m=video');
+      return sdp.slice(0, video) + sdp.slice(video).replace(/a=ice-ufrag:\S+/, 'a=ice-ufrag:vvvv');
+    }
+
+    test('should offer the candidate once when the sections are bundled', async () => {
+      const session = await answeredSession(true);
+      const addIceCandidateSpy = spyOn(session.peerConnection, 'addIceCandidate');
+      await session.addIceCandidate(candidate, null, null);
+      expect(addIceCandidateSpy).toHaveBeenCalledTimes(1);
+      expect(sectionsWithCandidate(session)).toEqual([0]);
+
+      // End of candidates is not bound to a media section.
+      await session.addIceCandidate('', null, null);
+      expect(addIceCandidateSpy).toHaveBeenLastCalledWith({ candidate: '', sdpMid: undefined, sdpMLineIndex: undefined });
+      await session.close();
+    });
+
+    test('should offer the candidate to every section when they are not bundled', async () => {
+      const session = await answeredSession(false);
+      await session.addIceCandidate(candidate, null, null);
+      expect(sectionsWithCandidate(session)).toEqual([0, 1]);
+      await session.close();
+    });
+
+    test('should skip a rejected first section', async () => {
+      const session = await answeredSession(true, (sdp) => sdp.replace(/m=audio \d+/, 'm=audio 0').replace('a=group:BUNDLE 0 1', 'a=group:BUNDLE 1'));
+      await session.addIceCandidate(candidate, null, null);
+      expect(sectionsWithCandidate(session)).toEqual([1]);
+      await session.close();
+    });
+
+    test('should offer a candidate with a ufrag only to the matching section', async () => {
+      const session = await answeredSession(false, withVideoUfrag);
+      await session.addIceCandidate(`${candidate} ufrag vvvv`, null, null);
+      expect(sectionsWithCandidate(session)).toEqual([1]);
+      await session.close();
+    });
+
+    test('should reject a candidate that no section accepts', async () => {
+      const session = await answeredSession(false, withVideoUfrag);
+      await expect(session.addIceCandidate(`${candidate} ufrag other`, null, null)).rejects.toThrow('No media section accepted the ICE candidate: No media section matched');
+      await session.close();
+
+      const rejected = await answeredSession(false, (sdp) => sdp.replaceAll(/m=(audio|video) \d+/g, 'm=$1 0'));
+      await expect(rejected.addIceCandidate(candidate, null, null)).rejects.toThrow('No media section accepted the ICE candidate: no ICE transport');
+      await rejected.close();
+    });
+
+    test('should hold candidates until the answer is applied', async () => {
+      const session = new WeriftWebRtcSession(1, mediaOptions);
+      const answerSdp = (await remoteAnswer(await session.createOffer())).replaceAll('a=end-of-candidates\r\n', '');
+      const addIceCandidateSpy = spyOn(session.peerConnection, 'addIceCandidate');
+      loggerWarnSpy.mockClear();
+      await session.addIceCandidate(candidate, null, null);
+      await session.addIceCandidate(candidate, 'unknown', null);
+      await session.addIceCandidate('', null, null);
+      expect(addIceCandidateSpy).not.toHaveBeenCalled();
+
+      // A held candidate that cannot be applied does not fail the answer.
+      await session.applyAnswer(answerSdp);
+      expect(session.peerConnection.signalingState).toBe('stable');
+      expect(sectionsWithCandidate(session)).toContain(0);
+      expect(loggerWarnSpy).toHaveBeenCalledTimes(1);
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to apply a held ICE candidate'));
+      expect(addIceCandidateSpy).toHaveBeenLastCalledWith({ candidate: '', sdpMid: undefined, sdpMLineIndex: undefined });
+      await session.close();
+    });
+
+    test('should stop applying held candidates if the session closes mid-replay', async () => {
+      const session = new WeriftWebRtcSession(1, mediaOptions);
+      const answerSdp = (await remoteAnswer(await session.createOffer())).replaceAll('a=end-of-candidates\r\n', '');
+      await session.addIceCandidate(candidate, null, null);
+      await session.addIceCandidate('', null, null);
+      const addIceCandidateSpy = spyOn(session.peerConnection, 'addIceCandidate').mockImplementationOnce(async () => {
+        await session.close();
+      });
+
+      await session.applyAnswer(answerSdp);
+      expect(addIceCandidateSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('should log ICE and DTLS transport states when the diagnostics interval elapses', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await withSession(options, async (session) => {
+        session.peerConnection.addTransceiver('audio');
+        loggerDebugSpy.mockClear();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('iceTransportStates=[new]'));
+        expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('dtlsTransportStates=[new]'));
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('the diagnostics snapshot logs the states and the packet counter deltas', async () => {
@@ -623,9 +1003,9 @@ describe('WeriftWebRtcSession', () => {
       if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
       (dtlsTransport as unknown as { setState(state: string): void }).setState(state);
     };
-    const streaming = (script: string): void => {
+    const streaming = (): void => {
       hasFfmpeg.mockReturnValue(true);
-      runFfmpeg.mockImplementation(() => spawn(process.execPath, ['-e', script]));
+      runFfmpeg.mockImplementation(() => createFakeFfmpeg());
     };
     const videoSession = async (): Promise<Session> => {
       const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false });
@@ -645,7 +1025,7 @@ describe('WeriftWebRtcSession', () => {
     });
 
     test('a generator stopped by close is logged without a warning, one killed while attached warns', async () => {
-      streaming('setInterval(() => {}, 1000)');
+      streaming();
       const session = await videoSession();
       const generator = generators(session).testVideoGenerator;
       expect(generator).toBeDefined();
@@ -664,19 +1044,25 @@ describe('WeriftWebRtcSession', () => {
     });
 
     test('an audio generator that exits on its own warns, and its stderr is logged at debug level', async () => {
-      streaming('setTimeout(() => process.exit(1), 200)');
+      const exiting = createFakeFfmpeg();
+      hasFfmpeg.mockReturnValue(true);
+      runFfmpeg.mockReturnValueOnce(exiting);
       await withSession({ ...options }, async (session) => {
         await session.createAnswer(await remoteOffer('audio'));
-        expect(generators(session).testAudioGenerator).toBeDefined();
-        await waitFor(() => logged(loggerWarnSpy, 'Ffmpeg audio generator exited unexpectedly with code 1'), 5000);
+        expect(generators(session).testAudioGenerator).toBe(exiting);
+        exiting.emit('exit', 1, null);
+        expect(logged(loggerWarnSpy, 'Ffmpeg audio generator exited unexpectedly with code 1')).toBe(true);
       });
       expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopping ffmpeg audio generator'));
       loggerWarnSpy.mockClear();
 
-      streaming('process.stderr.write("Invalid argument\\n")');
+      const noisy = createFakeFfmpeg();
+      hasFfmpeg.mockReturnValue(true);
+      runFfmpeg.mockReturnValueOnce(noisy);
       await withSession({ ...options }, async (session) => {
         await session.createAnswer(await remoteOffer('audio'));
-        await waitFor(() => logged(loggerDebugSpy, 'Ffmpeg audio generator: Invalid argument'), 5000);
+        noisy.stderr.emit('data', Buffer.from('Invalid argument\n'));
+        expect(logged(loggerDebugSpy, 'Ffmpeg audio generator: Invalid argument')).toBe(true);
       });
       loggerWarnSpy.mockClear();
     });
@@ -769,7 +1155,7 @@ describe('WeriftWebRtcSession', () => {
 
     test('should close once when ICE fails after connecting and does not recover within the grace period', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options }, { onSelfClose, iceFailureGraceMs: 25 });
       const close = spyOn(session, 'close');
       const pc = session.peerConnection;
       pc.iceConnectionStateChange.execute('failed');
@@ -831,7 +1217,7 @@ describe('WeriftWebRtcSession', () => {
 
     test('a DTLS transport reaching closed on its own closes at once and notifies dtlsClosed after the grace period', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, dtlsCloseGraceMs: 25 });
       const close = spyOn(session, 'close');
       await session.createOffer();
       const [dtlsTransport] = session.peerConnection.dtlsTransports;
@@ -872,13 +1258,13 @@ describe('WeriftWebRtcSession', () => {
 
     test('an unanswered offer closes with answerTimeout, an answered one that never connects with connectTimeout', async () => {
       const unanswered = vi.fn();
-      const offering = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose: unanswered, connectTimeoutMs: 50 });
+      const offering = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose: unanswered, connectTimeoutMs: 25 });
       await offering.createOffer();
       await waitFor(() => unanswered.mock.calls.length === 1);
       expect(unanswered).toHaveBeenCalledWith(offering, 'answerTimeout');
 
       const notConnected = vi.fn();
-      const answering = new WeriftWebRtcSession(2, { ...options }, { onSelfClose: notConnected, connectTimeoutMs: 1_000 });
+      const answering = new WeriftWebRtcSession(2, { ...options }, { onSelfClose: notConnected, connectTimeoutMs: 25 });
       await answering.createAnswer(await remoteOffer('video'));
       await waitFor(() => notConnected.mock.calls.length === 1, 5_000);
       expect(notConnected).toHaveBeenCalledWith(answering, 'connectTimeout');
@@ -886,14 +1272,14 @@ describe('WeriftWebRtcSession', () => {
 
     test('a connected session clears the connect timer and does not arm it again on a renegotiation', async () => {
       const onSelfClose = vi.fn();
-      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, connectTimeoutMs: 50 });
+      const session = new WeriftWebRtcSession(1, { ...options, offerAudio: false }, { onSelfClose, connectTimeoutMs: 25 });
       await session.createOffer();
       expect(timer(session).connectTimeout).toBeDefined();
       session.peerConnection.connectionStateChange.execute('connected');
       expect(timer(session).connectTimeout).toBeUndefined();
       await session.createOffer();
       expect(timer(session).connectTimeout).toBeUndefined();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 75));
       expect(onSelfClose).not.toHaveBeenCalled();
       await session.close();
     });

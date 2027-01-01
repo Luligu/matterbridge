@@ -335,7 +335,6 @@ export class MatterbridgeOperationalStateServer extends MatterbridgeOperationalS
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeOperationalStateServer {
   /**
    * Internal state for MatterbridgeOperationalStateServer. Kept here (rather than as plain class fields) so it
@@ -367,5 +366,6 @@ export namespace MatterbridgeOperationalStateServer {
      */
     pausedSinceMs: number | undefined;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

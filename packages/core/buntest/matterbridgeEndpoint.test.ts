@@ -100,7 +100,7 @@ import {
   startServerNode,
   stopServerNode,
 } from '@matterbridge/test-utils/buntest/matter';
-import { loggerDebugSpy, loggerLogSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
+import { loggerDebugSpy, loggerErrorSpy, loggerLogSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { BLUE, CYAN, db, er, hk, LogLevel, or } from 'node-ansi-logger';
 
 import { MatterbridgeBindingServer } from '../src/behaviors/bindingServer.js';
@@ -561,6 +561,35 @@ describe('Matterbridge ' + NAME, () => {
     const callback = vi.fn();
     device.forEachAttribute(callback);
     expect(callback).not.toHaveBeenCalled();
+  });
+
+  test('should log child registration failures before and after installation', async () => {
+    const parent = new MatterbridgeEndpoint(onOffPlugInUnit, { id: 'ChildRegistrationFailure' });
+    const register = (): void => {
+      parent.addChildDeviceType('plain', contactSensor);
+      parent.addChildDeviceTypeWithClusterServer('clustered', contactSensor, [BooleanState.id]);
+    };
+    const addPart = spyOn(parent.parts, 'add').mockImplementation(() => {
+      throw new Error('part rejected');
+    });
+    try {
+      register();
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringMatching(/addChildDeviceType: .*plain.*part rejected/));
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringMatching(/addChildDeviceTypeWithClusterServer: .*clustered.*part rejected/));
+    } finally {
+      addPart.mockRestore();
+    }
+    await add(parent);
+    const addChild = spyOn(parent, 'add').mockRejectedValue(new Error('child rejected'));
+    try {
+      register();
+      await Promise.resolve();
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringMatching(/addChildDeviceType: .*plain.*child rejected/));
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringMatching(/addChildDeviceTypeWithClusterServer: .*clustered.*child rejected/));
+      expect(parent.getChildEndpoints()).toHaveLength(0);
+    } finally {
+      addChild.mockRestore();
+    }
   });
 
   test('addChildDeviceTypeWithClusterServer adds the missing cluster servers to an already added child', () => {

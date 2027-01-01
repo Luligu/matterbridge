@@ -251,7 +251,7 @@
 </ul>
 <p>For explicit checks, obtain <code>DeviceTypeConformanceService</code> from the node&#39;s environment and call <code>validate()</code> or <code>validateNodeScope()</code>. Use <code>{ refuse: false }</code> to report violations without throwing a conformance error. Explicit validation also works in <code>off</code> mode, but does not record results there.</p>
 <p>Migration implication: endpoint definitions and test fixtures must satisfy their advertised device types, and mandatory command stubs can now prevent initialization. <code>strict</code> is not continuous enforcement of every runtime mutation.</p>
-<p>See the upstream <a href="https://github.com/matter-js/matter.js/blob/main/docs/DEVICE_TYPE_VALIDATION.html">Device Type Validation documentation</a> for the full rules and limitations.</p>
+<p>See the upstream <a href="https://github.com/matter-js/matter.js/blob/main/docs/DEVICE_TYPE_VALIDATION.md">Device Type Validation documentation</a> for the full rules and limitations.</p>
 <h2 id="resolved-upstream-validation-issues">Resolved upstream validation issues</h2>
 <p>All three points reported in <a href="https://github.com/matter-js/matter.js/issues/4744">matter-js/matter.js#4744</a> were fixed by the following PRs, both merged on October 13, 2026. The fixes are present in the 0.18.0 release.</p>
 <table>

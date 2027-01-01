@@ -47,6 +47,20 @@ const getRowKey = (row: MixedApiDevices) => {
   return `${row.plugin}::${row.serialNumber}`;
 };
 
+const utf8Encoder = new TextEncoder();
+
+// Truncate a string to a maximum number of UTF-8 bytes without splitting a character.
+const truncateUtf8 = (value: string, maxBytes: number): string => {
+  let bytes = 0;
+  let result = '';
+  for (const character of value) {
+    bytes += utf8Encoder.encode(character).length;
+    if (bytes > maxBytes) break;
+    result += character;
+  }
+  return result;
+};
+
 // A configUrl that points to the frontend of the device's own plugin (/plugins/<pluginName> or ./plugins/<pluginName>, optionally followed by '/', '?' or '#') is shown in the dialog iframe instead of a new tab.
 const isPluginFrontendUrl = (configUrl: string, pluginName: string) => {
   const prefix = `plugins/${pluginName}`;
@@ -626,12 +640,16 @@ function HomeDevices({ storeId, setStoreId }: HomeDevicesProps) {
     showConfirmCancelInputDialog(
       'Rename the device on the controller',
       `Enter a controller name for the device "${device.deviceName}" from plugin "${device.plugin}".`,
-      device.deviceName,
+      truncateUtf8(device.deviceName, 32),
       (value) => {
         console.log(`handleControllerName confirmed: plugin ${device.plugin} name ${device.deviceName} serial ${device.serialNumber} to controller name ${value}`);
         if (!device.uniqueId) {
           console.error(`handleControllerName: missing uniqueId for plugin ${device.plugin} name ${device.deviceName} serial ${device.serialNumber}`);
           showSnackbarMessage('Cannot rename device: missing unique ID.', 5, 'error');
+          return;
+        }
+        if (!value || utf8Encoder.encode(value).length > 32) {
+          showSnackbarMessage('The controller name must be 1 to 32 UTF-8 bytes long', 5, 'warning');
           return;
         }
         sendMessage({

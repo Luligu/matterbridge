@@ -1,3 +1,9 @@
+/**
+ * @file apps/frontend/vitest/useClickOrDoubleClick.test.ts
+ * @description This file contains the tests for the click or double-click hook.
+ * @author Luca Liguori
+ */
+
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

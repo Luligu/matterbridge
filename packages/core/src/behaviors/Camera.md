@@ -109,6 +109,24 @@ Notes:
 The ICE variables below work with every browser and its default settings, so they are the recommended setup for a
 container; disabling the obfuscation only removes the timeout warnings.
 
+## STUN and TURN servers
+
+A controller can send its own STUN and TURN servers in the `ICEServers` field of `SolicitOffer` and `ProvideOffer`
+(SmartThings does). Matterbridge uses them for that session instead of the default STUN server
+`stun.l.google.com:19302`. With a TURN server the camera also gets a `relay` candidate, which can work when both sides
+are behind a NAT that blocks direct connections.
+
+- The offer or answer waits at most 3 seconds for these servers, then goes out with the candidates gathered so far.
+- `ICETransportPolicy` `relay` leaves only the `relay` candidates. Without a working TURN server there are none, and the
+  session cannot connect. An unknown value is ignored with a warning.
+- The `CAID` field is not supported: `turns:` servers are checked against the default certificate authorities of Node.js.
+- `turns:` and `stuns:` URLs are accepted without checking the `UTCTime` attribute of the `TimeSynchronization` cluster (Matter 1.6.1 Application Cluster § 11.5.6.1.10, § 11.5.6.3.12): Node.js validates TLS certificates against the host system clock.
+- The Matterbridge log lines show the server URLs (`ICE configuration: servers=...`), never the username or the credential.
+
+> **Warning:** matter.js logs the fields of every command in its `Invoke` lines, at info level. For `SolicitOffer`,
+> `ProvideOffer` and `Offer` they include the username and the credential of the ICE servers in clear text. Remove them
+> before you share a log.
+
 ## Reading the log
 
 Set the log level to debug. Every session logs a diagnostics snapshot every 10 seconds.
@@ -257,17 +275,20 @@ or `FloodlightCamera`. Enabling a Camera AV Stream Management feature exposes it
 | Option                  | Default               | Initial state                                                                                                                           |
 | ----------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `privacy`               | `true`                | `Privacy` (PRIV): both writable soft privacy controls are off.                                                                          |
-| `watermark`             | `true`                | `Watermark`: `WatermarkEnabled` is false on default streams.                                                                            |
-| `osd`                   | `true`                | `OnScreenDisplay`: `OSDEnabled` is false on default streams.                                                                            |
+| `watermark`             | `false`               | `Watermark` (WMARK) is omitted. When `true`, `WatermarkEnabled` is false on streams allocated without it.                               |
+| `osd`                   | `false`               | `OnScreenDisplay` (OSD) is omitted. When `true`, `OSDEnabled` is false on streams allocated without it.                                 |
 | `nightVision`           | `false`               | `NightVision` (NV) is omitted. When `true`, `NightVisionUsesInfrared` is `true` and `NightVision` / `NightVisionIllum` start at `Auto`. |
 | `storage`               | `false`               | `LocalStorage` (STOR) is omitted. When `true`, `LocalVideoRecordingEnabled` and `LocalSnapshotRecordingEnabled` start as `true`.        |
+| `imageControl`          | `false`               | When enabled, `ImageRotation` starts at 0° and both `ImageFlipHorizontal` and `ImageFlipVertical` start as `false`.                     |
 | `hardPrivacyModeOn`     | `undefined`           | The read-only `HardPrivacyModeOn` attribute is absent.                                                                                  |
 | `statusLightEnabled`    | `true`                | The status light is enabled (`StatusLightEnabled`).                                                                                     |
 | `statusLightBrightness` | `ThreeLevelAuto.Auto` | The status light brightness is `Auto` (`StatusLightBrightness`).                                                                        |
 
-Set `privacy`, `watermark` or `osd` to `false` to omit that feature independently.
-**Demo endpoint 1601** explicitly sets `hardPrivacyModeOn: false`, `nightVision: true` and `storage: true` in both normal and CHIP test runs,
-so the simulated switch is present and starts off. The CHIP test app pipe can toggle it.
+Set `privacy` to `false` to omit it. Set `watermark` or `osd` to `true` only if the plugin draws that overlay itself.
+
+**Camera (1601)** and **Camera PTZ (16011)** set `imageControl: true` in both normal and CHIP test runs.
+Endpoint 1601 also sets `nightVision: true`, `storage: true` and `hardPrivacyModeOn: false`.
+The simulated privacy switch starts off. The CHIP test app pipe can toggle it.
 
 Set `ptz: true` to enable pan, tilt and zoom. Each omitted axis in `mptzPosition` uses its own default.
 For example, `mptzPosition: { pan: 10 }` starts at 10° pan, 0° tilt and 1× zoom.
@@ -275,7 +296,7 @@ Omitting `mptzPosition` or passing `{}` starts at 0° pan, 0° tilt and 1× zoom
 
 ## Watermark and on-screen display
 
-Controllers can request overlays when allocating video and snapshot streams. `VideoStreamModify` changes
+Both features are off by default. With `watermark: true` or `osd: true`, controllers can request overlays when allocating video and snapshot streams. `VideoStreamModify` changes
 only the supplied settings. `SnapshotStreamModify` returns `INVALID_COMMAND` if both `WatermarkEnabled`
 and `OSDEnabled` are omitted. A valid request for a software-encoded snapshot returns `DYNAMIC_CONSTRAINT_ERROR`.
 Matterbridge stores the requested settings but does not draw a watermark or text on the media.
@@ -320,14 +341,16 @@ different: `CaptureSnapshot` carries its own `RequestedResolution`.
 
 For each WebRTC session, Matterbridge resolves the video resolution in this order:
 
-1. A fixed `weriftOfferOptions.videoResolution` set by the plugin, one of the supported resolutions below.
-2. With `auto` or no setting, Matterbridge selects the largest supported mode advertised for the allocated stream's
+1. A fixed `weriftOfferOptions.videoResolution` set by the plugin, one of the supported resolutions below, is the
+   maximum. The camera advertises only the supported resolutions that fit it (sensor size and
+   `RateDistortionTradeOffPoints`), so a controller cannot expect a larger video. Explicit capabilities set by the plugin win.
+2. Up to that maximum, or up to 1920x1080 with `auto` or no setting, Matterbridge selects the largest supported mode advertised for the allocated stream's
    codec. Both dimensions must fall within the stream's bounds and the mode's minimum bitrate must fit the stream's
-   maximum bitrate (Matter 1.6.1 Application Cluster §§ 11.2.6.8 and 11.2.6.11). For example, with the default camera,
+   maximum bitrate (Matter 1.6.1 Application Cluster § 11.2.6.8, § 11.2.6.11). For example, with the default camera,
    a stream up to 1280x960 capped at 500 kbps uses 1280x720. The 1280x960 mode requires at least 700 kbps.
    An incompatible persisted allocation fails with `DYNAMIC_CONSTRAINT_ERROR` before a new session is created.
-3. When no allocation is available, the session defaults to 640x360. An unsupported fixed setting also uses this
-   default and logs a warning.
+3. When no allocation is available, the session defaults to 640x360. A fixed setting is then used as is.
+   An unsupported fixed setting counts as 640x360 and logs a warning.
 
 The supported resolutions:
 
@@ -359,55 +382,56 @@ uses it to filter the live resolution menu, so all six default modes are availab
 `minViewportResolution` independently of the encoded video resolutions. Digital PTZ uses a fixed allocation's
 aspect ratio or, for a range, the original source viewport's aspect ratio when zooming back out.
 
-At startup Matterbridge allocates a default video, audio and snapshot stream (id 0) for a camera that has none, because
-some controllers never allocate streams. The video stream uses the codec of the mode with the most pixels.
-Its width and height bounds are calculated independently across that codec's modes (320x240 to 1920x1080 by
-default). The snapshot stream spans the advertised `SnapshotCapabilities`. The allocated streams are persisted, so they are restored at the next start: a
-stream allocated by an older version keeps its old range until it is deallocated.
+Matterbridge allocates no stream by itself: a new camera starts with empty lists. The controller allocates the video,
+audio and snapshot streams it needs (Matter 1.6.1 Application Cluster § 11.2.1.1) and deallocates them when it no longer
+uses them. The allocated streams are persisted and restored at the next start. Up to 3.11.9 Matterbridge allocated a
+default video, audio and snapshot stream (id 0) at startup: those already saved are kept until a controller deallocates
+them.
 
 The WebRTC sessions using a stream are not persisted, so at startup Matterbridge resets the `ReferenceCount` of every
 restored stream to 0, as the spec requires (Matter 1.6.1 § 11.2.6.11.13 for video, § 11.2.6.12.8 for audio and
 § 11.2.6.13.7 for snapshot). Without this reset, a count saved while sessions were still open would last through
-the restart, and the controller could never deallocate that stream (`INVALID_IN_STATE`). This happens even when
-`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` skips the default allocation.
+the restart, and the controller could never deallocate that stream (`INVALID_IN_STATE`).
 
-A controller that does not allocate its own stream ends up on the default stream 0 in one of two ways:
+`SolicitOffer` and `ProvideOffer` must reference allocated streams (Matter 1.6.1 Application Cluster § 11.5.6.1 and
+§ 11.5.6.3):
 
-- It references stream 0 in `ProvideOffer`/`SolicitOffer` (the matter.js server does, see below).
-- It sends no stream fields at all (Home Assistant, SmartThings). Unless `MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1`,
-  Matterbridge then reuses an allocated stream with the same stream usage, or the first allocated one. It allocates a new
-  one, with the same range as the default stream 0, only when none exists.
+| Offer                                          | Response                    |
+| ---------------------------------------------- | --------------------------- |
+| No video or audio stream field                 | `INVALID_COMMAND`           |
+| A stream usage not in `StreamUsagePriorities`  | `DYNAMIC_CONSTRAINT_ERROR`  |
+| A stream kind with no allocated stream         | `INVALID_IN_STATE`          |
+| An id that is not allocated                    | `DYNAMIC_CONSTRAINT_ERROR`  |
+| A null `VideoStreamID` or `AudioStreamID`      | An allocated stream is used |
+| Only empty `VideoStreams`/`AudioStreams` lists | `CONSTRAINT_ERROR`          |
 
-The plugin `videoResolution` setting decides what happens next:
+Stream selection follows the endpoint's Camera AV Stream Management features. Cameras can select video and audio.
+`Intercom` and `AudioDoorbell` select audio only. Both enforce hard privacy and keep the audio stream in use until
+the last session releases it. An explicit request for an unsupported stream type fails with `INVALID_IN_STATE`.
+When the remote SDP offers both media types, the answer marks any unselected media section inactive.
 
-| Plugin `videoResolution` | Default stream 0 present (normal)                             | No allocated stream (`MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT=1` and nothing persisted)                                 |
-| ------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto`                   | The largest supported resolution fitting stream 0 (1920x1080) | Stream 0 referenced but missing: `640x360`. No stream fields: a new stream is allocated up to the largest supported resolution (1920x1080). |
-| A supported resolution   | That resolution                                               | That resolution                                                                                                                             |
+For video streams, the plugin `videoResolution` setting decides what happens next:
 
-A fixed resolution always overrides the stream, whatever the controller asks for. With `auto` the stream follows the
-allocated stream, which is the controller's own stream only if the controller really allocated one and references it.
+| Plugin `videoResolution` | Video resolution                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `auto`                   | The largest supported resolution fitting the allocated stream                      |
+| A supported resolution   | That resolution, or the largest supported smaller one fitting the allocated stream |
+
+The video always follows the allocated stream. A fixed resolution is the maximum, so a controller that asks for less gets less, and one
+that accepts only larger sizes is refused with `DYNAMIC_CONSTRAINT_ERROR`. After a change of `videoResolution`, the
+restart drops the saved streams the camera can no longer serve.
 
 Matter itself does not require any specific resolution; a camera advertises its own. The matter.js server dashboard
-falls back to 1920x1080, 1280x720 and 640x480 (`HA_DEFAULT_RESOLUTIONS`) when a camera advertises no
-`RateDistortionTradeOffPoints`.
+lists the `RateDistortionTradeOffPoints` sizes plus common sizes, from `MinViewportResolution` up to the sensor size.
 
-Observed with the matter.js server dashboard (OHF Matter Server 1.4.0): before allocating, the live view looks in
-`AllocatedVideoStreams` for a stream that covers the request (existing `MinResolution` ≤ wanted minimum and existing
-`MaxResolution` ≥ wanted maximum) and reuses it. Stream 0 spans 320x240 to 1920x1080, so it covers every quality choice.
-Picking 1280x720 therefore reuses stream 0 without sending `VideoStreamAllocate`, and with `auto` the stream is
-1920x1080. A fixed `videoResolution` in the plugin config is the reliable way to choose the stream resolution with this
-controller. Its snapshot quality choice is separate: it goes in the `RequestedResolution` of `CaptureSnapshot`.
-
-Two environment variables control this behavior, mainly for testing:
-
-| Variable                                                      | Value | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT` | `1`   | Skips the default stream allocation at startup. Streams already persisted are still restored, so to start without a video stream the persisted `allocatedVideoStreams` entry must be removed from the storage (or deallocated by the controller).                                                                                                                                                                                                                       |
-| `MATTERBRIDGE_STRICT_WEBRTCTRANSPORT`                         | `1`   | Strict spec conformance for `SolicitOffer`/`ProvideOffer`, for the CHIP WebRTC Transport Provider tests (`TC_WEBRTCP_2_*`): a request without stream fields is rejected with `InvalidCommand`, and a stream id that is not allocated is rejected (`InvalidInState` when none is allocated, `DynamicConstraintError` for an unknown id). By default these requests are accepted with automatic stream selection, for compatibility with controllers that never allocate. |
-
-Do not set `MATTERBRIDGE_STRICT_WEBRTCTRANSPORT` with a controller like the matter.js server: its offers reference a
-stream it never allocated and would be rejected.
+With the matter.js server dashboard (OHF Matter Server 1.6.2), the live view sends the picked size as the maximum
+resolution and allocates a stream for the request. A stream left by an older version goes up to 1920x1080 at 60 fps, which
+exceeds what a browser normally offers, so the server frees it when no session uses it. With `auto` the video then
+follows the picked size; the dashboard's own "Auto" gives at most 1280x720. The server also frees its stream when the
+live view ends, so no video stream is left until a controller needs one. If the stream cannot be freed, the server may
+use another one or fail. A fixed `videoResolution` limits the sizes offered. Older versions (1.4.0) referenced stream 0
+without allocating it, so they no longer work with a camera that has no saved stream. The snapshot quality choice is separate: it goes in
+the `RequestedResolution` of `CaptureSnapshot`.
 
 ## Test video source
 
@@ -441,6 +465,10 @@ Matterbridge is running, restart Matterbridge before trying again. Installing it
 (`installFfmpeg()`) resolves it again without a restart. Without it a session negotiates and connects
 normally and then sends no RTP, logging `Cannot inject video stream: missing dependency ffmpeg`. A rebuilt container
 starts from its image, so an ffmpeg installed by hand in the previous container is gone.
+
+The video RTP packets are at most 1200 bytes (`pkt_size=1200`; the ffmpeg default is 1472), for every video source. With the
+SRTP, TURN and UDP/IP overhead, larger packets exceed a 1500 byte MTU and get fragmented, and fragments are often lost on
+mobile networks.
 
 ## Sessions ended by the camera
 
@@ -498,13 +526,11 @@ Doorbell), and skips devices without the WebRtcTransportProvider cluster. Sessio
 
 All the environment variables of the Matterbridge camera and WebRTC implementation:
 
-| Variable                                                      | Default            | Section                                                                             | Effect                                                                                   |
-| ------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `MATTERBRIDGE_ICE_PORT_RANGE`                                 | random port        | [Making Matterbridge reachable](#making-matterbridge-reachable)                     | Fixed UDP port range for ICE, e.g. `51000-51010`, to publish from a container.           |
-| `MATTERBRIDGE_ICE_HOST_ADDRESSES`                             | none               | [Making Matterbridge reachable](#making-matterbridge-reachable)                     | Extra ICE host candidate addresses, e.g. the Docker host address.                        |
-| `MATTERBRIDGE_TEST_VIDEO_FPS`                                 | `30`               | [Test video source](#test-video-source)                                             | Frame rate of the `test` video source, 1 to 60.                                          |
-| `MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT` | unset (allocate)   | [Stream resolution and stream allocation](#stream-resolution-and-stream-allocation) | `1` skips the default video, audio and snapshot stream allocation at startup.            |
-| `MATTERBRIDGE_STRICT_WEBRTCTRANSPORT`                         | unset (compatible) | [Stream resolution and stream allocation](#stream-resolution-and-stream-allocation) | `1` enables strict spec conformance for `SolicitOffer`/`ProvideOffer` (CHIP tests only). |
+| Variable                          | Default     | Section                                                         | Effect                                                                         |
+| --------------------------------- | ----------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `MATTERBRIDGE_ICE_PORT_RANGE`     | random port | [Making Matterbridge reachable](#making-matterbridge-reachable) | Fixed UDP port range for ICE, e.g. `51000-51010`, to publish from a container. |
+| `MATTERBRIDGE_ICE_HOST_ADDRESSES` | none        | [Making Matterbridge reachable](#making-matterbridge-reachable) | Extra ICE host candidate addresses, e.g. the Docker host address.              |
+| `MATTERBRIDGE_TEST_VIDEO_FPS`     | `30`        | [Test video source](#test-video-source)                         | Frame rate of the `test` video source, 1 to 60.                                |
 
 ## Diagnosing from scratch
 

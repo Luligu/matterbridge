@@ -1,3 +1,9 @@
+/**
+ * @file apps/frontend/vitest/theme.test.ts
+ * @description This file contains the tests for the frontend theme utilities.
+ * @author Luca Liguori
+ */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { applyThemePreference, resolveTheme } from '../src/utils/theme';

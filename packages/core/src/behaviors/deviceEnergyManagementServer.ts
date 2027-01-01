@@ -229,7 +229,6 @@ export class MatterbridgeDeviceEnergyManagementServer extends DeviceEnergyManage
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeDeviceEnergyManagementServer {
   /**
    * Internal state for MatterbridgeDeviceEnergyManagementServer.
@@ -239,5 +238,6 @@ export namespace MatterbridgeDeviceEnergyManagementServer {
     powerAdjustPowerMw: number | undefined;
     powerAdjustCompletionTimer: Timer | undefined;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

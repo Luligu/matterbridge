@@ -1,4 +1,4 @@
-# Matterbridge — Bun config v.1.0.3
+# Matterbridge — Bun config v.1.0.4
 
 [install]
 
@@ -84,7 +84,7 @@ coverageSkipTestFiles = true
 coverageIgnoreSourcemaps = false
 
 # Fail the run if coverage drops below 100%. Applies to the whole run, not per file.
-# coverageThreshold = { lines = 1.0, functions = 1.0 }
+coverageThreshold = { lines = 1.0, functions = 1.0 }
 
 [test.reporter]
 

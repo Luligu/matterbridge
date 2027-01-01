@@ -368,7 +368,6 @@ export class MatterbridgeClosureDimensionServer extends MatterbridgeClosureDimen
 // Matter 1.6.1 Application Cluster § 5.5.8.1.3: Let setTarget ignore unsupported Speed values or reject invalid values when Speed is supported.
 Supervision(MatterbridgeClosureDimensionServer, 'setTarget', 'speed').validate = false;
 
-/* v8 ignore start */
 export namespace MatterbridgeClosureDimensionServer {
   export class Internal extends MatterbridgeClosureDimensionServerBase.Internal {
     /** Pending timer that simulates completion of an in-progress SetTarget/Step; cancelled by Stop or a new SetTarget/Step. */
@@ -394,8 +393,9 @@ export namespace MatterbridgeClosureDimensionServer {
     /** Simulated duration, in milliseconds, that a SetTarget/Step operation takes to complete. A non-positive value disables the built-in simulation. Default: 0 (disabled). */
     movementDuration = 0;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */
 
 export interface ClosurePanelOptions {
   /** Child endpoint number. */

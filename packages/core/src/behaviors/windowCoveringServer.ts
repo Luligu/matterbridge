@@ -403,7 +403,6 @@ export class MatterbridgeWindowCoveringServer extends WindowCoveringServer.with(
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeWindowCoveringServer {
   export class Internal extends WindowCoveringBaseServer.Internal {
     /** Pending timer that simulates completion of an in-progress lift movement; cancelled by StopMotion or a new lift movement. */
@@ -432,8 +431,9 @@ export namespace MatterbridgeWindowCoveringServer {
     /** Simulated duration, in milliseconds, that a lift or tilt movement takes to complete. A non-positive value disables the built-in simulation. Default: 0 (disabled). */
     movementDuration = 0;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */
 
 /** MatterbridgeWindowCoveringServer with features Lift and PositionAwareLift. Single source for the lift-only feature set. */
 export const MatterbridgeLiftWindowCoveringServer = MatterbridgeWindowCoveringServer.with(WindowCovering.Feature.Lift, WindowCovering.Feature.PositionAwareLift);

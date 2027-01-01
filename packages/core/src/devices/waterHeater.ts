@@ -461,7 +461,6 @@ export class MatterbridgeWaterHeaterManagementServer extends WaterHeaterManageme
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeWaterHeaterManagementServer {
   /**
    * Internal state for MatterbridgeWaterHeaterManagementServer.
@@ -471,8 +470,9 @@ export namespace MatterbridgeWaterHeaterManagementServer {
     boostTargetReached = false;
     boostExpiryTimer: Timer | undefined;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */
 
 /**
  * WaterHeaterMode server that validates and applies mode changes.

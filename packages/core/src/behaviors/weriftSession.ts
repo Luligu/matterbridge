@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-14
- * @version 1.2.0
+ * @version 1.3.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -42,14 +42,12 @@ type AudioSource = 'none' | 'test' | 'microphone' | 'rtsp';
  */
 export interface WeriftOfferOptions {
   /**
-   * Whether to add a sendonly video transceiver to an offer this session generates. Read only by
-   * {@link WeriftWebRtcSession.createOffer}: an answer takes its transceivers from the remote offer instead.
+   * Whether to send video in a local offer or answer.
    * Overridden per request with the client's requested video streams.
    */
   offerVideo: boolean;
   /**
-   * Whether to add a sendonly audio transceiver to an offer this session generates. Read only by
-   * {@link WeriftWebRtcSession.createOffer}: an answer takes its transceivers from the remote offer instead.
+   * Whether to send audio in a local offer or answer.
    * Overridden per request with the client's requested audio streams.
    */
   offerAudio: boolean;
@@ -69,6 +67,7 @@ export interface WeriftOfferOptions {
   /**
    * Capture resolution for this session: 1920x1080, 1280x720 or 640x360 (16:9), or 1280x960, 640x480 or 320x240
    * (4:3). When unset, `auto`, or unsupported, the resolution falls back to 640x360.
+   * On a camera a fixed value is the maximum: it limits what the camera advertises, and a smaller allocated stream gets a smaller video.
    * Applies to the synthetic test pattern, webcam and RTSP sources.
    */
   videoResolution?: string;
@@ -96,6 +95,16 @@ export interface WeriftOfferOptions {
  * {@link WeriftWebRtcSession.createOffer} / {@link WeriftWebRtcSession.createAnswer} time instead of at construction.
  */
 export type WeriftOfferOverrides = Partial<WeriftOfferOptions>;
+
+/** An ICE server requested by the client for a session: the fields of the Matter ICEServerStruct used by werift. */
+export interface WeriftIceServer {
+  /** The `stun:`, `stuns:`, `turn:` or `turns:` URLs of the server. */
+  urls: readonly string[];
+  /** The username, required by werift for a TURN server. */
+  username?: string;
+  /** The credential, required by werift for a TURN server. */
+  credential?: string;
+}
 
 /**
  * Why a {@link WeriftWebRtcSession} closed itself, without an EndSession or a closeAllSessions from the provider:
@@ -136,6 +145,11 @@ export interface WeriftSessionHooks {
    * {@link WeriftWebRtcSession.DEFAULT_CONNECT_TIMEOUT_MS}.
    */
   connectTimeoutMs?: number;
+  /**
+   * Milliseconds to wait for the ICE servers requested by the client before sending the local description without them.
+   * Defaults to {@link WeriftWebRtcSession.DEFAULT_ICE_GATHERING_TIMEOUT_MS}.
+   */
+  iceGatheringTimeoutMs?: number;
 }
 
 /**
@@ -219,6 +233,18 @@ export class WeriftWebRtcSession {
   /** The default of {@link WeriftSessionHooks.iceFailureGraceMs}. */
   static readonly DEFAULT_ICE_FAILURE_GRACE_MS = 5_000;
 
+  /** The default of {@link WeriftSessionHooks.iceGatheringTimeoutMs}. */
+  static readonly DEFAULT_ICE_GATHERING_TIMEOUT_MS = 3_000;
+
+  /** How often {@link waitForIceServers} checks the gathered candidates. */
+  private static readonly ICE_GATHERING_POLL_MS = 20;
+
+  /**
+   * The local candidate types expected from the ICE servers requested by the client, or undefined when it requested none.
+   * See {@link configureIce} and {@link waitForIceServers}.
+   */
+  private expectedIceCandidateTypes?: ('srflx' | 'relay')[];
+
   /** Pending close after an established ICE connection fails. Cancelled on recovery or close. */
   private iceFailureTimeout?: NodeJS.Timeout;
 
@@ -253,7 +279,8 @@ export class WeriftWebRtcSession {
    * The local ICE candidates gathered so far, in the order werift discovered them.
    *
    * {@link createOffer} / {@link createAnswer} gather every candidate into the SDP they return (see the comments
-   * there), so this list is already complete by the time that SDP is sent. It is kept so the provider can also
+   * there), so this list is already complete by the time that SDP is sent, unless an ICE server requested by the client
+   * answers later than {@link waitForIceServers} waits. It is kept so the provider can also
    * trickle the same candidates to the peer's WebRtcTransportRequestor via ICECandidates, which Matter 1.6.1
    * Matter 1.6.1 Application Cluster § 11.4.3.2 expects the camera to send — see {@link localIceCandidates}.
    *
@@ -262,6 +289,12 @@ export class WeriftWebRtcSession {
    * the candidate has no such association; the Matter struct spells that case as null.
    */
   private readonly gatheredIceCandidates: { candidate: string; sdpMid: string | null; sdpmLineIndex: number | null }[] = [];
+
+  /**
+   * Remote ICE candidates received before the remote description, from the first one without sdpMid and sdpMLineIndex
+   * onwards, in order. See {@link addIceCandidate}.
+   */
+  private readonly heldIceCandidates: { candidate: string; sdpMid: string | null; sdpMLineIndex: number | null }[] = [];
 
   /**
    * The fixed local UDP port range ICE binds its candidates to, from the `MATTERBRIDGE_ICE_PORT_RANGE` environment
@@ -348,7 +381,6 @@ export class WeriftWebRtcSession {
         this.iceFailureTimeout = undefined;
         for (const transport of this.peerConnection.iceTransports) {
           const pair = transport.connection.nominated;
-          // v8 ignore start -- unreachable
           if (!pair) continue;
           const local = pair.localCandidate;
           const remote = pair.remoteCandidate;
@@ -357,7 +389,6 @@ export class WeriftWebRtcSession {
             `Selected ICE candidate pair: local=${local.host}:${local.port} (${local.type}/${local.transport}) ` +
               `remote=${remote.host}:${remote.port} (${remote.type}/${remote.transport})`,
           );
-          // v8 ignore stop
         }
       }
     });
@@ -493,6 +524,12 @@ export class WeriftWebRtcSession {
 
   /** Highest frame rate accepted from `MATTERBRIDGE_TEST_VIDEO_FPS`. */
   private static readonly MAX_TEST_VIDEO_FPS = 60;
+
+  /**
+   * The largest video RTP packet in bytes ffmpeg may send (its default is 1472). It leaves room for the SRTP, TURN and
+   * UDP/IP overhead below a 1500 byte MTU: larger packets get fragmented, and fragments are often lost on mobile networks.
+   */
+  private static readonly MAX_VIDEO_RTP_PACKET_SIZE = 1200;
 
   /**
    * Resolves the frame rate of the synthetic test pattern from the `MATTERBRIDGE_TEST_VIDEO_FPS` environment
@@ -795,30 +832,23 @@ export class WeriftWebRtcSession {
         'rtp',
         '-payload_type',
         String(selectedPayloadType),
-        `rtp://127.0.0.1:${udpPort}`,
+        `rtp://127.0.0.1:${udpPort}?pkt_size=${WeriftWebRtcSession.MAX_VIDEO_RTP_PACKET_SIZE}`,
       ];
       const generator = runFfmpeg(ffmpegArgs);
       this.logFfmpegStderr(generator, 'video');
       this.watchGeneratorExit(generator, 'video');
 
-      /* v8 ignore start -- requires the spawned ffmpeg process itself to fail after hasFfmpeg already verified
-       * it runs (e.g. the binary is removed between the check and this spawn), which this harness can't simulate
-       * without deleting real system binaries or mocking node:child_process. */
       generator.once('error', (error: unknown) => {
         this.log.warn(`Video generator failed: ${getErrorMessage(error)}`);
       });
-      /* v8 ignore stop */
 
       this.testVideoUdpDisposer = disposer;
       this.testVideoGenerator = generator;
       this.testVideoAttached = true;
       this.log.info(`Attached ${videoInput.description} video track (codec=${selectedMimeType}, payloadType=${selectedPayloadType}, sourcePort=${udpPort})`);
-      /* v8 ignore start -- requires a lower-level failure (UDP port allocation racing, werift/nonstandard media
-       * internals throwing) that isn't practically triggerable in this harness without mocking werift internals. */
     } catch (error) {
       this.log.warn(`Failed to attach ${videoInput.description} video track: ${getErrorMessage(error)}`);
     }
-    /* v8 ignore stop */
   }
 
   /**
@@ -1010,24 +1040,17 @@ export class WeriftWebRtcSession {
       this.logFfmpegStderr(generator, 'audio');
       this.watchGeneratorExit(generator, 'audio');
 
-      /* v8 ignore start -- requires the spawned ffmpeg process itself to fail after hasFfmpeg already verified
-       * it runs (e.g. the binary is removed between the check and this spawn), which this harness can't simulate
-       * without deleting real system binaries or mocking node:child_process. */
       generator.once('error', (error: unknown) => {
         this.log.warn(`Audio generator failed: ${getErrorMessage(error)}`);
       });
-      /* v8 ignore stop */
 
       this.testAudioUdpDisposer = disposer;
       this.testAudioGenerator = generator;
       this.testAudioAttached = true;
       this.log.info(`Attached ${audioInput.description} audio track (codec=${selectedMimeType}, payloadType=${selectedPayloadType}, sourcePort=${udpPort})`);
-      /* v8 ignore start -- requires a lower-level failure (UDP port allocation racing, werift/nonstandard media
-       * internals throwing) that isn't practically triggerable in this harness without mocking werift internals. */
     } catch (error) {
       this.log.warn(`Failed to attach ${audioInput.description} audio track: ${getErrorMessage(error)}`);
     }
-    /* v8 ignore stop */
   }
 
   /**
@@ -1079,6 +1102,68 @@ export class WeriftWebRtcSession {
   }
 
   /**
+   * Applies the ICE servers and the ICE transport policy requested by the client. Call it before {@link createOffer} or
+   * {@link createAnswer}. On a session that has already gathered its candidates, they apply when the peer restarts ICE.
+   *
+   * With at least one server, only the requested servers are used, not the default public STUN server.
+   *
+   * @param {readonly WeriftIceServer[]} [iceServers] - The requested ICE servers. The current ones are kept when undefined or empty.
+   * @param {string} [iceTransportPolicy] - The requested policy, `all` or `relay`. The current one is kept when undefined or unknown.
+   * @returns {void}
+   */
+  configureIce(iceServers?: readonly WeriftIceServer[], iceTransportPolicy?: string): void {
+    const policy = iceTransportPolicy === 'all' || iceTransportPolicy === 'relay' ? iceTransportPolicy : undefined;
+    if (iceTransportPolicy !== undefined && !policy) this.log.warn(`Ignoring unknown ICE transport policy '${iceTransportPolicy}' (supported: all, relay)`);
+    if (policy) this.peerConnection.setConfiguration({ iceTransportPolicy: policy });
+    if (iceServers?.length) {
+      this.peerConnection.setConfiguration({
+        iceServers: iceServers.map(({ urls, username, credential }) => ({ urls: [...urls], username, credential })),
+        iceUseDefaultStunServer: false,
+        // Do not block on a server that does not answer: werift would delay the local description, and the ICE checks with it.
+        iceGatheringCompletion: 'standard',
+      });
+      const hasServer = (scheme: RegExp, usable: (server: WeriftIceServer) => boolean): boolean =>
+        iceServers.some((server) => usable(server) && server.urls.some((url) => scheme.test(url)));
+      this.expectedIceCandidateTypes = [];
+      if (hasServer(/^stuns?:/i, () => true)) this.expectedIceCandidateTypes.push('srflx');
+      if (hasServer(/^turns?:/i, ({ username, credential }) => !!username && !!credential)) this.expectedIceCandidateTypes.push('relay');
+    }
+    if (policy || iceServers?.length) {
+      // Never log the username and the credential.
+      this.log.debug(`ICE configuration: servers=${iceServers?.length ? iceServers.flatMap(({ urls }) => urls).join(', ') : 'default'} policy=${policy ?? 'default'}`);
+    }
+  }
+
+  /**
+   * Waits until the ICE servers requested by the client have given the local description a candidate of each expected
+   * type, the gathering completes, or the timeout expires. Later candidates remain usable: ICE keeps checking them and
+   * {@link localIceCandidates} returns them.
+   *
+   * @returns {Promise<void>} Resolves at once when the client requested no ICE servers, as werift has already gathered every candidate.
+   */
+  private async waitForIceServers(): Promise<void> {
+    if (!this.expectedIceCandidateTypes) return;
+    const relayOnly = this.peerConnection.getConfiguration().iceTransportPolicy === 'relay';
+    const expected = this.expectedIceCandidateTypes.filter((type) => type === 'relay' || !relayOnly);
+    const isReady = (): boolean => {
+      if (this.closing || this.peerConnection.iceGatheringState !== 'gathering') return true;
+      // Always set: this runs after setLocalDescription, as in createOffer and createAnswer.
+      // oxlint-disable-next-line typescript-eslint/no-non-null-assertion
+      const { sdp } = this.peerConnection.localDescription!;
+      return expected.length > 0 && expected.every((type) => sdp.includes(` typ ${type}`));
+    };
+    const timeoutMs = this.hooks.iceGatheringTimeoutMs ?? WeriftWebRtcSession.DEFAULT_ICE_GATHERING_TIMEOUT_MS;
+    const deadline = Date.now() + timeoutMs;
+    while (!isReady()) {
+      if (Date.now() >= deadline) {
+        this.log.info(`Not all the requested ICE servers answered within ${timeoutMs}ms: continuing with the candidates gathered so far`);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, WeriftWebRtcSession.ICE_GATHERING_POLL_MS));
+    }
+  }
+
+  /**
    * Adds a sendonly transceiver for each requested media kind and creates a real local SDP offer.
    *
    * @param {WeriftOfferOverrides} [overrides] - Per-session overrides stored via {@link applyOptionOverrides} before the offer is built.
@@ -1101,6 +1186,7 @@ export class WeriftWebRtcSession {
     if (options.offerAudio) this.peerConnection.addTransceiver('audio', { direction: 'sendonly' });
     const offer = await this.peerConnection.createOffer();
     await this.withDescriptionOperation(async () => this.peerConnection.setLocalDescription(offer));
+    await this.waitForIceServers();
     // setLocalDescription gathers ICE candidates into the SDP it stores as localDescription; offer.sdp itself
     // predates that gathering, so localDescription (always set once setLocalDescription above resolves) is returned.
     // oxlint-disable-next-line typescript-eslint/no-non-null-assertion
@@ -1122,9 +1208,10 @@ export class WeriftWebRtcSession {
     this.applyOptionOverrides(overrides);
     this.log.debug(`CreateAnswer requested for remote offer (${this.summarizeSdp(offerSdp)}, videoResolution=${this.options.videoResolution ?? 'undefined'})`);
     await this.withDescriptionOperation(async () => this.peerConnection.setRemoteDescription({ type: 'offer', sdp: offerSdp }));
+    await this.applyHeldIceCandidates();
     const hasVideoTransceiver = this.peerConnection.getTransceivers().some((transceiver) => transceiver.kind === 'video');
     this.log.debug(`Remote offer created video transceiver: ${hasVideoTransceiver}`);
-    if (hasVideoTransceiver) {
+    if (hasVideoTransceiver && this.options.offerVideo) {
       const preferredCodec = this.getPreferredInjectableVideoCodec();
       // No injectable codec when a remote offer arrives during a pending local offer: werift rolls the local offer
       // back (glare) and the locally added video transceiver survives without negotiated codecs.
@@ -1137,7 +1224,7 @@ export class WeriftWebRtcSession {
     }
     const hasAudioTransceiver = this.peerConnection.getTransceivers().some((transceiver) => transceiver.kind === 'audio');
     this.log.debug(`Remote offer created audio transceiver: ${hasAudioTransceiver}`);
-    if (hasAudioTransceiver) {
+    if (hasAudioTransceiver && this.options.offerAudio) {
       const preferredAudioCodec = this.getPreferredInjectableAudioCodec();
       if (preferredAudioCodec) {
         this.preferAudioCodecOnTransceivers(preferredAudioCodec.mimeType.toLowerCase());
@@ -1146,14 +1233,15 @@ export class WeriftWebRtcSession {
         this.log.warn('No injectable audio codec available on negotiated transceivers (supported: Opus)');
       }
     }
-    // Transceivers werift auto-creates from the remote offer default to a direction that answers "inactive" with
-    // port 0 when no local track is attached; a port-0 m-section is still listed in a=group:BUNDLE, which peers
-    // (e.g. Firefox) reject as invalid. Answering "sendonly" keeps the m-section active even with no track yet.
+    // Keep selected media sendonly even before a track is attached. Explicitly mark other sections inactive
+    // so a mixed offer cannot enable video on an audio-only session.
     for (const transceiver of this.peerConnection.getTransceivers()) {
-      transceiver.setDirection('sendonly');
+      const enabled = transceiver.kind === 'video' ? this.options.offerVideo : this.options.offerAudio;
+      transceiver.setDirection(enabled ? 'sendonly' : 'inactive');
     }
     const answer = await this.peerConnection.createAnswer();
     await this.withDescriptionOperation(async () => this.peerConnection.setLocalDescription(answer));
+    await this.waitForIceServers();
     // See the matching comment in createOffer above: localDescription (not answer.sdp) carries the gathered candidates.
     // oxlint-disable-next-line typescript-eslint/no-non-null-assertion
     const sdp = this.peerConnection.localDescription!.sdp;
@@ -1172,6 +1260,7 @@ export class WeriftWebRtcSession {
   async applyAnswer(answerSdp: string): Promise<void> {
     this.log.debug(`ApplyAnswer requested (${this.summarizeSdp(answerSdp)})`);
     await this.withDescriptionOperation(async () => this.peerConnection.setRemoteDescription({ type: 'answer', sdp: answerSdp }));
+    await this.applyHeldIceCandidates();
     this.log.info(`Remote SDP answer applied (signalingState=${this.peerConnection.signalingState})`);
     this.logDtlsTransportStateChanges();
   }
@@ -1179,14 +1268,78 @@ export class WeriftWebRtcSession {
   /**
    * Applies a remote ICE candidate gathered after the initial offer/answer exchange.
    *
-   * @param {string} candidate - The RFC 8839 candidate-attribute field in string form.
+   * SDPMid and SDPMLineIndex are both null when the candidate is not associated with a media section
+   * (Matter 1.6.1 Application Cluster § 11.4.5.4.2, § 11.4.5.4.3), but werift rejects a candidate without either. Such a
+   * candidate is offered to every ICE transport, see {@link addUnassociatedIceCandidate}. Before the remote description the
+   * transports are not known yet, so it is held, with everything after it to keep the order.
+   *
+   * @param {string} candidate - The RFC 8839 candidate-attribute field in string form, empty for end of candidates.
    * @param {string | null} sdpMid - The media stream identification tag the candidate is associated with, or null.
    * @param {number | null} sdpMLineIndex - The zero-based media description index the candidate is associated with, or null.
-   * @returns {Promise<void>} Resolves once the candidate has been applied.
+   * @returns {Promise<void>} Resolves once the candidate has been applied or held.
+   * @throws {Error} If no media section accepts the candidate.
    */
   async addIceCandidate(candidate: string, sdpMid: string | null, sdpMLineIndex: number | null): Promise<void> {
+    const unassociated = sdpMid === null && sdpMLineIndex === null;
+    if (!this.peerConnection.remoteDescription && (unassociated || this.heldIceCandidates.length > 0)) {
+      this.log.debug('Holding ICE candidate until the remote description is applied');
+      this.heldIceCandidates.push({ candidate, sdpMid, sdpMLineIndex });
+      return;
+    }
     this.log.debug(`Applying ICE candidate (mid=${sdpMid ?? 'null'}, mLine=${sdpMLineIndex ?? 'null'}, endOfCandidates=${candidate.trim() === ''})`);
+    if (unassociated && candidate.trim() !== '') {
+      await this.addUnassociatedIceCandidate(candidate);
+      return;
+    }
+    // End of candidates (an empty candidate) without identifiers keeps both undefined, so it applies to every media section.
     await this.peerConnection.addIceCandidate({ candidate, sdpMid: sdpMid ?? undefined, sdpMLineIndex: sdpMLineIndex ?? undefined });
+  }
+
+  /**
+   * Offers a remote ICE candidate without sdpMid and sdpMLineIndex to every ICE transport
+   *
+   * Edge cases:
+   *  - bundled media sections share a transport, which gets the candidate once (werift does not drop duplicates)
+   *  - a rejected media section has no transport and is skipped
+   *  - when the candidate has a ufrag, werift accepts it only for the media sections with that ufrag
+   *
+   * @param {string} candidate - The RFC 8839 candidate-attribute field in string form.
+   * @returns {Promise<void>} Resolves once at least one media section has accepted the candidate.
+   * @throws {Error} If no media section accepts the candidate.
+   */
+  private async addUnassociatedIceCandidate(candidate: string): Promise<void> {
+    const midByTransport = new Map<string, string>();
+    for (const { mid, dtlsTransport } of this.peerConnection.getTransceivers()) {
+      const transportId = dtlsTransport?.iceTransport.id;
+      if (mid && transportId && !midByTransport.has(transportId)) midByTransport.set(transportId, mid);
+    }
+    const errors: string[] = [];
+    for (const sdpMid of midByTransport.values()) {
+      try {
+        await this.peerConnection.addIceCandidate({ candidate, sdpMid });
+      } catch (error) {
+        errors.push(getErrorMessage(error));
+      }
+    }
+    if (errors.length === midByTransport.size) throw new Error(`No media section accepted the ICE candidate: ${errors.join(', ') || 'no ICE transport'}`);
+  }
+
+  /**
+   * Applies the ICE candidates held by {@link addIceCandidate}, once the remote description is applied
+   *
+   * A candidate that cannot be applied is logged and skipped, so it does not fail the offer/answer exchange.
+   *
+   * @returns {Promise<void>} Resolves once every held candidate has been processed.
+   */
+  private async applyHeldIceCandidates(): Promise<void> {
+    for (const { candidate, sdpMid, sdpMLineIndex } of this.heldIceCandidates.splice(0)) {
+      if (this.closing) return;
+      try {
+        await this.addIceCandidate(candidate, sdpMid, sdpMLineIndex);
+      } catch (error) {
+        this.log.warn(`Failed to apply a held ICE candidate: ${getErrorMessage(error)}`);
+      }
+    }
   }
 
   /**
@@ -1384,6 +1537,7 @@ export class WeriftWebRtcSession {
     this.dtlsCloseNotification = undefined;
     if (this.closing) return;
     this.closing = true;
+    this.heldIceCandidates.length = 0;
     this.pausedTracks = undefined;
     this.log.debug('Closing RTCPeerConnection');
     clearInterval(this.diagnosticsInterval);

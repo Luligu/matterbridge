@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-13
- * @version 1.1.0
+ * @version 1.2.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -30,7 +30,7 @@ import { StreamUsage, ThreeLevelAuto, type Viewport } from '@matter/types/global
 
 // Matterbridge
 import { createDefaultCameraAvSettingsUserLevelManagementClusterServer } from '../behaviors/cameraAvSettingsUserLevelManagementServer.js';
-import { createDefaultCameraAvStreamManagementClusterServer } from '../behaviors/cameraAvStreamManagementServer.js';
+import { createDefaultCameraAvStreamManagementClusterServer, defaultVideoCapabilities } from '../behaviors/cameraAvStreamManagementServer.js';
 import { addWebRtcTransportRequestorClient } from '../behaviors/clients.js';
 import { createDefaultWebRtcTransportProviderClusterServer } from '../behaviors/webRtcTransportProviderServer.js';
 import type { WeriftOfferOptions } from '../behaviors/weriftSession.js';
@@ -41,7 +41,7 @@ import type { MatterbridgeEndpointOptions } from '../matterbridgeEndpointTypes.j
 /**
  * Options for configuring a {@link Camera} instance.
  *
- * The CameraAvStreamManagement Video, Audio, Snapshot, ImageControl and optional Privacy, Watermark, OnScreenDisplay, NightVision and LocalStorage features, the optional mechanical PTZ
+ * The CameraAvStreamManagement Video, Audio, Snapshot and optional Privacy, Watermark, OnScreenDisplay, NightVision, LocalStorage and ImageControl features, the optional mechanical PTZ
  * CameraAvSettingsUserLevelManagement cluster and the WebRtcTransportProvider cluster are implemented, together with
  * the WebRtcTransportRequestor client used to invoke Offer, Answer, ICECandidates and End on the peer.
  */
@@ -59,14 +59,16 @@ export interface CameraOptions extends MatterbridgeEndpointOptions {
 
   /** Expose the writable recording and livestream privacy controls (PRIV). Default: true, both controls initially off. */
   privacy?: boolean;
-  /** Expose watermark control on video and snapshot streams. Default: true. */
+  /** Expose watermark control on video and snapshot streams. Matterbridge does not draw the watermark. Default: false. */
   watermark?: boolean;
-  /** Expose on-screen display control on video and snapshot streams. Default: true. */
+  /** Expose on-screen display control on video and snapshot streams. Matterbridge does not draw the overlay. Default: false. */
   osd?: boolean;
   /** Expose night vision controls (NV). Default: false. */
   nightVision?: boolean;
   /** Expose local storage recording controls (STOR). Default: false. */
   storage?: boolean;
+  /** Expose image rotation and horizontal and vertical flip controls (ICTL, Matter 1.6.1 Application Cluster § 11.2.5.6). Default: false. */
+  imageControl?: boolean;
   /** Initial physical privacy switch state. Omit to leave out the read-only attribute, independent of PRIV. */
   hardPrivacyModeOn?: boolean;
   /** Indicates whether the status light is enabled. Default: true */
@@ -127,8 +129,8 @@ export class Camera extends MatterbridgeEndpoint {
   /**
    * Creates an instance of the Camera class.
    *
-   * A Camera device provides interfaces for controlling and transporting captured media. It implements the
-   * CameraAvStreamManagement cluster with the Video, Audio, Snapshot and ImageControl features enabled, optional privacy controls, and the WebRtcTransportProvider cluster.
+   * A Camera device implements CameraAvStreamManagement with Video, Audio and Snapshot, and uses
+   * WebRtcTransportProvider to transport captured media. See {@link CameraOptions} for optional features.
    *
    * @param {string} name - The name of the camera.
    * @param {string} serial - The serial number of the camera.
@@ -139,10 +141,11 @@ export class Camera extends MatterbridgeEndpoint {
    *  - identifyType: Identify.IdentifyType.None (the Identify cluster will not be created)
    *
    *  - privacy: true
-   *  - watermark: true
-   *  - osd: true
+   *  - watermark: false
+   *  - osd: false
    *  - nightVision: false
    *  - storage: false
+   *  - imageControl: false (when enabled, imageRotation starts at 0 and both image flips start at false)
    *  - hardPrivacyModeOn: undefined
    *  - statusLightEnabled: true
    *  - statusLightBrightness: ThreeLevelAuto.Auto
@@ -157,9 +160,6 @@ export class Camera extends MatterbridgeEndpoint {
    *  - rateDistortionTradeOffPoints: [{ resolution: 1920x1080, minBitRate: 1000000 }, { resolution: 1280x960, minBitRate: 700000 }, { resolution: 1280x720, minBitRate: 500000 }, { resolution: 640x480, minBitRate: 250000 }, { resolution: 640x360, minBitRate: 200000 }, { resolution: 320x240, minBitRate: 150000 }], each with codec: VideoCodec.H264, largest first (the CHIP AVSM tests allocate over MinViewportResolution..sensor size with the first entry's minBitRate, so the first entry must lie in that range)
    *  - currentFrameRate: 30
    *  - viewport: { x1: 0, y1: 0, x2: sensorWidth, y2: sensorHeight }
-   *  - imageRotation: 0
-   *  - imageFlipHorizontal: false
-   *  - imageFlipVertical: false
    *  - microphoneCapabilities: { maxNumberOfChannels: 1, supportedCodecs: [AudioCodec.Opus], supportedSampleRates: [48000], supportedBitDepths: [16] }
    *  - snapshotCapabilities: [{ resolution: 320x240 }, { resolution: 640x360 }, { resolution: 640x480 }, { resolution: 1280x720 }, { resolution: 1280x960 }, { resolution: 1920x1080 }], each with maxFrameRate: 10, imageCodec: ImageCodec.Jpeg, requiresEncodedPixels: false
    *
@@ -171,19 +171,24 @@ export class Camera extends MatterbridgeEndpoint {
    *  - maxPresets: 5
    *  - weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'none', audioSource: 'none' }
    *
+   * With a fixed `weriftOfferOptions.videoResolution`, the defaults of videoSensorParams and rateDistortionTradeOffPoints
+   * (and so of viewport) stop at that resolution: it is the maximum a controller can allocate.
+   *
    * @returns {Camera} The Camera instance.
    */
   constructor(name: string, serial: string, options: CameraOptions = {}) {
+    const defaultCapabilities = defaultVideoCapabilities(options.weriftOfferOptions?.videoResolution);
     const {
       identifyTime = 0,
       identifyType = Identify.IdentifyType.None,
       powerSourceType = 'Wired',
       ptz = false,
       privacy = true,
-      watermark = true,
-      osd = true,
+      watermark = false,
+      osd = false,
       nightVision = false,
       storage = false,
+      imageControl = false,
       hardPrivacyModeOn,
       statusLightEnabled = true,
       statusLightBrightness = ThreeLevelAuto.Auto,
@@ -193,16 +198,10 @@ export class Camera extends MatterbridgeEndpoint {
       streamUsagePriorities = supportedStreamUsages,
       maxConcurrentEncoders = 1,
       maxEncodedPixelRate = 1920 * 1080 * 60,
-      videoSensorParams = { sensorWidth: 1920, sensorHeight: 1080, maxFps: 60 },
-      minViewportResolution = { width: 320, height: 240 },
-      rateDistortionTradeOffPoints = [
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1920, height: 1080 }, minBitRate: 1_000_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 960 }, minBitRate: 700_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 360 }, minBitRate: 200_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 320, height: 240 }, minBitRate: 150_000 },
-      ],
+      weriftOfferOptions,
+      videoSensorParams = defaultCapabilities.videoSensorParams,
+      minViewportResolution = defaultCapabilities.minViewportResolution,
+      rateDistortionTradeOffPoints = defaultCapabilities.rateDistortionTradeOffPoints,
       currentFrameRate = 30,
       viewport = { x1: 0, y1: 0, x2: videoSensorParams.sensorWidth, y2: videoSensorParams.sensorHeight },
       microphoneCapabilities = { maxNumberOfChannels: 1, supportedCodecs: [CameraAvStreamManagement.AudioCodec.Opus], supportedSampleRates: [48000], supportedBitDepths: [16] },
@@ -221,7 +220,6 @@ export class Camera extends MatterbridgeEndpoint {
       zoomMax = 10,
       mptzPosition = {},
       maxPresets = 5,
-      weriftOfferOptions,
       id,
       number,
       tagList,
@@ -255,6 +253,7 @@ export class Camera extends MatterbridgeEndpoint {
       osd,
       nightVision,
       storage,
+      imageControl,
       hardPrivacyModeOn,
       statusLightEnabled,
       statusLightBrightness,

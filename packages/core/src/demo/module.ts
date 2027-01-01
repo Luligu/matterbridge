@@ -1150,6 +1150,7 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
     osd: true,
     nightVision: true,
     storage: true,
+    imageControl: true,
     hardPrivacyModeOn: false,
     statusLightEnabled: true,
     statusLightBrightness: ThreeLevelAuto.Auto,
@@ -1160,11 +1161,26 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   ep = new Camera('Camera Ptz', 'CAMERA-16-01-1', {
     id: 'CameraPtz',
     number: EndpointNumber(16_01_1),
+    imageControl: true,
     ptz: true,
     identifyType: Identify.IdentifyType.VisibleIndicator,
     weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', audioSource: 'test' },
   });
   await registerDevice(ep, 'Camera Ptz', 'CAMERA-16-01-1');
+
+  // One camera for each fixed resolution: the camera advertises this size as its maximum.
+  // The other cameras use auto.
+  // Endpoints 16012 to 16017, in this order.
+  for (const [index, videoResolution] of ['640x360', '320x240', '640x480', '1280x720', '1280x960', '1920x1080'].entries()) {
+    const name = `Camera ${videoResolution}`;
+    const serial = `CAMERA-16-01-${index + 2}`;
+    ep = new Camera(name, serial, {
+      id: `Camera${videoResolution}`,
+      number: EndpointNumber(16_01_2 + index),
+      weriftOfferOptions: { offerVideo: true, offerAudio: true, videoSource: 'test', videoResolution, audioSource: 'test' },
+    });
+    await registerDevice(ep, name, serial);
+  }
 
   ep = new FloodlightCamera('Floodlight Camera', 'CAMERA-16-02', {
     id: 'FloodlightCamera',
@@ -1246,4 +1262,4 @@ async function createDemoDevices(platform: DemoPlatform): Promise<void> {
   ep = new Doorbell('Doorbell', 'CAMERA-16-09', { id: 'Doorbell', number: EndpointNumber(16_09) });
   await registerDevice(ep, 'Doorbell', 'CAMERA-16-09');
 }
-// v8 ignore end
+// v8 ignore stop

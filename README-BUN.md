@@ -274,5 +274,6 @@ test regression: the newly uncovered lines are code Bun never runs, which Bun 1.
 - `catch` blocks no Bun test triggers, for example in
   [matterNode.ts](./packages/core/src/matterNode.ts).
 
-`coverageThreshold` is not enabled in [bunfig.toml](./bunfig.toml), so the lower line figure does
-not fail the run.
+Those gaps have since been covered, and `coverageThreshold = { lines = 1.0, functions = 1.0 }` is
+enabled in [bunfig.toml](./bunfig.toml) so `npm run test:bun:coverage` fails if coverage drops
+below 100%.

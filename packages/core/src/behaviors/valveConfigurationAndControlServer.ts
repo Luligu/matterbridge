@@ -298,7 +298,6 @@ export class MatterbridgeValveConfigurationAndControlServer extends Matterbridge
   }
 }
 
-/* v8 ignore start */
 export namespace MatterbridgeValveConfigurationAndControlServer {
   /**
    * Internal state for MatterbridgeValveConfigurationAndControlServer.
@@ -324,5 +323,6 @@ export namespace MatterbridgeValveConfigurationAndControlServer {
     /** Whether the RemainingDuration countdown timer auto-closes the valve once it reaches 0. When `false`, RemainingDuration is still set on Open but never ticks down, and Close is left entirely to the real device implementation. Default: `false` (disabled); set to `true` under MATTERBRIDGE_CHIP_TEST by `initialize()`. */
     autoClose = false;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */

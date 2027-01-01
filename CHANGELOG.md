@@ -29,6 +29,51 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+---
+
+## [3.11.10] - 2027-01-01
+
+### Added
+
+- [utils]: Add `isValidStringUtf8()` to check string length in UTF-8 bytes.
+- [chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.
+- [core]: Copy `ColorMode` to `EnhancedColorMode` on every `ColorMode` change, not only for the matter.js commands and at startup, keeping `EnhancedColorMode` 3 for the enhanced hue commands.
+- [demoDevices]: Add a Camera for each fixed resolution: `640x360` on endpoint 16012, `320x240` on 16013, `640x480` on 16014, `1280x720` on 16015, `1280x960` on 16016 and `1920x1080` on 16017.
+- [webrtc]: Use the client's `ICEServers` and `ICETransportPolicy` in `SolicitOffer` and `ProvideOffer`, waiting at most 3 seconds for the servers.
+- [webrtc]: Include the `ICEServers` and `ICETransportPolicy` of `SolicitOffer` in the `Offer` command.
+
+### Changed
+
+- [camera]: Make rotation and flip controls opt-in with `imageControl` (default `false`) on Camera, VideoDoorbell and FloodlightCamera. Demo cameras 1601 and 16011 opt in.
+- [camera]: Make `Watermark` and `OnScreenDisplay` opt-in with `watermark` and `osd` (default `false`) on Camera, VideoDoorbell and FloodlightCamera, since Matterbridge does not draw the overlays. Demo camera 1601 opts in.
+- [camera]: Use a fixed `videoResolution` as the maximum on Camera, VideoDoorbell and FloodlightCamera: the camera advertises no larger size and follows a smaller allocated stream.
+- [camera]: Stop allocating default streams at startup: the controller allocates them, as Matter requires. Streams already saved are kept.
+- [webrtc]: Reject a `SolicitOffer` or `ProvideOffer` without stream fields or with streams that are not allocated, instead of selecting or allocating a stream.
+- [camera]: Remove the `MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT` and `MATTERBRIDGE_STRICT_WEBRTCTRANSPORT` environment variables: their behavior is now the only one.
+- [matterbridge]: Bump `marked` to v.18.4.4.
+- [matterbridge]: Bump `oxlint` to v.1.99.0.
+- [matterbridge]: Bump `oxfmt` to v.0.84.0.
+- [frontend]: Bump `globals` to v.17.15.1.
+- [frontend]: Bump `vite` to v.8.4.6.
+- [frontend]: Bump `@vitejs/plugin-react` to v.6.4.0.
+- [thread]: Bump `@zip.js/zip.js` to v.2.29.0.
+- [agents]: Use `AGENTS.md` directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.
+- [docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.
+- [docs]: Update the camera guide for the stream allocation of the OHF Matter Server 1.6.2 dashboard.
+- [bun]: Enforce 100% line and function coverage in `bunfig.toml`.
+
+### Fixed
+
+- [core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.
+- [core]: Keep unselected media inactive when answering WebRTC offers.
+- [core]: Apply remote ICE candidates with null `SDPMid` and `SDPMLineIndex` instead of dropping them.
+- [core]: Reject WebRTC commands for a session of another fabric or node with `NOT_FOUND`.
+- [webrtc]: Limit the video RTP packets to 1200 bytes, to avoid fragmentation and packet loss on mobile networks and TURN relays.
+- [core]: Truncate the Basic Information strings of bridged devices, virtual devices and server nodes to their UTF-8 byte length. Devices with a multibyte name (e.g. Korean) over 32 bytes were not added. Thanks dohun0310 (https://github.com/Luligu/matterbridge/pull/706).
+- [frontend]: Check the 32-byte UTF-8 limit for controller names in the frontend and backend. Thanks dohun0310 (https://github.com/Luligu/matterbridge/pull/706).
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.9] - 2026-12-25
 
 ### Added
@@ -1866,7 +1911,7 @@ This release adds support for [bun](https://bun.sh/). Support for bun is stil un
 ### Development Breaking Changes
 
 - [bin]: Remove mb-run bin. It will be replaced by mb-run package.
-- [matter]: Add the matter.js renamed Semantic Tag Namespaces in [Matter.js 0.17 changes from 0.16](Matter.js%200.17.md).
+- [matter]: Add the matter.js renamed Semantic Tag Namespaces in [Matter.js 0.17 changes from 0.16](Matter.js-0.17.md).
 
 ### Development changes
 
@@ -1926,7 +1971,7 @@ This release adds support for [bun](https://bun.sh/). Support for bun is stil un
 - [systemcheck]: Show frontend snackbar errors for unsupported Node.js versions and network configuration issues detected by the SystemCheck worker.
 - [systemcheck]: Clarify excluded network interface guidance to mention the Mdns interface setting in the frontend.
 - [dockerversion]: Add snack bar message if a new Docker image exist.
-- [matter]: Add [Matter.js 0.17 changes from 0.16](Matter.js%200.17.md).
+- [matter]: Add [Matter.js 0.17 changes from 0.16](Matter.js-0.17.md).
 - [scripts]: Add scripts\install-experimental.mjs and scripts\npm-link.mjs.
 - [threads]: Add a check on the worker result and fix cleanup for errors.
 - [promises]: Enforce `@typescript-eslint/no-floating-promises` rule.
@@ -4141,7 +4186,7 @@ Modified clusters:
 
 ### Added
 
-- [edge]: Added guide [README-EDGE.md](README-EDGE.md).
+- [edge]: Added guide [README-EDGE.md](https://github.com/Luligu/matterbridge/blob/971ae9e10345045aa204421bbe1f3938131bdf88/README-EDGE.md).
 - [storage]: Added conversion from old matter storage to the new api format with fabrics, resumptionRecords, network, commissioning, operationalCredentials, acl and parts number. The conversion is triggered every time you shutdown or restart matterbridge till the new storage has been used with matterbridge edge.
 - [storage]: Added conversion for child endpoint numbers.
 - [storage]: Added conversion for childbridge mode.

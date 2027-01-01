@@ -858,7 +858,6 @@ Supervision(MatterbridgeEnergyEvseServer, 'setTargets').onValidationError = (err
 };
 Supervision(MatterbridgeEnergyEvseServer.prototype.constructor, 'setTargets', 'chargingTargetSchedules', 'entry', 'chargingTargets').constraint = false;
 
-/* v8 ignore start */
 export namespace MatterbridgeEnergyEvseServer {
   /** Internal timer state for the Energy EVSE server. */
   export class Internal {
@@ -872,8 +871,9 @@ export namespace MatterbridgeEnergyEvseServer {
     requestedMaximumChargeCurrent: number | undefined = undefined;
     requestedMaximumDischargeCurrent: number | undefined = undefined;
   }
+  // The class is already defined, so the compiler-generated namespace fallback (`Foo || (Foo = {})`) is unreachable.
+  /* v8 ignore next 1 */
 }
-/* v8 ignore stop */
 
 /**
  * Energy EVSE mode server that validates and applies mode changes.

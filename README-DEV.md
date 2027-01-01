@@ -119,7 +119,7 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 
 | File                                                                      | Notes                                                                                                |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `.github/copilot-instructions.md`                                         | Main project instructions — always loaded                                                            |
+| `AGENTS.md`                                                               | Main project instructions — read directly from the repository root                                   |
 | `.github/instructions/chip-tests/matterbridge-chip-tests.instructions.md` | CHIP conformance test harness — scoped to CHIP test files                                            |
 | `.github/instructions/matterbridge/matterbridge.instructions.md`          | Matterbridge endpoint guide — dedicated Copilot instruction file                                     |
 | `.github/instructions/plugin-frontend/plugin-frontend.instructions.md`    | Plugin frontend SPA and custom REST API guide — scoped to frontend and plugin code                   |
@@ -136,7 +136,7 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 
 | File                                                               | Notes                                                                                                |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `CLAUDE.md`                                                        | Main project instructions — always loaded                                                            |
+| `AGENTS.md`                                                        | Main project instructions — read directly from the repository root                                   |
 | `.claude/rules/chip-tests/matterbridge-chip-tests.instructions.md` | CHIP conformance test harness — scoped to CHIP test files                                            |
 | `.claude/rules/matterbridge/matterbridge.instructions.md`          | Matterbridge endpoint guide — loaded for all contexts                                                |
 | `.claude/rules/plugin-frontend/plugin-frontend.instructions.md`    | Plugin frontend SPA and custom REST API guide — scoped to frontend and plugin code                   |
@@ -172,7 +172,7 @@ pass/fail summary is available here [`chipTestsSummary.log`](latestChipTestsSumm
 
 | File                                                     | Notes                                                                                                |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `GEMINI.md`                                              | Main project instructions — always loaded                                                            |
+| `AGENTS.md`                                              | Main project instructions — read directly from the repository root                                   |
 | `.antigravity/settings.json`                             | Antigravity permissions and settings                                                                 |
 | `.agents/rules/matterbridge-chip-tests.instructions.md`  | CHIP conformance test harness — read on demand                                                       |
 | `.agents/rules/matterbridge.instructions.md`             | Matterbridge endpoint guide — read on demand                                                         |

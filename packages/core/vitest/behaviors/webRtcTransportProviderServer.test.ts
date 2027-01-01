@@ -4,18 +4,21 @@
  * @author Luca Liguori
  */
 
-// These tests raise the suite timeout because werift always gathers ICE against stun.l.google.com, even when
-// iceServers is set to []; a dropped STUN response stalls an offer/answer for werift's full 5s gathering timeout.
-// See https://github.com/shinyoshiaki/werift-webrtc/issues/691
+// Tests mock werift's RTCPeerConnection to skip the default public STUN server (stun.l.google.com:19302) and reuse the
+// process DTLS certificate so offers/answers finish in ~1ms instead of stalling on network I/O or 5s STUN timeouts.
 
 const NAME = 'WebRtcTransportProviderServerBehavior';
 const MATTER_PORT = 6005;
 const MATTER_CREATE_ONLY = true;
 
-import { Node } from '@matter/main';
+import { EventEmitter } from 'node:events';
+
+import { ClientNode, Node } from '@matter/main';
+import { WebRtcTransportRequestorClient } from '@matter/node/behaviors/web-rtc-transport-requestor';
 import { CameraAvStreamManagement } from '@matter/types/clusters/camera-av-stream-management';
 import { WebRtcTransportDefinitions } from '@matter/types/clusters/web-rtc-transport-definitions';
 import { WebRtcTransportProvider } from '@matter/types/clusters/web-rtc-transport-provider';
+import { StatusResponseError } from '@matter/types/common';
 import { EndpointNumber, FabricIndex, NodeId } from '@matter/types/datatype';
 import { Status, StreamUsage, ThreeLevelAuto } from '@matter/types/globals';
 import {
@@ -25,13 +28,18 @@ import {
   createTestEnvironment,
   destroyTestEnvironment,
   flushServerNode,
+  server,
   startServerNode,
   stopServerNode,
 } from '@matterbridge/test-utils/vitest/matter';
 import { loggerDebugSpy, loggerErrorSpy, loggerFatalSpy, loggerInfoSpy, loggerNoticeSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/vitest/setup';
-import { MediaStreamTrack, RtpHeader, RtpPacket } from 'werift';
+import { MediaStreamTrack, RTCIceCandidate, RTCPeerConnection, RtpHeader, RtpPacket } from 'werift';
 
-import { MatterbridgeCameraAvStreamManagementServer } from '../../src/behaviors/cameraAvStreamManagementServer.js';
+import {
+  createDefaultAudioCameraAvStreamManagementClusterServer,
+  createDefaultSnapshotCameraAvStreamManagementClusterServer,
+  MatterbridgeCameraAvStreamManagementServer,
+} from '../../src/behaviors/cameraAvStreamManagementServer.js';
 import {
   allocateWebRtcSessionId,
   closeWebRtcSessions,
@@ -39,22 +47,81 @@ import {
   MatterbridgeWebRtcTransportProviderServer,
 } from '../../src/behaviors/webRtcTransportProviderServer.js';
 import type { WeriftSessionHooks, WeriftWebRtcSession } from '../../src/behaviors/weriftSession.js';
+import { AudioDoorbell } from '../../src/devices/audioDoorbell.js';
 import { Camera } from '../../src/devices/camera.js';
 import { FloodlightCamera } from '../../src/devices/floodlightCamera.js';
+import { Intercom } from '../../src/devices/intercom.js';
 import { bridgedNode, camera } from '../../src/matterbridgeDeviceTypes.js';
 import { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
 import { internalFor } from '../../src/matterbridgeEndpointHelpers.js';
+import { allocateStreams } from './cameraTestUtils.js';
+
+vi.mock('werift', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('werift')>();
+  class FastRTCPeerConnection extends actual.RTCPeerConnection {
+    constructor(config?: ConstructorParameters<typeof actual.RTCPeerConnection>[0]) {
+      super({ iceServers: [], iceUseDefaultStunServer: false, certificateScope: 'process', ...config });
+    }
+  }
+  return { ...actual, RTCPeerConnection: FastRTCPeerConnection };
+});
+
+let nextFakePid = 20_000;
+
+/**
+ * Creates an in-memory fake ffmpeg process so provider tests avoid spawning real OS processes.
+ *
+ * @returns {EventEmitter & { pid: number; killed: boolean; stderr: EventEmitter; kill(signal?: NodeJS.Signals | number): boolean }} A fake ChildProcess.
+ */
+function createFakeFfmpeg(): EventEmitter & { pid: number; killed: boolean; stderr: EventEmitter; kill(signal?: NodeJS.Signals | number): boolean } {
+  const stderr = new EventEmitter();
+  const proc = Object.assign(new EventEmitter(), {
+    pid: nextFakePid++,
+    killed: false,
+    stderr,
+    kill(signal?: NodeJS.Signals | number): boolean {
+      if (!proc.killed) {
+        proc.killed = true;
+        queueMicrotask(() => proc.emit('exit', null, typeof signal === 'string' ? signal : 'SIGTERM'));
+      }
+      return true;
+    },
+  });
+  return proc;
+}
+
+// The webcam used by these tests doesn't exist, so replace ffmpeg with an in-memory fake process that runs until closed.
+vi.mock('../../src/behaviors/ffmpeg.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/behaviors/ffmpeg.js')>();
+  return { ...actual, hasFfmpeg: vi.fn(() => true), runFfmpeg: vi.fn(() => createFakeFfmpeg()) };
+});
 
 // Setup the test environment
 await setupTest(NAME, false);
 
-// Timeout raised for the STUN gathering stall described in the file header above: the WeriftWebRtcSession
-// instances these tests drive gather ICE the same way.
-vi.setConfig({ testTimeout: 30_000 });
-
 describe('MatterbridgeWebRtcTransportProviderServer', () => {
   let device: Camera;
   let testExistingSessionId: number;
+
+  /**
+   * Adds an audio only camera AV stream management server to an endpoint without a WebRtcTransportRequestor client.
+   *
+   * @param {MatterbridgeEndpoint} endpoint - The endpoint, not yet added to the server node.
+   */
+  function createAudioStreamManagement(endpoint: MatterbridgeEndpoint): void {
+    createDefaultAudioCameraAvStreamManagementClusterServer(endpoint, {
+      maxContentBufferSize: 65_536,
+      maxNetworkBandwidth: 128_000,
+      supportedStreamUsages: [StreamUsage.LiveView],
+      streamUsagePriorities: [StreamUsage.LiveView],
+      microphoneCapabilities: {
+        maxNumberOfChannels: 1,
+        supportedCodecs: [CameraAvStreamManagement.AudioCodec.Opus],
+        supportedSampleRates: [48_000],
+        supportedBitDepths: [16],
+      },
+    });
+  }
 
   function clearExpectedWarnings(...expectedMessages: string[]): void {
     const unexpectedWarnings = loggerWarnSpy.mock.calls.filter(([message]) => !expectedMessages.some((expectedMessage) => message.includes(expectedMessage)));
@@ -95,6 +162,78 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     vi.restoreAllMocks();
   });
 
+  it('should defer peer commands, trickle only gathered ICE candidates and report end failures', async () => {
+    const endpoint = new Camera('Peer Commands', 'PEER-COMMANDS');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
+    const peer = new ClientNode({ owner: server, id: 'requestor' });
+    peer.construction.start();
+    await peer.construction;
+    const requestor = peer.endpoints.require(1);
+    const commands = { offer: vi.fn(), answer: vi.fn(), iceCandidates: vi.fn(), end: vi.fn() };
+    // Keep matter.js endpoint and behavior resolution, replacing only the outbound commands.
+    Object.assign(requestor.commands, { [WebRtcTransportRequestorClient.id]: commands });
+    const lookup = vi.spyOn(server.peers, 'forAddress').mockResolvedValue(peer);
+    const realSetTimeout = globalThis.setTimeout;
+    const deferred: Array<() => void> = [];
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+      if (delay === 250 && typeof callback === 'function') {
+        deferred.push(() => callback(...args));
+        return { unref: () => {} } as unknown as ReturnType<typeof setTimeout>;
+      }
+      return realSetTimeout(callback, delay, ...args);
+    }) as typeof setTimeout);
+    try {
+      const fields = { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreams: [0] };
+      const remoteOffer = { ...fields, webRtcSessionId: null, sdp: 'v=0 o=- offer' };
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', fields);
+      expect(commands.offer).not.toHaveBeenCalled();
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', remoteOffer);
+      expect(commands.answer).not.toHaveBeenCalled();
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      const [offering, answering] = [...(internal?.sessions.values() ?? [])];
+      const candidate = 'candidate:1 1 udp 1 192.0.2.1 5000 typ host';
+      offering.peerConnection.onIceCandidate.execute(new RTCIceCandidate({ candidate }));
+      expect(answering.localIceCandidates).toEqual([]);
+      for (const webRtcSessionId of [0, 1]) {
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideIceCandidates', { webRtcSessionId, iceCandidates: [] });
+      }
+      expect(commands.iceCandidates).not.toHaveBeenCalled();
+      // Fill the five available slots and force the sixth session to be evicted.
+      for (let i = 2; i < 5; i++) await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', remoteOffer);
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', fields);
+      for (const run of deferred.splice(0)) run();
+      await vi.waitFor(() => {
+        expect(commands.end).toHaveBeenCalledTimes(1);
+        expect(commands.iceCandidates).toHaveBeenCalledTimes(1);
+      });
+      expect(commands.offer).toHaveBeenCalledTimes(1);
+      expect(commands.offer).toHaveBeenCalledWith({ webRtcSessionId: 0, sdp: offering.peerConnection.localDescription?.sdp });
+      expect(commands.answer).toHaveBeenCalledWith({ webRtcSessionId: 1, sdp: answering.peerConnection.localDescription?.sdp });
+      expect(commands.iceCandidates).toHaveBeenCalledTimes(1);
+      expect(commands.iceCandidates).toHaveBeenCalledWith({ webRtcSessionId: 0, iceCandidates: offering.localIceCandidates });
+      expect(commands.end).toHaveBeenCalledWith({ webRtcSessionId: 5, reason: WebRtcTransportDefinitions.WebRtcEndReason.OutOfResources });
+
+      commands.end.mockRejectedValueOnce(new StatusResponseError('already ended', Status.NotFound)).mockRejectedValueOnce(new Error('end failed')).mockRejectedValueOnce('offline');
+      await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { softLivestreamPrivacyModeEnabled: true });
+      await vi.waitFor(() => {
+        for (const run of deferred.splice(0)) run();
+        expect(commands.end).toHaveBeenCalledTimes(6);
+        expect(loggerErrorSpy).toHaveBeenCalledTimes(2);
+      });
+      expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+      expect(commands.end).toHaveBeenCalledWith({ webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.PrivacyMode });
+      expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('End answered NOT_FOUND'));
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('WebRtcTransportRequestor: end failed'));
+      expect(loggerErrorSpy).toHaveBeenCalledWith(expect.stringContaining('WebRtcTransportRequestor: offline'));
+      loggerErrorSpy.mockClear();
+    } finally {
+      setTimeoutSpy.mockRestore();
+      lookup.mockRestore();
+      await peer.close();
+    }
+  });
+
   it('should reject new offers before allocation when the requested usage is private', async () => {
     const endpoint = new Camera('Privacy', 'PRIVACY', { hardPrivacyModeOn: true, watermark: false });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
@@ -121,13 +260,17 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       code: Status.NotFound,
     });
     expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toHaveLength(1);
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toHaveLength(1);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([]);
+    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toEqual([]);
   });
 
   it('should pause media for hard privacy and end only sessions affected by soft privacy', async () => {
-    const endpoint = new Camera('Privacy Sessions', 'PRIVACY-SESSIONS', { hardPrivacyModeOn: false });
+    const endpoint = new Camera('Privacy Sessions', 'PRIVACY-SESSIONS', {
+      hardPrivacyModeOn: false,
+      supportedStreamUsages: [StreamUsage.LiveView, StreamUsage.Recording, StreamUsage.Analysis],
+    });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
     for (const streamUsage of [StreamUsage.LiveView, StreamUsage.Recording, StreamUsage.Analysis]) {
       await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
         streamUsage,
@@ -186,7 +329,12 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
   it('should stop media and release references even if the private peer fails to close', async () => {
     const endpoint = new Camera('Privacy Close', 'PRIVACY-CLOSE');
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-    await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) });
+    await allocateStreams(endpoint);
+    await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+      streamUsage: StreamUsage.LiveView,
+      originatingEndpointId: EndpointNumber(1),
+      videoStreams: [0],
+    });
     clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
     const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
     const [peer] = [...(internal?.sessions.values() ?? [])];
@@ -206,56 +354,22 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
   });
 
   it('should create and register a camera device using the MatterbridgeWebRtcTransportProviderServer behavior', async () => {
-    // maxConcurrentEncoders is raised above the default of 1 because this shared device accumulates auto-allocated
-    // and explicitly allocated video streams across many tests in this file.
-    device = new Camera('WebRtc Behavior', 'WEBRTC-BEHAVIOR', { maxConcurrentEncoders: 10 });
+    // maxConcurrentEncoders is raised above the default of 1 because this shared device accumulates allocated
+    // video streams across many tests in this file.
+    device = new Camera('WebRtc Behavior', 'WEBRTC-BEHAVIOR', { maxConcurrentEncoders: 10, watermark: true, osd: true });
     expect(device.behaviors.has(MatterbridgeWebRtcTransportProviderServer)).toBeTruthy();
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+    await allocateStreams(device);
   });
 
-  it('should create a brand-new video and audio stream via automatic assignment when nothing is allocated', async () => {
-    // A default video/audio/snapshot stream is self-allocated on construction (see
-    // MatterbridgeCameraAvStreamManagementServer#initialize), so #autoAssignStreams()'s own "create a new stream"
-    // fallback is normally never reached (there's always something to select instead). Deallocate everything first
-    // to exercise that fallback explicitly.
-    const endpoint = new Camera('WebRtc Auto Create', 'WEBRTC-AUTO-CREATE', {
-      rateDistortionTradeOffPoints: [
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1024, height: 768 }, minBitRate: 300_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.Hevc, resolution: { width: 320, height: 240 }, minBitRate: 100_000 },
-        { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
-      ],
-    });
-    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-    const bounds = {
-      videoCodec: CameraAvStreamManagement.VideoCodec.H264,
-      minResolution: { width: 1024, height: 720 },
-      maxResolution: { width: 1280, height: 768 },
-      minBitRate: 500_000,
-      maxBitRate: 2_000_000,
-    };
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining(bounds)]);
-    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([]);
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toEqual([]);
-
-    const response = await endpoint.act(async (agent) =>
-      agent.get(MatterbridgeWebRtcTransportProviderServer).solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
-    );
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining(bounds)]);
-    expect(response.webRtcSessionId).toBe(0);
-
-    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([expect.objectContaining({ videoStreamId: 0, streamUsage: StreamUsage.LiveView })]);
-    expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toEqual([expect.objectContaining({ audioStreamId: 0, streamUsage: StreamUsage.LiveView })]);
-    const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-    expect(currentSessions[0]).toMatchObject({ peerNodeId: NodeId(0), fabricIndex: FabricIndex(1), videoStreams: [0], audioStreams: [0] });
-  });
-
-  it('should solicit an offer with automatically assigned video and audio streams when none are provided', async () => {
+  it('should solicit an offer with a video and an audio stream', async () => {
     await expect(
-      device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+      device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreams: [0],
+        audioStreams: [0],
+      }),
     ).resolves.toBeUndefined();
 
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('MatterbridgeWebRtcTransportProviderServer.solicitOffer: solicited a WebRTC offer for session 0'));
@@ -340,8 +454,10 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     );
   });
 
-  it('should provide an offer for a new session with automatically assigned video and audio streams', async () => {
-    await expect(device.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer' })).resolves.toBeUndefined();
+  it('should provide an offer for a new session with a video and an audio stream', async () => {
+    await expect(
+      device.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer', videoStreams: [0], audioStreams: [0] }),
+    ).resolves.toBeUndefined();
 
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('MatterbridgeWebRtcTransportProviderServer.provideOffer: received an SDP offer for session 3'));
     const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
@@ -401,7 +517,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
     expect(currentSessions).toHaveLength(3);
     expect(currentSessions[2].videoStreams).toEqual([0]);
-    expect(currentSessions[2].audioStreams).toBeUndefined();
+    expect(currentSessions[2].audioStreams).toEqual([0]);
   });
 
   it('should end the session created with the deprecated videoStreamId field', async () => {
@@ -414,12 +530,12 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
   });
 
   it('should provide an offer for a new session using the deprecated audioStreamId field', async () => {
-    await expect(device.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer', audioStreamId: 1 })).resolves.toBeUndefined();
+    await expect(device.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer', audioStreamId: 0 })).resolves.toBeUndefined();
 
     expect(loggerInfoSpy).toHaveBeenCalledWith(expect.stringContaining('MatterbridgeWebRtcTransportProviderServer.provideOffer: received an SDP offer for session 7'));
     const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
     expect(currentSessions).toHaveLength(3);
-    expect(currentSessions[2].audioStreams).toEqual([1]);
+    expect(currentSessions[2].audioStreams).toEqual([0]);
   });
 
   it('should end the session created with the deprecated audioStreamId field', async () => {
@@ -431,32 +547,22 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     expect(currentSessions).toHaveLength(2);
   });
 
-  it('should echo a null deprecated videoStreamId when no video stream was resolved for the request', async () => {
-    await expect(
-      device.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer', videoStreamId: null, audioStreamId: 5 }),
-    ).resolves.toBeUndefined();
+  it('should echo the selected stream when the deprecated videoStreamId is null', async () => {
+    const response = await device.act(async (agent) =>
+      agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ webRtcSessionId: null, sdp: 'v=0 o=- offer', videoStreamId: null, audioStreamId: 0 }),
+    );
 
-    const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-    const session = currentSessions[currentSessions.length - 1];
-    expect(session.videoStreams).toBeUndefined();
-    expect(session.audioStreams).toEqual([5]);
+    expect(response).toMatchObject({ videoStreamId: 0, audioStreamId: 0 });
+    const session = (device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? []).at(-1);
+    expect(session).toMatchObject({ id: response.webRtcSessionId, videoStreams: [0], audioStreams: [0] });
 
-    await device.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: session.id, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
-  });
-
-  it('should solicit an offer with only the deprecated audioStreamId field set to null, automatically assigning streams', async () => {
-    await expect(
-      device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreamId: null }),
-    ).resolves.toBeUndefined();
-
-    const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-    const session = currentSessions[currentSessions.length - 1];
-    expect(session.videoStreams).toEqual([0]);
-    expect(session.audioStreams).toEqual([0]);
-    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
-
-    // Restores currentSessions to its pre-test state without resetting the session id allocator.
-    await device.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: session.id, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
+    // The session belongs to the in-process caller, so the same caller ends it.
+    await device.act(async (agent) =>
+      agent.get(MatterbridgeWebRtcTransportProviderServer).endSession({
+        webRtcSessionId: response.webRtcSessionId,
+        reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup,
+      }),
+    );
   });
 
   it('should provide an offer for an existing session', async () => {
@@ -696,7 +802,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     expect(() => allocateWebRtcSessionId(0, allSessionIds)).toThrow('No WebRTC session identifier is available');
   });
 
-  it('should use state video resolution for webcam capture instead of the allocated stream resolution', async () => {
+  it('should cap the webcam capture at the configured resolution when the allocated stream allows a larger one', async () => {
     const originalOptions = device.stateOf(MatterbridgeWebRtcTransportProviderServer).weriftOfferOptions;
     await device.setStateOf(MatterbridgeWebRtcTransportProviderServer, {
       weriftOfferOptions: { ...originalOptions, videoSource: 'webcam', videoSourceDevice: 'test-webcam-device', videoResolution: '1280x720' },
@@ -744,12 +850,15 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
 
   it('rejects an incompatible persisted allocation without creating a session or taking a reference', async () => {
     const endpoint = new Camera('Unavailable Video Mode', 'UNAVAILABLE-VIDEO-MODE', {
+      watermark: true,
+      osd: true,
       rateDistortionTradeOffPoints: [
         { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
         { codec: CameraAvStreamManagement.VideoCodec.Hevc, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
       ],
     });
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
     const [stream] = endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams;
     await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, {
       allocatedVideoStreams: [{ ...stream, videoCodec: CameraAvStreamManagement.VideoCodec.H264, minResolution: { width: 800, height: 600 } }],
@@ -825,21 +934,50 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     },
   );
 
-  it('should still solicit an offer when the requested video stream id has no matching allocated stream', async () => {
-    await expect(
-      device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), videoStreams: [999] }),
-    ).resolves.toBeUndefined();
+  it.each([
+    ['1280x720', { width: 640, height: 360 }, 2_000_000, '640x360'],
+    ['1280x720', { width: 1280, height: 720 }, 2_000_000, '1280x720'],
+    ['1280x720', { width: 1920, height: 1080 }, 2_000_000, '1280x720'],
+    ['1280x720', { width: 1920, height: 1080 }, 300_000, '640x480'],
+    ['1920x1080', { width: 1280, height: 720 }, 2_000_000, '1280x720'],
+    ['4000x3000', { width: 1920, height: 1080 }, 2_000_000, '640x360'],
+  ] as const)('should use the fixed resolution %s as the maximum for a stream up to %o and %i bps', async (videoResolution, maxResolution, maxBitRate, expected) => {
+    const id = `FIXED-${videoResolution}-${maxResolution.width}-${maxBitRate}`;
+    const endpoint = new Camera(id, id, {
+      watermark: true,
+      osd: true,
+      weriftOfferOptions: {
+        offerVideo: true,
+        offerAudio: false,
+        videoSource: 'webcam',
+        videoSourceDevice: 'test-webcam-device',
+        videoResolution,
+        videoBitrate: 800,
+        audioSource: 'none',
+      },
+    });
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
+    const [stream] = endpoint.stateOf(MatterbridgeCameraAvStreamManagementServer).allocatedVideoStreams;
+    await endpoint.setStateOf(MatterbridgeCameraAvStreamManagementServer, { allocatedVideoStreams: [{ ...stream, maxResolution, minBitRate: 150_000, maxBitRate }] });
 
-    expect(loggerInfoSpy).toHaveBeenCalledWith(
-      expect.stringContaining("MatterbridgeWebRtcTransportProviderServer.solicitOffer: could not reach the peer's WebRtcTransportRequestor"),
+    await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+      streamUsage: StreamUsage.LiveView,
+      originatingEndpointId: EndpointNumber(1),
+      videoStreams: [0],
+    });
+
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`local webcam (test-webcam-device, ${expected})`));
+    expect(loggerDebugSpy).toHaveBeenCalledWith(expect.stringContaining(`bitrateKbps=${Math.min(800, maxBitRate / 1000)}`));
+    const unsupported = 'MatterbridgeWebRtcTransportProviderServer: unsupported videoResolution "4000x3000"';
+    expect(loggerWarnSpy.mock.calls.some(([message]) => message.includes(unsupported))).toBe(videoResolution === '4000x3000');
+    clearExpectedWarnings(
+      unsupported,
+      'No injectable video codec available on negotiated transceivers',
+      'Cannot inject video stream: missing dependency ffmpeg',
+      'ffmpeg could not be resolved on this host',
     );
-    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
-
-    // solicitOffer with a video stream creates a real WeriftWebRtcSession backed by a real ffmpeg process; end it so
-    // the test doesn't leak that process.
-    const currentSessions = device.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-    const webRtcSessionId = currentSessions[currentSessions.length - 1].id;
-    await device.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
+    await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
   });
 
   it('should not solicit an offer without a bound WebRtcTransportRequestor', async () => {
@@ -861,48 +999,49 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
 
   it('should not solicit an offer when no WebRtcTransportRequestor client is registered at all', async () => {
     const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcNoClientCluster' });
+    createAudioStreamManagement(endpoint);
     createDefaultWebRtcTransportProviderClusterServer(endpoint);
     endpoint.addRequiredClusterServers();
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
 
     await expect(
-      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), videoStreams: [0] }),
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreams: [0] }),
     ).resolves.toBeUndefined();
 
     expect(loggerInfoSpy).toHaveBeenCalledWith(
       expect.stringContaining("MatterbridgeWebRtcTransportProviderServer.solicitOffer: could not reach the peer's WebRtcTransportRequestor"),
     );
-    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
 
-    // solicitOffer with a video stream creates a real WeriftWebRtcSession backed by a real ffmpeg process; end it so
-    // the test doesn't leak that process.
     await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
   });
 
   it('should not provide an offer when no WebRtcTransportRequestor client is registered at all', async () => {
     const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcProvideOfferNoClientCluster' });
+    createAudioStreamManagement(endpoint);
     createDefaultWebRtcTransportProviderClusterServer(endpoint);
     endpoint.addRequiredClusterServers();
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
 
     await expect(
-      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer', videoStreams: [0] }),
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer', audioStreams: [0] }),
     ).resolves.toBeUndefined();
 
     expect(loggerInfoSpy).toHaveBeenCalledWith(
       expect.stringContaining("MatterbridgeWebRtcTransportProviderServer.provideOffer: could not reach the peer's WebRtcTransportRequestor"),
     );
 
-    // provideOffer with a video stream creates a real WeriftWebRtcSession backed by a real ffmpeg process; end it so
-    // the test doesn't leak that process.
     await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: 0, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
   });
 
   it('should evict the newest session with OutOfResources when solicitOffer exceeds MAX_CONCURRENT_SESSIONS', async () => {
     const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcCapacitySolicit' });
+    createAudioStreamManagement(endpoint);
     createDefaultWebRtcTransportProviderClusterServer(endpoint);
     endpoint.addRequiredClusterServers();
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
 
     for (let i = 0; i < 5; i++) {
       await expect(
@@ -923,9 +1062,11 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
 
   it('should reject provideOffer with ResourceExhausted when it exceeds MAX_CONCURRENT_SESSIONS', async () => {
     const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcCapacityProvide' });
+    createAudioStreamManagement(endpoint);
     createDefaultWebRtcTransportProviderClusterServer(endpoint);
     endpoint.addRequiredClusterServers();
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
 
     for (let i = 0; i < 5; i++) {
       await expect(
@@ -952,7 +1093,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
 
     await expect(
       endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
-    ).rejects.toThrow('solicitOffer: requires at least one of videoStreams or audioStreams; the camera has no video or audio stream to assign automatically');
+    ).rejects.toThrow('solicitOffer: requires at least one of videoStreams, audioStreams, videoStreamId or audioStreamId to be present');
   });
 
   it('should reject provideOffer without videoStreams or audioStreams when the endpoint has no CameraAvStreamManagement cluster', async () => {
@@ -962,7 +1103,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
     await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer' })).rejects.toThrow(
-      'provideOffer: requires at least one of videoStreams or audioStreams; the camera has no video or audio stream to assign automatically',
+      'provideOffer: requires at least one of videoStreams, audioStreams, videoStreamId or audioStreamId to be present',
     );
   });
 
@@ -1000,545 +1141,463 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     ).rejects.toThrow('videoStreams/audioStreams and the deprecated videoStreamId/audioStreamId fields are mutually exclusive');
   });
 
-  it('should auto-assign only an audio stream when the camera has no assignable video capability', async () => {
-    const endpoint = new Camera('WebRtc No Video Capability', 'WEBRTC-NO-VIDEO-CAPABILITY', { rateDistortionTradeOffPoints: [] });
+  for (const Device of [AudioDoorbell, Intercom]) {
+    it(`should select and release only audio for both offers on ${Device.name}`, async () => {
+      const endpoint = new Device(Device.name, 'AUDIO-OFFERS');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      await allocateStreams(endpoint);
+      const request = { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreams: [0] };
+      const remote = new RTCPeerConnection({ iceServers: [] });
+      try {
+        remote.addTransceiver('audio', { direction: 'recvonly' });
+        const { sdp } = await remote.createOffer();
+        const offer = { ...request, webRtcSessionId: null, sdp };
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', request);
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', offer);
+        const current = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
+        expect(current).toHaveLength(2);
+        const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+        for (const session of current) {
+          expect(session.audioStreams).toEqual([0]);
+          expect(session.videoStreams).toBeUndefined();
+          const description = internal?.sessions.get(session.id)?.peerConnection.localDescription;
+          expect(description?.sdp).toContain('m=audio');
+          expect(description?.sdp).not.toContain('m=video');
+        }
+        const references = (): number | undefined => endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount;
+        expect(references()).toBe(2);
+        await expect(endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 })).rejects.toMatchObject({
+          code: Status.InvalidInState,
+        });
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', {
+          webRtcSessionId: current[0].id,
+          reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup,
+        });
+        expect(references()).toBe(1);
+        await closeWebRtcSessions(endpoint);
+        expect(references()).toBe(0);
+
+        // A stream allocated after a release gets a new id.
+        await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
+        await allocateStreams(endpoint);
+        remote.addTransceiver('video', { direction: 'recvonly' });
+        const mixed = await remote.createOffer();
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { ...offer, sdp: mixed.sdp, audioStreams: [1] });
+        expect(references()).toBe(1);
+        const [answer] = [...(internal?.sessions.values() ?? [])];
+        const sections = answer.peerConnection.localDescription?.sdp.split('m=');
+        expect(sections?.find((section) => section.startsWith('audio'))).toContain('a=sendonly');
+        expect(sections?.find((section) => section.startsWith('video'))).toContain('a=inactive');
+      } finally {
+        await closeWebRtcSessions(endpoint);
+        await remote.close();
+      }
+    });
+
+    it(`should enforce privacy and validate stream types on ${Device.name}`, async () => {
+      const endpoint = new Device(Device.name, 'AUDIO-VALIDATION');
+      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+      await allocateStreams(endpoint);
+      const request = { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreams: [0] };
+      const offer = { ...request, webRtcSessionId: null, sdp: 'v=0 o=- offer' };
+      try {
+        await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', true);
+        await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', request)).rejects.toMatchObject({ code: Status.InvalidInState });
+        await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', offer)).rejects.toMatchObject({ code: Status.InvalidInState });
+        expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
+        await endpoint.setAttribute(CameraAvStreamManagement, 'hardPrivacyModeOn', false);
+        await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { ...request, videoStreams: [0] })).rejects.toMatchObject({
+          code: Status.InvalidInState,
+        });
+        await expect(
+          endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { ...request, streamUsage: StreamUsage.Recording, videoStreams: [0] }),
+        ).rejects.toMatchObject({ code: Status.DynamicConstraintError });
+        await expect(
+          endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { ...offer, streamUsage: StreamUsage.Recording, videoStreams: [0] }),
+        ).rejects.toMatchObject({ code: Status.DynamicConstraintError });
+        await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { ...offer, videoStreamId: null })).rejects.toMatchObject({
+          code: Status.InvalidInState,
+        });
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', request);
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', offer);
+        expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(2);
+      } finally {
+        await closeWebRtcSessions(endpoint);
+      }
+    });
+  }
+
+  it('should reject solicitOffer with no stream fields at all', async () => {
+    const endpoint = new Camera('WebRtc Solicit', 'WEBRTC-SOLICIT');
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
     await expect(
       endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
-    ).resolves.toBeUndefined();
-
-    const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-    expect(currentSessions[0].videoStreams).toBeUndefined();
-    expect(currentSessions[0].audioStreams).toEqual([0]);
+    ).rejects.toThrow('solicitOffer: requires at least one of videoStreams, audioStreams, videoStreamId or audioStreamId to be present');
   });
 
-  it('should reject solicitOffer without videoStreams or audioStreams when the camera has no assignable video or audio capability', async () => {
-    const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcNoAssignableCapability' });
-    endpoint.behaviors.require(
-      MatterbridgeCameraAvStreamManagementServer.with(
-        CameraAvStreamManagement.Feature.Video,
-        CameraAvStreamManagement.Feature.Snapshot,
-        CameraAvStreamManagement.Feature.ImageControl,
-      ),
-      {
-        maxContentBufferSize: 4_194_304,
-        maxNetworkBandwidth: 10_000_000,
-        supportedStreamUsages: [StreamUsage.LiveView],
-        streamUsagePriorities: [StreamUsage.LiveView],
-        maxConcurrentEncoders: 1,
-        maxEncodedPixelRate: 1920 * 1080 * 30,
-        videoSensorParams: { sensorWidth: 1920, sensorHeight: 1080, maxFps: 30 },
-        minViewportResolution: { width: 640, height: 360 },
-        rateDistortionTradeOffPoints: [],
-        currentFrameRate: 30,
-        viewport: { x1: 0, y1: 0, x2: 1920, y2: 1080 },
-        snapshotCapabilities: [],
-        allocatedSnapshotStreams: [],
-        allocatedVideoStreams: [],
-        hardPrivacyModeOn: false,
-        statusLightEnabled: false,
-        statusLightBrightness: ThreeLevelAuto.Auto,
-        imageRotation: 0,
-        imageFlipVertical: false,
-        imageFlipHorizontal: false,
-      },
+  it('should reject provideOffer with no stream fields at all', async () => {
+    const endpoint = new Camera('WebRtc Provide', 'WEBRTC-PROVIDE');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+
+    await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer' })).rejects.toThrow(
+      'provideOffer: requires at least one of videoStreams, audioStreams, videoStreamId or audioStreamId to be present',
     );
+  });
+
+  it('should reject an audio stream on a camera without the Audio feature', async () => {
+    const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcNoAudioFeature' });
+    createDefaultSnapshotCameraAvStreamManagementClusterServer(endpoint, {
+      maxConcurrentEncoders: 1,
+      maxEncodedPixelRate: 640 * 480 * 10,
+      maxContentBufferSize: 65_536,
+      maxNetworkBandwidth: 128_000,
+      supportedStreamUsages: [StreamUsage.LiveView],
+      streamUsagePriorities: [StreamUsage.LiveView],
+      snapshotCapabilities: [{ resolution: { width: 640, height: 480 }, maxFrameRate: 10, imageCodec: CameraAvStreamManagement.ImageCodec.Jpeg, requiresEncodedPixels: false }],
+    });
     createDefaultWebRtcTransportProviderClusterServer(endpoint);
     endpoint.addRequiredClusterServers();
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-    await expect(
-      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
-    ).rejects.toThrow('solicitOffer: requires at least one of videoStreams or audioStreams; the camera has no video or audio stream to assign automatically');
+    const request = { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), audioStreams: [0] };
+    await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', request)).rejects.toMatchObject({ code: Status.InvalidInState });
   });
 
-  it('should reject solicitOffer with no stream fields at all when MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
+  it('should reference only the streams of the session and echo null for a kind it does not use', async () => {
+    const endpoint = new Camera('WebRtc Audio References', 'WEBRTC-AUDIO-REFERENCES');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
+    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamAllocate', {
+      streamUsage: StreamUsage.Recording,
+      audioCodec: CameraAvStreamManagement.AudioCodec.Opus,
+      channelCount: 1,
+      sampleRate: 48_000,
+      bitRate: 32_000,
+      bitDepth: 16,
+    });
+    const offer = { sdp: 'v=0 o=- offer' };
+    const provide = async (request: Omit<WebRtcTransportProvider.ProvideOfferRequest, 'sdp'>): Promise<WebRtcTransportProvider.ProvideOfferResponse> =>
+      endpoint.act(async (agent) => agent.get(MatterbridgeWebRtcTransportProviderServer).provideOffer({ ...offer, ...request }));
     try {
-      const endpoint = new Camera('WebRtc Strict Solicit', 'WEBRTC-STRICT-SOLICIT');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
-      ).rejects.toThrow('solicitOffer: requires at least one of videoStreams, audioStreams, videoStreamId or audioStreamId to be present');
+      const { webRtcSessionId: audioSession } = await provide({ webRtcSessionId: null, audioStreams: [1] });
+      expect((endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams') ?? []).map(({ referenceCount }) => referenceCount)).toEqual([0, 1]);
+      expect(await provide({ webRtcSessionId: audioSession, videoStreamId: null, audioStreamId: null })).toMatchObject({ videoStreamId: null, audioStreamId: 1 });
+      const { webRtcSessionId: videoSession } = await provide({ webRtcSessionId: null, videoStreams: [0] });
+      expect(await provide({ webRtcSessionId: videoSession, videoStreamId: null, audioStreamId: null })).toMatchObject({ videoStreamId: 0, audioStreamId: null });
     } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
+      await closeWebRtcSessions(endpoint);
+      clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
     }
   });
 
-  it('should reject provideOffer with no stream fields at all when MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Provide', 'WEBRTC-STRICT-PROVIDE');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId: null, sdp: 'v=0 o=- offer' })).rejects.toThrow(
-        'provideOffer: requires at least one of videoStreams, audioStreams, videoStreamId or audioStreamId to be present',
-      );
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
+  it('should reject solicitOffer and provideOffer with only empty stream lists', async () => {
+    const lists = { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1), videoStreams: [], audioStreams: [] };
+    await expect(device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', lists)).rejects.toMatchObject({ code: Status.ConstraintError });
+    await expect(device.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { ...lists, webRtcSessionId: null, sdp: 'v=0 o=- offer' })).rejects.toMatchObject({
+      code: Status.ConstraintError,
+    });
   });
 
-  it('should still auto-assign streams for solicitOffer when MATTERBRIDGE_STRICT_WEBRTCTRANSPORT is unset', async () => {
-    const endpoint = new Camera('WebRtc Not Strict Solicit', 'WEBRTC-NOT-STRICT-SOLICIT');
+  it('should reject solicitOffer with an explicit non-null videoStreamId when nothing is allocated', async () => {
+    const endpoint = new Camera('WebRtc Solicit NonNull Empty', 'WEBRTC-SOLICIT-NONNULL-EMPTY');
     expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
     await expect(
-      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreamId: 0,
+        audioStreamId: 0,
+      }),
+    ).rejects.toThrow('no video stream is allocated (AllocatedVideoStreams is empty)');
+  });
+
+  it('should reject solicitOffer with an explicit null videoStreamId when nothing is allocated', async () => {
+    const endpoint = new Camera('WebRtc Solicit Null Empty', 'WEBRTC-SOLICIT-NULL-EMPTY');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreamId: null,
+        audioStreamId: null,
+      }),
+    ).rejects.toThrow('no video stream is allocated (AllocatedVideoStreams is empty)');
+  });
+
+  it('should reject solicitOffer with an explicit null audioStreamId when nothing is allocated for audio', async () => {
+    const endpoint = new Camera('WebRtc Solicit Audio Null Empty', 'WEBRTC-SOLICIT-AUDIO-NULL-EMPTY');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+
+    // A video stream is allocated, so only the audio request below is invalid.
+    await allocateStreams(endpoint, ['video']);
+
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        audioStreamId: null,
+      }),
+    ).rejects.toThrow('no audio stream is allocated (AllocatedAudioStreams is empty)');
+  });
+
+  it('should select an existing allocated video stream for solicitOffer with an explicit null videoStreamId', async () => {
+    const endpoint = new Camera('WebRtc Solicit Null Existing', 'WEBRTC-SOLICIT-NULL-EXISTING');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+
+    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+      streamUsage: StreamUsage.LiveView,
+      videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+      minFrameRate: 15,
+      maxFrameRate: 30,
+      minResolution: { width: 640, height: 480 },
+      maxResolution: { width: 1920, height: 1080 },
+      minBitRate: 1_000_000,
+      maxBitRate: 2_000_000,
+      keyFrameInterval: 4000,
+    });
+    const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
+
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreamId: null,
+      }),
     ).resolves.toBeUndefined();
 
     clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
     const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-    expect(currentSessions[0].videoStreams).toEqual([0]);
+    expect(currentSessions[0].videoStreams).toEqual([videoStreamId]);
+    expect(currentSessions[0].audioStreams).toBeUndefined();
   });
 
-  it('should reject solicitOffer with an explicit non-null videoStreamId when nothing is allocated (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      // Mirrors SmartThings' real-world ProvideOffer/SolicitOffer shape: a present, non-null id with nothing ever
-      // allocated (see chipTests.md "Real-World Client Traces").
-      const endpoint = new Camera('WebRtc Strict Solicit NonNull Empty', 'WEBRTC-STRICT-SOLICIT-NONNULL-EMPTY');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+  it('should reject solicitOffer with a videoStreamId that does not match any allocated stream', async () => {
+    const endpoint = new Camera('WebRtc Solicit Not Found', 'WEBRTC-SOLICIT-NOT-FOUND');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
-      // Deallocate the self-allocated defaults (see MatterbridgeCameraAvStreamManagementServer#initialize) so this
-      // endpoint is genuinely empty, matching the scenario this test targets.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
+    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+      streamUsage: StreamUsage.LiveView,
+      videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+      minFrameRate: 15,
+      maxFrameRate: 30,
+      minResolution: { width: 640, height: 480 },
+      maxResolution: { width: 1920, height: 1080 },
+      minBitRate: 1_000_000,
+      maxBitRate: 2_000_000,
+      keyFrameInterval: 4000,
+    });
+    const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
 
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreamId: 0,
-          audioStreamId: 0,
-        }),
-      ).rejects.toThrow('no video stream is allocated (AllocatedVideoStreams is empty)');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should reject solicitOffer with an explicit null videoStreamId when nothing is allocated (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Solicit Null Empty', 'WEBRTC-STRICT-SOLICIT-NULL-EMPTY');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      // Deallocate the self-allocated defaults (see MatterbridgeCameraAvStreamManagementServer#initialize) so this
-      // endpoint is genuinely empty, matching the scenario this test targets.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
-
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreamId: null,
-          audioStreamId: null,
-        }),
-      ).rejects.toThrow('no video stream is allocated (AllocatedVideoStreams is empty)');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should reject solicitOffer with an explicit null audioStreamId when nothing is allocated for audio (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Solicit Audio Null Empty', 'WEBRTC-STRICT-SOLICIT-AUDIO-NULL-EMPTY');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      // Only deallocate audio, leaving the self-allocated video stream in place, so the request below omits
-      // any video fields entirely and only the audio branch of #resolveStrictStreamLists is exercised.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          audioStreamId: null,
-        }),
-      ).rejects.toThrow('no audio stream is allocated (AllocatedAudioStreams is empty)');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should select an existing allocated video stream for solicitOffer with an explicit null videoStreamId (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Solicit Null Existing', 'WEBRTC-STRICT-SOLICIT-NULL-EXISTING');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      // Deallocate the self-allocated defaults (see MatterbridgeCameraAvStreamManagementServer#initialize) so the
-      // only existing video stream is the one explicitly allocated below.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
-
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
         streamUsage: StreamUsage.LiveView,
-        videoCodec: CameraAvStreamManagement.VideoCodec.H264,
-        minFrameRate: 15,
-        maxFrameRate: 30,
-        minResolution: { width: 640, height: 480 },
-        maxResolution: { width: 1920, height: 1080 },
-        minBitRate: 1_000_000,
-        maxBitRate: 2_000_000,
-        keyFrameInterval: 4000,
-      });
-      const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
-
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreamId: null,
-        }),
-      ).resolves.toBeUndefined();
-
-      clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
-      const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-      expect(currentSessions[0].videoStreams).toEqual([videoStreamId]);
-      expect(currentSessions[0].audioStreams).toBeUndefined();
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
+        originatingEndpointId: EndpointNumber(1),
+        videoStreamId: videoStreamId + 1,
+      }),
+    ).rejects.toThrow(`video stream ${videoStreamId + 1} is not present in AllocatedVideoStreams`);
   });
 
-  it('should reject solicitOffer with a videoStreamId that does not match any allocated stream (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Solicit Not Found', 'WEBRTC-STRICT-SOLICIT-NOT-FOUND');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+  it('should reject solicitOffer with duplicate entries in videoStreams', async () => {
+    const endpoint = new Camera('WebRtc Solicit Duplicate', 'WEBRTC-SOLICIT-DUPLICATE');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
-      // Deallocate the self-allocated defaults (see MatterbridgeCameraAvStreamManagementServer#initialize) so the
-      // only existing video stream is the one explicitly allocated below.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
+    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+      streamUsage: StreamUsage.LiveView,
+      videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+      minFrameRate: 15,
+      maxFrameRate: 30,
+      minResolution: { width: 640, height: 480 },
+      maxResolution: { width: 1920, height: 1080 },
+      minBitRate: 1_000_000,
+      maxBitRate: 2_000_000,
+      keyFrameInterval: 4000,
+    });
+    const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
 
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
         streamUsage: StreamUsage.LiveView,
-        videoCodec: CameraAvStreamManagement.VideoCodec.H264,
-        minFrameRate: 15,
-        maxFrameRate: 30,
-        minResolution: { width: 640, height: 480 },
-        maxResolution: { width: 1920, height: 1080 },
-        minBitRate: 1_000_000,
-        maxBitRate: 2_000_000,
-        keyFrameInterval: 4000,
-      });
-      const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
-
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreamId: videoStreamId + 1,
-        }),
-      ).rejects.toThrow(`video stream ${videoStreamId + 1} is not present in AllocatedVideoStreams`);
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
+        originatingEndpointId: EndpointNumber(1),
+        videoStreams: [videoStreamId, videoStreamId],
+      }),
+    ).rejects.toThrow('duplicate video stream id in the request');
   });
 
-  it('should reject solicitOffer with duplicate entries in videoStreams (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Solicit Duplicate', 'WEBRTC-STRICT-SOLICIT-DUPLICATE');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+  it('should select an existing allocated audio stream for solicitOffer with an explicit null audioStreamId', async () => {
+    const endpoint = new Camera('WebRtc Solicit Audio Null Existing', 'WEBRTC-SOLICIT-AUDIO-NULL-EXISTING');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
-      // Deallocate the self-allocated defaults (see MatterbridgeCameraAvStreamManagementServer#initialize) so the
-      // only existing video stream is the one explicitly allocated below.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
+    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamAllocate', {
+      streamUsage: StreamUsage.LiveView,
+      audioCodec: CameraAvStreamManagement.AudioCodec.Opus,
+      channelCount: 1,
+      sampleRate: 48000,
+      bitRate: 32_000,
+      bitDepth: 16,
+    });
+    const [{ audioStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams') ?? [];
 
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
         streamUsage: StreamUsage.LiveView,
-        videoCodec: CameraAvStreamManagement.VideoCodec.H264,
-        minFrameRate: 15,
-        maxFrameRate: 30,
-        minResolution: { width: 640, height: 480 },
-        maxResolution: { width: 1920, height: 1080 },
-        minBitRate: 1_000_000,
-        maxBitRate: 2_000_000,
-        keyFrameInterval: 4000,
-      });
-      const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
+        originatingEndpointId: EndpointNumber(1),
+        audioStreamId: null,
+      }),
+    ).resolves.toBeUndefined();
 
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreams: [videoStreamId, videoStreamId],
-        }),
-      ).rejects.toThrow('duplicate video stream id in the request');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
+    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+    const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
+    expect(currentSessions[0].audioStreams).toEqual([audioStreamId]);
+    expect(currentSessions[0].videoStreams).toBeUndefined();
   });
 
-  it('should select an existing allocated audio stream for solicitOffer with an explicit null audioStreamId (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Solicit Audio Null Existing', 'WEBRTC-STRICT-SOLICIT-AUDIO-NULL-EXISTING');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+  it('should accept an explicit non-null audioStreamId and an explicit audioStreams list matching an allocated stream', async () => {
+    const endpoint = new Camera('WebRtc Solicit Audio NonNull', 'WEBRTC-SOLICIT-AUDIO-NONNULL');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamAllocate', {
+    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamAllocate', {
+      streamUsage: StreamUsage.LiveView,
+      audioCodec: CameraAvStreamManagement.AudioCodec.Opus,
+      channelCount: 1,
+      sampleRate: 48000,
+      bitRate: 32_000,
+      bitDepth: 16,
+    });
+    const [{ audioStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams') ?? [];
+
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
         streamUsage: StreamUsage.LiveView,
-        audioCodec: CameraAvStreamManagement.AudioCodec.Opus,
-        channelCount: 1,
-        sampleRate: 48000,
-        bitRate: 32_000,
-        bitDepth: 16,
-      });
-      const [{ audioStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams') ?? [];
+        originatingEndpointId: EndpointNumber(1),
+        audioStreamId,
+      }),
+    ).resolves.toBeUndefined();
+    let currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
+    expect(currentSessions[currentSessions.length - 1].audioStreams).toEqual([audioStreamId]);
+    await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', {
+      webRtcSessionId: currentSessions[currentSessions.length - 1].id,
+      reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup,
+    });
 
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          audioStreamId: null,
-        }),
-      ).resolves.toBeUndefined();
-
-      clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
-      const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-      expect(currentSessions[0].audioStreams).toEqual([audioStreamId]);
-      expect(currentSessions[0].videoStreams).toBeUndefined();
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should accept an explicit non-null audioStreamId and an explicit audioStreams list matching an allocated stream (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Solicit Audio NonNull', 'WEBRTC-STRICT-SOLICIT-AUDIO-NONNULL');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamAllocate', {
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
         streamUsage: StreamUsage.LiveView,
-        audioCodec: CameraAvStreamManagement.AudioCodec.Opus,
-        channelCount: 1,
-        sampleRate: 48000,
-        bitRate: 32_000,
-        bitDepth: 16,
-      });
-      const [{ audioStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams') ?? [];
+        originatingEndpointId: EndpointNumber(1),
+        audioStreams: [audioStreamId],
+      }),
+    ).resolves.toBeUndefined();
 
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          audioStreamId,
-        }),
-      ).resolves.toBeUndefined();
-      let currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-      expect(currentSessions[currentSessions.length - 1].audioStreams).toEqual([audioStreamId]);
-      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', {
-        webRtcSessionId: currentSessions[currentSessions.length - 1].id,
-        reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup,
-      });
-
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          audioStreams: [audioStreamId],
-        }),
-      ).resolves.toBeUndefined();
-
-      clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
-      currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-      expect(currentSessions[currentSessions.length - 1].audioStreams).toEqual([audioStreamId]);
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
+    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+    currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
+    expect(currentSessions[currentSessions.length - 1].audioStreams).toEqual([audioStreamId]);
   });
 
-  it('should reject solicitOffer with a null videoStreamId when the endpoint has no CameraAvStreamManagement cluster (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcStrictNoAvsmVideo' });
-      createDefaultWebRtcTransportProviderClusterServer(endpoint);
-      endpoint.addRequiredClusterServers();
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+  it('should reject solicitOffer with a null videoStreamId when the endpoint has no CameraAvStreamManagement cluster', async () => {
+    const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcNoAvsmVideo' });
+    createDefaultWebRtcTransportProviderClusterServer(endpoint);
+    endpoint.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
-      // With no CameraAvStreamManagement cluster bound, streamUsagePriorities defaults to empty, so the
-      // #validateStreamUsage check (which runs before stream-id resolution/validation) rejects first.
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreamId: null,
-        }),
-      ).rejects.toThrow('is not present in streamUsagePriorities');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should reject solicitOffer with a null audioStreamId when the endpoint has no CameraAvStreamManagement cluster (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcStrictNoAvsmAudio' });
-      createDefaultWebRtcTransportProviderClusterServer(endpoint);
-      endpoint.addRequiredClusterServers();
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      // See the equivalent comment in the videoStreamId variant above.
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(1),
-          audioStreamId: null,
-        }),
-      ).rejects.toThrow('is not present in streamUsagePriorities');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should reject solicitOffer with an unsupported streamUsage when nothing is allocated (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      await expect(
-        device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.Analysis,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreams: [0],
-        }),
-      ).rejects.toThrow('stream usage 2 is not present in streamUsagePriorities');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should accept solicitOffer with a supported non-default streamUsage (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      await expect(
-        device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-          streamUsage: StreamUsage.Recording,
-          originatingEndpointId: EndpointNumber(1),
-          videoStreams: [0],
-        }),
-      ).resolves.toBeUndefined();
-      clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should reject provideOffer with SmartThings-shape explicit stream ids when nothing is allocated (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Provide NonNull Empty', 'WEBRTC-STRICT-PROVIDE-NONNULL-EMPTY');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      // Deallocate the self-allocated defaults (see MatterbridgeCameraAvStreamManagementServer#initialize) so this
-      // endpoint is genuinely empty, matching the scenario this test targets.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'audioStreamDeallocate', { audioStreamId: 0 });
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'snapshotStreamDeallocate', { snapshotStreamId: 0 });
-
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', {
-          webRtcSessionId: null,
-          sdp: 'v=0 o=- offer',
-          streamUsage: StreamUsage.LiveView,
-          originatingEndpointId: EndpointNumber(0),
-          videoStreamId: 0,
-          audioStreamId: 0,
-        }),
-      ).rejects.toThrow('no video stream is allocated (AllocatedVideoStreams is empty)');
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
-  });
-
-  it('should default to LiveView stream usage for provideOffer when streamUsage is omitted (MATTERBRIDGE_STRICT_WEBRTCTRANSPORT=1)', async () => {
-    const originalStrict = process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-    process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = '1';
-    try {
-      const endpoint = new Camera('WebRtc Strict Provide Default Usage', 'WEBRTC-STRICT-PROVIDE-DEFAULT-USAGE');
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-
-      // Deallocate the self-allocated default video stream (see MatterbridgeCameraAvStreamManagementServer#initialize)
-      // so this maxConcurrentEncoders=1 device has room for the explicit allocation below.
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamDeallocate', { videoStreamId: 0 });
-
-      await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+    // With no CameraAvStreamManagement cluster bound, streamUsagePriorities defaults to empty, so the
+    // #validateStreamUsage check (which runs before stream-id resolution/validation) rejects first.
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
         streamUsage: StreamUsage.LiveView,
-        videoCodec: CameraAvStreamManagement.VideoCodec.H264,
-        minFrameRate: 15,
-        maxFrameRate: 30,
-        minResolution: { width: 640, height: 480 },
-        maxResolution: { width: 1920, height: 1080 },
-        minBitRate: 1_000_000,
-        maxBitRate: 2_000_000,
-        keyFrameInterval: 4000,
-      });
-      const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
+        originatingEndpointId: EndpointNumber(1),
+        videoStreamId: null,
+      }),
+    ).rejects.toThrow('is not present in streamUsagePriorities');
+  });
 
-      await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', {
-          webRtcSessionId: null,
-          sdp: 'v=0 o=- offer',
-          originatingEndpointId: EndpointNumber(0),
-          videoStreamId: null,
-        }),
-      ).resolves.toBeUndefined();
+  it('should reject solicitOffer with a null audioStreamId when the endpoint has no CameraAvStreamManagement cluster', async () => {
+    const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcNoAvsmAudio' });
+    createDefaultWebRtcTransportProviderClusterServer(endpoint);
+    endpoint.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
 
-      clearExpectedWarnings(
-        'No injectable video codec available on negotiated transceivers',
-        'Cannot inject video stream: missing dependency ffmpeg',
-        'ffmpeg could not be resolved on this host',
-      );
-      const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
-      expect(currentSessions[0].videoStreams).toEqual([videoStreamId]);
-      expect(currentSessions[0].streamUsage).toBe(StreamUsage.LiveView);
-    } finally {
-      if (originalStrict === undefined) delete process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT;
-      else process.env.MATTERBRIDGE_STRICT_WEBRTCTRANSPORT = originalStrict;
-    }
+    // See the equivalent comment in the videoStreamId variant above.
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(1),
+        audioStreamId: null,
+      }),
+    ).rejects.toThrow('is not present in streamUsagePriorities');
+  });
+
+  it('should reject solicitOffer with an unsupported streamUsage', async () => {
+    await expect(
+      device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.Analysis,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreams: [0],
+      }),
+    ).rejects.toThrow('stream usage 2 is not present in streamUsagePriorities');
+  });
+
+  it('should accept solicitOffer with a supported non-default streamUsage', async () => {
+    await expect(
+      device.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+        streamUsage: StreamUsage.Recording,
+        originatingEndpointId: EndpointNumber(1),
+        videoStreams: [0],
+      }),
+    ).resolves.toBeUndefined();
+    clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
+  });
+
+  it('should reject provideOffer with explicit non-null stream ids when nothing is allocated', async () => {
+    const endpoint = new Camera('WebRtc Provide NonNull Empty', 'WEBRTC-PROVIDE-NONNULL-EMPTY');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', {
+        webRtcSessionId: null,
+        sdp: 'v=0 o=- offer',
+        streamUsage: StreamUsage.LiveView,
+        originatingEndpointId: EndpointNumber(0),
+        videoStreamId: 0,
+        audioStreamId: 0,
+      }),
+    ).rejects.toThrow('no video stream is allocated (AllocatedVideoStreams is empty)');
+  });
+
+  it('should default to LiveView stream usage for provideOffer when streamUsage is omitted', async () => {
+    const endpoint = new Camera('WebRtc Provide Default Usage', 'WEBRTC-PROVIDE-DEFAULT-USAGE');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+
+    await endpoint.invokeBehaviorCommand(CameraAvStreamManagement, 'videoStreamAllocate', {
+      streamUsage: StreamUsage.LiveView,
+      videoCodec: CameraAvStreamManagement.VideoCodec.H264,
+      minFrameRate: 15,
+      maxFrameRate: 30,
+      minResolution: { width: 640, height: 480 },
+      maxResolution: { width: 1920, height: 1080 },
+      minBitRate: 1_000_000,
+      maxBitRate: 2_000_000,
+      keyFrameInterval: 4000,
+    });
+    const [{ videoStreamId }] = endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams') ?? [];
+
+    await expect(
+      endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', {
+        webRtcSessionId: null,
+        sdp: 'v=0 o=- offer',
+        originatingEndpointId: EndpointNumber(0),
+        videoStreamId: null,
+      }),
+    ).resolves.toBeUndefined();
+
+    clearExpectedWarnings(
+      'No injectable video codec available on negotiated transceivers',
+      'Cannot inject video stream: missing dependency ffmpeg',
+      'ffmpeg could not be resolved on this host',
+    );
+    const currentSessions = endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions') ?? [];
+    expect(currentSessions[0].videoStreams).toEqual([videoStreamId]);
+    expect(currentSessions[0].streamUsage).toBe(StreamUsage.LiveView);
   });
 
   it('should not touch a real peer connection for a session restored from persisted state without one', async () => {
@@ -1552,7 +1611,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     await endpoint.setAttribute(WebRtcTransportProvider, 'currentSessions', [
       {
         id: 0,
-        peerNodeId: NodeId(0),
+        peerNodeId: NodeId(100), // The peer used by invokeBehaviorCommand
         peerEndpointId: EndpointNumber(1),
         streamUsage: StreamUsage.LiveView,
         metadataEnabled: false,
@@ -1574,12 +1633,50 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('should reject commands for a session of another fabric or another node with NotFound', async () => {
+    const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcForeignSession' });
+    createDefaultWebRtcTransportProviderClusterServer(endpoint);
+    endpoint.addRequiredClusterServers();
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    // invokeBehaviorCommand calls as node 100 on fabric 1: each session differs from the caller by one of the two only.
+    const session = { peerEndpointId: EndpointNumber(1), streamUsage: StreamUsage.LiveView, metadataEnabled: false, videoStreams: [0], audioStreams: undefined };
+    await endpoint.setAttribute(WebRtcTransportProvider, 'currentSessions', [
+      { ...session, id: 0, peerNodeId: NodeId(100), fabricIndex: FabricIndex(2) },
+      { ...session, id: 1, peerNodeId: NodeId(1), fabricIndex: FabricIndex(1) },
+    ]);
+
+    for (const webRtcSessionId of [0, 1]) {
+      await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', { webRtcSessionId, sdp: 'v=0 o=- offer' })).rejects.toMatchObject({
+        code: Status.NotFound,
+      });
+      await expect(endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideAnswer', { webRtcSessionId, sdp: 'v=0 o=- answer' })).rejects.toMatchObject({
+        code: Status.NotFound,
+      });
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideIceCandidates', {
+          webRtcSessionId,
+          iceCandidates: [{ candidate: 'candidate:1 1 UDP 1 127.0.0.1 1 typ host', sdpMid: null, sdpmLineIndex: 0 }],
+        }),
+      ).rejects.toMatchObject({ code: Status.NotFound });
+      await expect(
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
+      ).rejects.toMatchObject({ code: Status.NotFound });
+    }
+    expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')?.map(({ id }) => id)).toEqual([0, 1]);
+  });
+
   describe('self-closed sessions', () => {
     type Hooks = { hooks: WeriftSessionHooks };
 
     async function solicitPeer(endpoint: Camera): Promise<{ webRtcSessionId: number; webRtcPeer: WeriftWebRtcSession }> {
+      await allocateStreams(endpoint);
       await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+          streamUsage: StreamUsage.LiveView,
+          originatingEndpointId: EndpointNumber(1),
+          videoStreams: [0],
+          audioStreams: [0],
+        }),
       ).resolves.toBeUndefined();
       clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
       const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
@@ -1595,7 +1692,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(1);
       const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
       if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
-      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 25;
 
       (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
 
@@ -1624,7 +1721,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       const [dtlsTransport] = webRtcPeer.peerConnection.dtlsTransports;
       if (!dtlsTransport) throw new Error('no DTLS transport negotiated');
       const onSelfClose = vi.spyOn((webRtcPeer as unknown as Hooks).hooks, 'onSelfClose');
-      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 50;
+      (webRtcPeer as unknown as Hooks).hooks.dtlsCloseGraceMs = 25;
 
       // The controller closes its connection, then sends EndSession, as a controller that hangs up properly does.
       (dtlsTransport as unknown as { setState(state: string): void }).setState('closed');
@@ -1635,7 +1732,7 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
       // Past the grace period: the cancelled notification never fires, so the session is not released a second time.
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 75));
       expect(onSelfClose).not.toHaveBeenCalled();
       expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining(`released self-closed webRTC session ${webRtcSessionId}`));
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
@@ -1649,7 +1746,12 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       try {
         const second = await endpoint.act(async (agent) => {
           const provider = agent.get(MatterbridgeWebRtcTransportProviderServer);
-          const offer = await provider.solicitOffer({ streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) });
+          const offer = await provider.solicitOffer({
+            streamUsage: StreamUsage.LiveView,
+            originatingEndpointId: EndpointNumber(1),
+            videoStreams: [0],
+            audioStreams: [0],
+          });
           // Both behavior locks are still held until this actor returns.
           (webRtcPeer.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
           expect(internal?.sessions.get(webRtcSessionId)).toBe(webRtcPeer);
@@ -1674,33 +1776,13 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
       (first.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
       if (action === 'shutdown') await closeWebRtcSessions(endpoint);
       else {
-        await endpoint.act(async (agent) =>
-          agent.get(MatterbridgeWebRtcTransportProviderServer).endSession({ webRtcSessionId: secondId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup }),
-        );
+        await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'endSession', { webRtcSessionId: secondId, reason: WebRtcTransportDefinitions.WebRtcEndReason.UserHangup });
       }
 
       expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]);
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')?.[0].referenceCount).toBe(0);
       expect(endpoint.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')?.[0].referenceCount).toBe(0);
       const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
-      expect(internal?.sessions.size).toBe(0);
-    });
-
-    it('should release a self-closed session on a provider without stream management', async () => {
-      const endpoint = new MatterbridgeEndpoint([bridgedNode], { id: 'WebRtcSelfCloseProviderOnly' });
-      createDefaultWebRtcTransportProviderClusterServer(endpoint);
-      endpoint.addRequiredClusterServers();
-      expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
-      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
-        streamUsage: StreamUsage.LiveView,
-        originatingEndpointId: EndpointNumber(1),
-        audioStreams: [0],
-      });
-      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
-      const peer = internal?.sessions.get(0);
-      if (!peer) throw new Error('no werift session was created');
-      (peer.peerConnection.dtlsTransports[0] as unknown as { setState(state: string): void }).setState('failed');
-      await vi.waitFor(() => expect(endpoint.getAttribute(WebRtcTransportProvider, 'currentSessions')).toEqual([]));
       expect(internal?.sessions.size).toBe(0);
     });
 
@@ -1778,10 +1860,71 @@ describe('MatterbridgeWebRtcTransportProviderServer', () => {
     });
   });
 
+  it('should use the ICE servers and the ICE transport policy of solicitOffer and provideOffer', async () => {
+    const endpoint = new Camera('WebRtc Ice Servers', 'WEBRTC-ICE-SERVERS');
+    expect(await addBridgedDevice(aggregator, endpoint)).toBeTruthy();
+    await allocateStreams(endpoint);
+    const peer = new ClientNode({ owner: server, id: 'ice-requestor' });
+    peer.construction.start();
+    await peer.construction;
+    const requestor = peer.endpoints.require(1);
+    const commands = { offer: vi.fn(), answer: vi.fn(), iceCandidates: vi.fn(), end: vi.fn() };
+    Object.assign(requestor.commands, { [WebRtcTransportRequestorClient.id]: commands });
+    const lookup = vi.spyOn(server.peers, 'forAddress').mockResolvedValue(peer);
+    const realSetTimeout = globalThis.setTimeout;
+    const deferred: Array<() => void> = [];
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+      if (delay === 250 && typeof callback === 'function') {
+        deferred.push(() => callback(...args));
+        return { unref: () => {} } as unknown as ReturnType<typeof setTimeout>;
+      }
+      return realSetTimeout(callback, delay, ...args);
+    }) as typeof setTimeout);
+    // Without a credential the TURN server is skipped, so nothing is contacted.
+    const fields = { audioStreams: [0], iceServers: [{ urls: ['turn:127.0.0.1:9'], username: 'user' }], iceTransportPolicy: 'relay' };
+    try {
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { ...fields, streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) });
+      await endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'provideOffer', {
+        ...fields,
+        webRtcSessionId: null,
+        originatingEndpointId: EndpointNumber(1),
+        sdp: 'v=0 o=- offer',
+      });
+      const internal = await internalFor<MatterbridgeWebRtcTransportProviderServer.Internal>(endpoint, 'webRtcTransportProvider');
+      const sessionsList = [...(internal?.sessions.values() ?? [])];
+      const configurations = sessionsList.map((session) => session.peerConnection.getConfiguration());
+      expect(configurations).toHaveLength(2);
+      for (const configuration of configurations)
+        expect(configuration).toMatchObject({ iceServers: [{ urls: ['turn:127.0.0.1:9'], username: 'user' }], iceTransportPolicy: 'relay' });
+      for (const run of deferred.splice(0)) run();
+      await vi.waitFor(() => {
+        expect(commands.offer).toHaveBeenCalledTimes(1);
+        expect(commands.answer).toHaveBeenCalledTimes(1);
+      });
+      expect(commands.offer).toHaveBeenCalledWith({
+        webRtcSessionId: 0,
+        sdp: sessionsList[0].peerConnection.localDescription?.sdp,
+        iceServers: fields.iceServers,
+        iceTransportPolicy: fields.iceTransportPolicy,
+      });
+    } finally {
+      setTimeoutSpy.mockRestore();
+      lookup.mockRestore();
+      await peer.close();
+      await closeWebRtcSessions(endpoint);
+    }
+  });
+
   describe('closeWebRtcSessions', () => {
     async function solicitSession(endpoint: MatterbridgeEndpoint): Promise<void> {
+      await allocateStreams(endpoint);
       await expect(
-        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', { streamUsage: StreamUsage.LiveView, originatingEndpointId: EndpointNumber(1) }),
+        endpoint.invokeBehaviorCommand(WebRtcTransportProvider, 'solicitOffer', {
+          streamUsage: StreamUsage.LiveView,
+          originatingEndpointId: EndpointNumber(1),
+          videoStreams: [0],
+          audioStreams: [0],
+        }),
       ).resolves.toBeUndefined();
       clearExpectedWarnings('No injectable video codec available on negotiated transceivers');
     }

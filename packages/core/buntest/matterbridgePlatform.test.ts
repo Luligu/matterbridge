@@ -1302,11 +1302,12 @@ describe('Matterbridge platform', () => {
     const closeRenaming = (message: any): boolean => message?.type === 'frontend_closesnackbarmessage' && message?.params?.message === 'Renaming the device...';
 
     try {
-      // Unknown device and empty name are acknowledged but not stored
+      // Unknown devices and invalid names are acknowledged but not stored
       for (const params of [
         { pluginName: platform.name, serialNumber: 'RENAME-001', uniqueId: 'wrongUniqueId', label: 'Wrong device' },
         { pluginName: platform.name, serialNumber: 'RENAME-001', uniqueId: 'renameUniqueId', label: '' },
         { pluginName: platform.name, serialNumber: 'RENAME-001', uniqueId: 'renameUniqueId', label: 'x'.repeat(33) },
+        { pluginName: platform.name, serialNumber: 'RENAME-001', uniqueId: 'renameUniqueId', label: '거실 화장실 온습도 센서' }, // 33 UTF-8 bytes
       ]) {
         const response = await matterbridgeServer.fetch({ type: 'platform_rename_device', src: 'matterbridge', dst: 'platform', params });
         expect(response.result.success).toBe(true);
@@ -1314,12 +1315,27 @@ describe('Matterbridge platform', () => {
       await flushAsync();
       expect(await storage.get<unknown[]>('nodeLabels', [])).toEqual([]);
       expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.WARN, `Rename device: no device found with serialNumber ${CYAN}RENAME-001${wr} and uniqueId ${CYAN}wrongUniqueId${wr}`);
-      const invalidNameWarning = `Rename device: the new name for device ${CYAN}Rename device${wr} must be 1 to 32 characters long`;
-      expect(loggerLogSpy.mock.calls.filter(([level, message]) => level === LogLevel.WARN && message === invalidNameWarning)).toHaveLength(2);
+      const invalidNameWarning = `Rename device: the new name for device ${CYAN}Rename device${wr} must be 1 to 32 UTF-8 bytes long`;
+      expect(loggerLogSpy.mock.calls.filter(([level, message]) => level === LogLevel.WARN && message === invalidNameWarning)).toHaveLength(3);
       expect(snackbarSpy).toHaveBeenCalledWith('Device RENAME-001 not found', 5, 'warning');
-      expect(snackbarSpy).toHaveBeenCalledWith('The new name must be 1 to 32 characters long', 5, 'warning');
+      expect(snackbarSpy).toHaveBeenCalledWith('The controller name must be 1 to 32 UTF-8 bytes long', 5, 'warning');
       expect(requestSpy).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'frontend_restartrequired' }));
-      expect(requestSpy.mock.calls.filter(([message]) => closeRenaming(message))).toHaveLength(3);
+      expect(requestSpy.mock.calls.filter(([message]) => closeRenaming(message))).toHaveLength(4);
+      requestSpy.mockClear();
+
+      // A 32-byte name reaches Matter, but a failed write must not be saved or reported as successful
+      const write = vi.spyOn(device, 'setAttribute').mockResolvedValueOnce(false);
+      await matterbridgeServer.fetch({
+        type: 'platform_rename_device',
+        src: 'matterbridge',
+        dst: 'platform',
+        params: { pluginName: platform.name, serialNumber: 'RENAME-001', uniqueId: 'renameUniqueId', label: '😀'.repeat(8) },
+      });
+      await waitFor(() => requestSpy.mock.calls.some(([message]) => closeRenaming(message)));
+      write.mockRestore();
+      expect(snackbarSpy).toHaveBeenCalledWith('Failed to rename device Rename device', 5, 'error');
+      expect(requestSpy).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'frontend_restartrequired' }));
+      expect(await storage.get<unknown[]>('nodeLabels', [])).toEqual([]);
       requestSpy.mockClear();
 
       const response = await matterbridgeServer.fetch({
@@ -1352,7 +1368,11 @@ describe('Matterbridge platform', () => {
         setAttributeSpy.mockRestore();
       }
 
-      // A new platform for the same plugin loads the persisted node labels
+      // Ignore oversized labels saved by earlier versions
+      await storage.set('nodeLabels', [
+        { uniqueId: 'renameUniqueId', label: 'Renamed device' },
+        { uniqueId: 'legacy', label: '거실 화장실 온습도 센서' },
+      ]);
       // @ts-expect-error access private constructor
       const reloaded: MatterbridgePlatform = new MatterbridgePlatform(matterbridge, new AnsiLogger({ logName: 'Matterbridge platform reloaded' }), {
         name: platform.name,
@@ -1378,6 +1398,30 @@ describe('Matterbridge platform', () => {
       await waitFor(() => requestSpy.mock.calls.some(([message]) => closeRenaming(message)));
       expect(await storage.get<unknown[]>('nodeLabels', [])).toEqual([]);
       expect(restored.getAttribute(BridgedDeviceBasicInformation, 'nodeLabel')).toBe('Rename device');
+
+      // Renaming a device with a multibyte name over 32 UTF-8 bytes back to its truncated default removes the custom label
+      const multibyte = await registerDevice('거실 화장실 온습도 센서', 'RENAME-UTF8-001', 'renameUtf8UniqueId', 'RenameDeviceUtf8', 178);
+      requestSpy.mockClear();
+      await matterbridgeServer.fetch({
+        type: 'platform_rename_device',
+        src: 'matterbridge',
+        dst: 'platform',
+        params: { pluginName: platform.name, serialNumber: 'RENAME-UTF8-001', uniqueId: 'renameUtf8UniqueId', label: '거실 센서' },
+      });
+      await waitFor(() => requestSpy.mock.calls.some(([message]) => closeRenaming(message)));
+      expect(await storage.get<unknown[]>('nodeLabels', [])).toEqual([{ uniqueId: 'renameUtf8UniqueId', label: '거실 센서' }]);
+      expect(multibyte.getAttribute(BridgedDeviceBasicInformation, 'nodeLabel')).toBe('거실 센서');
+
+      requestSpy.mockClear();
+      await matterbridgeServer.fetch({
+        type: 'platform_rename_device',
+        src: 'matterbridge',
+        dst: 'platform',
+        params: { pluginName: platform.name, serialNumber: 'RENAME-UTF8-001', uniqueId: 'renameUtf8UniqueId', label: '거실 화장실 온습도 센' },
+      });
+      await waitFor(() => requestSpy.mock.calls.some(([message]) => closeRenaming(message)));
+      expect(await storage.get<unknown[]>('nodeLabels', [])).toEqual([]);
+      expect(multibyte.getAttribute(BridgedDeviceBasicInformation, 'nodeLabel')).toBe('거실 화장실 온습도 센');
     } finally {
       snackbarSpy.mockRestore();
       requestSpy.mockRestore();

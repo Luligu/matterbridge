@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Print the environment banner of a Fedora or CentOS Stream container.
+# Print the environment banner of a Fedora container.
 #
 # Usage inside a container:
 #   bash /scripts/info-fedora.sh

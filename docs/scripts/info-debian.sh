@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Print the environment banner of a Debian/Ubuntu container.
+# Print the environment banner of a Debian container.
 #
 # Usage inside a container:
 #   bash /scripts/info-debian.sh
