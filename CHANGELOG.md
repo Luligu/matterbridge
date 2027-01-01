@@ -35,6 +35,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Added
 
+- [thermostat]: Update `SetpointHoldExpiryTimestamp`, when a plugin enables it, on every change of `TemperatureSetpointHold` or `TemperatureSetpointHoldDuration`.
+
 ### Changed
 
 - [matterbridge]: Bump `marked` to v.18.4.5.
