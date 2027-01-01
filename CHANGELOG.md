@@ -29,6 +29,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 <a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a>
 
+---
+
 ## [3.11.10] - 2027-01-01
 
 ### Added
@@ -36,10 +38,18 @@ If you like this project and find it useful, please consider giving it a star on
 - [utils]: Add `isValidStringUtf8()` to check string length in UTF-8 bytes.
 - [chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.
 - [core]: Copy `ColorMode` to `EnhancedColorMode` on every `ColorMode` change, not only for the matter.js commands and at startup, keeping `EnhancedColorMode` 3 for the enhanced hue commands.
+- [demoDevices]: Add a Camera for each fixed resolution: `640x360` on endpoint 16012, `320x240` on 16013, `640x480` on 16014, `1280x720` on 16015, `1280x960` on 16016 and `1920x1080` on 16017.
+- [webrtc]: Use the client's `ICEServers` and `ICETransportPolicy` in `SolicitOffer` and `ProvideOffer`, waiting at most 3 seconds for the servers.
+- [webrtc]: Include the `ICEServers` and `ICETransportPolicy` of `SolicitOffer` in the `Offer` command.
 
 ### Changed
 
 - [camera]: Make rotation and flip controls opt-in with `imageControl` (default `false`) on Camera, VideoDoorbell and FloodlightCamera. Demo cameras 1601 and 16011 opt in.
+- [camera]: Make `Watermark` and `OnScreenDisplay` opt-in with `watermark` and `osd` (default `false`) on Camera, VideoDoorbell and FloodlightCamera, since Matterbridge does not draw the overlays. Demo camera 1601 opts in.
+- [camera]: Use a fixed `videoResolution` as the maximum on Camera, VideoDoorbell and FloodlightCamera: the camera advertises no larger size and follows a smaller allocated stream.
+- [camera]: Stop allocating default streams at startup: the controller allocates them, as Matter requires. Streams already saved are kept.
+- [webrtc]: Reject a `SolicitOffer` or `ProvideOffer` without stream fields or with streams that are not allocated, instead of selecting or allocating a stream.
+- [camera]: Remove the `MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT` and `MATTERBRIDGE_STRICT_WEBRTCTRANSPORT` environment variables: their behavior is now the only one.
 - [matterbridge]: Bump `marked` to v.18.4.4.
 - [matterbridge]: Bump `oxlint` to v.1.99.0.
 - [matterbridge]: Bump `oxfmt` to v.0.84.0.
@@ -49,6 +59,7 @@ If you like this project and find it useful, please consider giving it a star on
 - [thread]: Bump `@zip.js/zip.js` to v.2.29.0.
 - [agents]: Use `AGENTS.md` directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.
 - [docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.
+- [docs]: Update the camera guide for the stream allocation of the OHF Matter Server 1.6.2 dashboard.
 - [bun]: Enforce 100% line and function coverage in `bunfig.toml`.
 
 ### Fixed
@@ -56,6 +67,9 @@ If you like this project and find it useful, please consider giving it a star on
 - [core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.
 - [core]: Keep unselected media inactive when answering WebRTC offers.
 - [evse]: Report in `EnergyTransferStopped` the energy charged and discharged since the last `EnergyTransferStarted` (was always 0), measured from `SessionEnergyCharged` and `SessionEnergyDischarged`.
+- [core]: Apply remote ICE candidates with null `SDPMid` and `SDPMLineIndex` instead of dropping them.
+- [core]: Reject WebRTC commands for a session of another fabric or node with `NOT_FOUND`.
+- [webrtc]: Limit the video RTP packets to 1200 bytes, to avoid fragmentation and packet loss on mobile networks and TURN relays.
 - [core]: Truncate the Basic Information strings of bridged devices, virtual devices and server nodes to their UTF-8 byte length. Devices with a multibyte name (e.g. Korean) over 32 bytes were not added. Thanks dohun0310 (https://github.com/Luligu/matterbridge/pull/706).
 - [frontend]: Check the 32-byte UTF-8 limit for controller names in the frontend and backend. Thanks dohun0310 (https://github.com/Luligu/matterbridge/pull/706).
 

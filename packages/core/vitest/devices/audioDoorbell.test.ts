@@ -96,8 +96,7 @@ describe('AudioDoorbell', () => {
     expect(device.getAttribute(CameraAvStreamManagement, 'maxNetworkBandwidth')).toBe(128_000);
     expect(device.getAttribute(CameraAvStreamManagement, 'supportedStreamUsages')).toEqual([StreamUsage.LiveView]);
     expect(device.getAttribute(CameraAvStreamManagement, 'streamUsagePriorities')).toEqual([StreamUsage.LiveView]);
-    // A default audio stream is self-allocated on construction (see MatterbridgeCameraAvStreamManagementServer#initialize).
-    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toEqual([expect.objectContaining({ audioStreamId: 0, streamUsage: StreamUsage.LiveView })]);
+    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedAudioStreams')).toEqual([]);
     expect(device.getAttribute(CameraAvStreamManagement, 'microphoneCapabilities')).toEqual({
       maxNumberOfChannels: 1,
       supportedCodecs: [CameraAvStreamManagement.AudioCodec.Opus],
@@ -165,7 +164,7 @@ describe('AudioDoorbell', () => {
         'bridgedDeviceBasicInformation(0x39).vendorId(0x2)=65521',
         "bridgedDeviceBasicInformation(0x39).vendorName(0x1)='Matterbridge'",
         'cameraAvStreamManagement(0x551).acceptedCommandList(0xfff9)=[ 0, 2, 11 ]',
-        'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[ { audioStreamId: 0, streamUsage: 3, audioCodec: 0, channelCount: 1, sampleRate: 48000, bitRate: 32000, bitDepth: 16, referenceCount: 0 } ]',
+        'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[  ]',
         'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 6, 7, 11, 14, 16, 18, 21, 29, 30, 31, 32, 33, 39, 65528, 65529, 65531, 65532, 65533 ]',
         'cameraAvStreamManagement(0x551).clusterRevision(0xfffd)=2',
         'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: true, video: false, snapshot: false, privacy: false, speaker: false, imageControl: false, watermark: false, onScreenDisplay: false, localStorage: false, highDynamicRange: false, nightVision: false }',

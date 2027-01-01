@@ -68,6 +68,7 @@
   },
   "chat.permissions.default": "autoApprove", // Automatically approve permissions by default.
   "chat.agent.sandbox.enabled": "on", // Run agent commands in the sandbox.
+  "chat.agent.sandbox.network.allowNetwork": true, // Allow sandboxed commands to access the network.
   "chat.agent.sandbox.network.allowLocalNetwork": true, // Allow sandboxed commands to access the local network.
   "chat.tools.terminal.autoApprove": {
     // Denied: raw tool invocations must go through the npm scripts (AGENTS.md hard rule).

@@ -8,11 +8,12 @@ const NAME = 'WeriftSession';
 
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, vi } from 'bun:test';
 import { ChildProcess } from 'node:child_process';
+import { createSocket } from 'node:dgram';
 import { EventEmitter } from 'node:events';
 
 import { loggerDebugSpy, loggerErrorSpy, loggerInfoSpy, loggerWarnSpy, setupTest } from '@matterbridge/test-utils/buntest/setup';
 import { getFreePortRange } from '@matterbridge/utils/port';
-import { Candidate, CandidatePair, RTCRtpCodecParameters, StunProtocol, useH264, usePCMU } from 'werift';
+import { Candidate, CandidatePair, classes, Message, methods, parseMessage, RTCRtpCodecParameters, StunProtocol, useH264, usePCMU } from 'werift';
 import { navigator } from 'werift/nonstandard';
 
 import type { WeriftOfferOptions } from '../../src/behaviors/weriftSession.js';
@@ -177,6 +178,29 @@ async function withSession(options: WeriftOfferOptions, callback: (session: Inst
  */
 const valueOf = (args: string[], flag: string): string | undefined => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 
+/**
+ * Starts a local UDP STUN/TURN server.
+ *
+ * @param {boolean} answers - Whether it answers. A silent server only receives the requests.
+ * @returns {Promise<{ port: number; requests: () => number; close: () => void }>} The server port, its request counter and its close function.
+ */
+async function startIceServer(answers: boolean): Promise<{ port: number; requests: () => number; close: () => void }> {
+  const socket = createSocket('udp4');
+  let requests = 0;
+  socket.on('message', (data, remote) => {
+    requests++;
+    const request = parseMessage(data);
+    if (!answers || !request) return;
+    const response = new Message(request.messageMethod, classes.RESPONSE, request.transactionId).setAttribute('XOR-MAPPED-ADDRESS', ['203.0.113.1', 40_000]);
+    if (request.messageMethod === methods.ALLOCATE) response.setAttribute('XOR-RELAYED-ADDRESS', ['203.0.113.2', 50_000]).setAttribute('LIFETIME', 600);
+    socket.send(response.bytes, remote.port, remote.address);
+  });
+  await new Promise<void>((resolve) => {
+    socket.bind(0, '127.0.0.1', resolve);
+  });
+  return { port: socket.address().port, requests: () => requests, close: () => void socket.close() };
+}
+
 describe('WeriftWebRtcSession', () => {
   let options: WeriftOfferOptions;
 
@@ -188,6 +212,107 @@ describe('WeriftWebRtcSession', () => {
   afterEach(() => {
     hasFfmpeg.mockImplementation(realHasFfmpeg);
     runFfmpeg.mockReset();
+  });
+
+  describe('ICE servers of the client', () => {
+    const candidateTypes = (sdp: string): string[] => [...new Set([...sdp.matchAll(/a=candidate.* typ (\w+)/g)].map((match) => match[1]))].toSorted();
+    const audioOnly = (): WeriftOfferOptions => ({ ...options, offerVideo: false });
+
+    test('should use the requested STUN and TURN servers and never log their credentials', async () => {
+      const server = await startIceServer(true);
+      const session = new WeriftWebRtcSession(1, audioOnly());
+      try {
+        session.configureIce([{ urls: [`turn:127.0.0.1:${server.port}`, `stun:127.0.0.1:${server.port}`], username: 'secret-user', credential: 'secret-pass' }], 'all');
+        const sdp = await session.createAnswer(await remoteOffer('audio'));
+        expect(candidateTypes(sdp)).toEqual(['host', 'relay', 'srflx']);
+        expect(sdp).toContain('203.0.113.2 50000 typ relay');
+        expect(session.peerConnection.getConfiguration().iceUseDefaultStunServer).toBe(false);
+        expect(loggerDebugSpy).toHaveBeenCalledWith(`ICE configuration: servers=turn:127.0.0.1:${server.port}, stun:127.0.0.1:${server.port} policy=all`);
+        for (const spy of [loggerDebugSpy, loggerInfoSpy, loggerWarnSpy]) expect(JSON.stringify(spy.mock.calls)).not.toContain('secret-');
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should offer only relay candidates with the relay policy', async () => {
+      const server = await startIceServer(true);
+      const session = new WeriftWebRtcSession(1, audioOnly());
+      try {
+        session.configureIce([{ urls: [`stun:127.0.0.1:${server.port}`] }, { urls: [`turn:127.0.0.1:${server.port}`], username: 'user', credential: 'pass' }], 'relay');
+        expect(candidateTypes(await session.createOffer())).toEqual(['relay']);
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should not let a silent server delay the local description beyond the gathering timeout', async () => {
+      const server = await startIceServer(false);
+      const session = new WeriftWebRtcSession(1, audioOnly(), { iceGatheringTimeoutMs: 100 });
+      try {
+        session.configureIce([{ urls: [`turn:127.0.0.1:${server.port}`], username: 'user', credential: 'pass' }]);
+        const start = Date.now();
+        const sdp = await session.createOffer();
+        // werift alone waits more than 6 seconds for a silent TURN server.
+        expect(Date.now() - start).toBeLessThan(3_000);
+        expect(server.requests()).toBeGreaterThan(0);
+        expect(candidateTypes(sdp)).toEqual(['host']);
+        expect(loggerInfoSpy).toHaveBeenCalledWith('Not all the requested ICE servers answered within 100ms: continuing with the candidates gathered so far');
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should stop waiting for the servers when the session closes', async () => {
+      const server = await startIceServer(false);
+      const session = new WeriftWebRtcSession(1, audioOnly(), { iceGatheringTimeoutMs: 60_000 });
+      try {
+        session.configureIce([{ urls: [`turn:127.0.0.1:${server.port}`], username: 'user', credential: 'pass' }]);
+        const offer = session.createOffer();
+        while (server.requests() === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+        await session.close();
+        expect(await offer).toContain('m=audio');
+      } finally {
+        await session.close();
+        server.close();
+      }
+    });
+
+    test('should not wait for the servers when nothing is gathering', async () => {
+      const session = new WeriftWebRtcSession(1, { ...options, offerVideo: false, offerAudio: false }, { iceGatheringTimeoutMs: 500 });
+      try {
+        session.configureIce([{ urls: ['turn:127.0.0.1:9'], username: 'user', credential: 'pass' }]);
+        await session.createOffer();
+        // Without media there is no ICE transport, so the gathering never starts.
+        expect(session.peerConnection.iceGatheringState).toBe('new');
+        expect(loggerInfoSpy).not.toHaveBeenCalledWith(expect.stringContaining('ICE servers answered within 500ms'));
+      } finally {
+        await session.close();
+      }
+    });
+
+    test('should keep the default configuration without servers and ignore an unknown policy', async () => {
+      const session = new WeriftWebRtcSession(1, audioOnly());
+      try {
+        const before = session.peerConnection.getConfiguration();
+        session.configureIce();
+        session.configureIce([], 'none');
+        const { iceServers, iceTransportPolicy, iceGatheringCompletion } = session.peerConnection.getConfiguration();
+        expect({ iceServers, iceTransportPolicy, iceGatheringCompletion }).toEqual({
+          iceServers: before.iceServers,
+          iceTransportPolicy: 'all',
+          iceGatheringCompletion: 'blocking',
+        });
+        expect(loggerWarnSpy).toHaveBeenCalledWith("Ignoring unknown ICE transport policy 'none' (supported: all, relay)");
+        // Without servers the relay policy leaves no candidate.
+        session.configureIce(undefined, 'relay');
+        expect(candidateTypes(await session.createOffer())).toEqual([]);
+      } finally {
+        await session.close();
+      }
+    });
   });
 
   test('should log the selected ICE route only after a pair is nominated', async () => {
@@ -314,6 +439,8 @@ describe('WeriftWebRtcSession', () => {
       expect(args.join(' ')).toContain('testsrc');
       expect(args).toContain('-an');
       expect(args).not.toContain('libopus');
+      // Larger packets get fragmented by the SRTP and TURN overhead and are lost on mobile networks.
+      expect(args.at(-1)).toMatch(/^rtp:\/\/127\.0\.0\.1:\d+\?pkt_size=1200$/);
     });
   });
 
@@ -325,6 +452,130 @@ describe('WeriftWebRtcSession', () => {
     await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', null, 0)).resolves.toBeUndefined();
     await expect(session.addIceCandidate('candidate:1 1 UDP 1 127.0.0.1 1 typ host', '0', null)).resolves.toBeUndefined();
     await session.close();
+  });
+
+  describe('remote ICE candidates without sdpMid and sdpMLineIndex', () => {
+    const candidate = 'candidate:9 1 UDP 1 127.0.0.1 9 typ host';
+    const mediaOptions: WeriftOfferOptions = { offerVideo: true, offerAudio: true, videoSource: 'none', audioSource: 'none' };
+
+    /**
+     * Creates a session that has answered a remote offer with an audio (0) and a video (1) section, still trickling.
+     *
+     * @param {boolean} bundled - Whether the two sections share a transport.
+     * @param {(sdp: string) => string} [edit] - Changes the offer before it is answered.
+     * @returns {Promise<InstanceType<typeof WeriftWebRtcSession>>} The session.
+     */
+    async function answeredSession(bundled: boolean, edit: (sdp: string) => string = (sdp) => sdp): Promise<InstanceType<typeof WeriftWebRtcSession>> {
+      const remote = new FastRTCPeerConnection({ bundlePolicy: bundled ? 'max-compat' : 'disable' });
+      remote.addTransceiver('audio', { direction: 'recvonly' });
+      remote.addTransceiver('video', { direction: 'recvonly' });
+      const offer = await remote.createOffer();
+      await remote.setLocalDescription(offer);
+      const sdp = (remote.localDescription?.sdp ?? offer.sdp).replaceAll('a=end-of-candidates\r\n', '');
+      await remote.close();
+      const session = new WeriftWebRtcSession(1, mediaOptions);
+      await session.createAnswer(edit(sdp));
+      return session;
+    }
+
+    /**
+     * Returns the indexes of the remote media sections holding the test candidate.
+     *
+     * @param {InstanceType<typeof WeriftWebRtcSession>} session - The session.
+     * @returns {number[]} The media section indexes.
+     */
+    function sectionsWithCandidate(session: InstanceType<typeof WeriftWebRtcSession>): number[] {
+      const sections = (session.peerConnection.remoteDescription?.sdp ?? '').split(/^m=/m).slice(1);
+      return sections.flatMap((section, index) => (/a=candidate:9 1 udp 1 127\.0\.0\.1 9 typ host/i.test(section) ? [index] : []));
+    }
+
+    /**
+     * Gives the video section its own ICE ufrag.
+     *
+     * @param {string} sdp - The offer.
+     * @returns {string} The changed offer.
+     */
+    function withVideoUfrag(sdp: string): string {
+      const video = sdp.indexOf('m=video');
+      return sdp.slice(0, video) + sdp.slice(video).replace(/a=ice-ufrag:\S+/, 'a=ice-ufrag:vvvv');
+    }
+
+    test('should offer the candidate once when the sections are bundled', async () => {
+      const session = await answeredSession(true);
+      const addIceCandidateSpy = spyOn(session.peerConnection, 'addIceCandidate');
+      await session.addIceCandidate(candidate, null, null);
+      expect(addIceCandidateSpy).toHaveBeenCalledTimes(1);
+      expect(sectionsWithCandidate(session)).toEqual([0]);
+
+      // End of candidates is not bound to a media section.
+      await session.addIceCandidate('', null, null);
+      expect(addIceCandidateSpy).toHaveBeenLastCalledWith({ candidate: '', sdpMid: undefined, sdpMLineIndex: undefined });
+      await session.close();
+    });
+
+    test('should offer the candidate to every section when they are not bundled', async () => {
+      const session = await answeredSession(false);
+      await session.addIceCandidate(candidate, null, null);
+      expect(sectionsWithCandidate(session)).toEqual([0, 1]);
+      await session.close();
+    });
+
+    test('should skip a rejected first section', async () => {
+      const session = await answeredSession(true, (sdp) => sdp.replace(/m=audio \d+/, 'm=audio 0').replace('a=group:BUNDLE 0 1', 'a=group:BUNDLE 1'));
+      await session.addIceCandidate(candidate, null, null);
+      expect(sectionsWithCandidate(session)).toEqual([1]);
+      await session.close();
+    });
+
+    test('should offer a candidate with a ufrag only to the matching section', async () => {
+      const session = await answeredSession(false, withVideoUfrag);
+      await session.addIceCandidate(`${candidate} ufrag vvvv`, null, null);
+      expect(sectionsWithCandidate(session)).toEqual([1]);
+      await session.close();
+    });
+
+    test('should reject a candidate that no section accepts', async () => {
+      const session = await answeredSession(false, withVideoUfrag);
+      await expect(session.addIceCandidate(`${candidate} ufrag other`, null, null)).rejects.toThrow('No media section accepted the ICE candidate: No media section matched');
+      await session.close();
+
+      const rejected = await answeredSession(false, (sdp) => sdp.replaceAll(/m=(audio|video) \d+/g, 'm=$1 0'));
+      await expect(rejected.addIceCandidate(candidate, null, null)).rejects.toThrow('No media section accepted the ICE candidate: no ICE transport');
+      await rejected.close();
+    });
+
+    test('should hold candidates until the answer is applied', async () => {
+      const session = new WeriftWebRtcSession(1, mediaOptions);
+      const answerSdp = (await remoteAnswer(await session.createOffer())).replaceAll('a=end-of-candidates\r\n', '');
+      const addIceCandidateSpy = spyOn(session.peerConnection, 'addIceCandidate');
+      loggerWarnSpy.mockClear();
+      await session.addIceCandidate(candidate, null, null);
+      await session.addIceCandidate(candidate, 'unknown', null);
+      await session.addIceCandidate('', null, null);
+      expect(addIceCandidateSpy).not.toHaveBeenCalled();
+
+      // A held candidate that cannot be applied does not fail the answer.
+      await session.applyAnswer(answerSdp);
+      expect(session.peerConnection.signalingState).toBe('stable');
+      expect(sectionsWithCandidate(session)).toContain(0);
+      expect(loggerWarnSpy).toHaveBeenCalledTimes(1);
+      expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to apply a held ICE candidate'));
+      expect(addIceCandidateSpy).toHaveBeenLastCalledWith({ candidate: '', sdpMid: undefined, sdpMLineIndex: undefined });
+      await session.close();
+    });
+
+    test('should stop applying held candidates if the session closes mid-replay', async () => {
+      const session = new WeriftWebRtcSession(1, mediaOptions);
+      const answerSdp = (await remoteAnswer(await session.createOffer())).replaceAll('a=end-of-candidates\r\n', '');
+      await session.addIceCandidate(candidate, null, null);
+      await session.addIceCandidate('', null, null);
+      const addIceCandidateSpy = spyOn(session.peerConnection, 'addIceCandidate').mockImplementationOnce(async () => {
+        await session.close();
+      });
+
+      await session.applyAnswer(answerSdp);
+      expect(addIceCandidateSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   test('should log ICE and DTLS transport states when the diagnostics interval elapses', async () => {

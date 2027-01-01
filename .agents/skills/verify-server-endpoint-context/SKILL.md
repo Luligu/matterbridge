@@ -1,6 +1,6 @@
 ---
 name: verify-server-endpoint-context
-description: Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates. v.1.1.7
+description: Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates. v.1.1.8
 ---
 
 # Verify server message endpoint context, endpoint type narrowing, plugin forwarding order, command observable emission, and Matter 1.6.1 comments on validation and state updates
@@ -100,16 +100,17 @@ Matter specification comments:
 - Verify every validation branch or guard and every state update that enforces Matter behavior has an immediately preceding single-line comment in this form:
 
   ```typescript
-  // Matter 1.6.1 § <paragraph>: <short description of the normative rule enforced by this code>.
+  // Matter 1.6.1 <spec> § <paragraph>: <short description of the normative rule enforced by this code>.
   ```
 
+- Follow the citation format of [STYLEGUIDE.md](../../../STYLEGUIDE.md) § 15: `<spec>` is one of `Core`, `Application Cluster`, `Device Library` or `Standard Namespaces`, and further sections of the same spec are added with another `§`. State the rule in your own words without upper case SHALL, MUST or SHOULD; when the exact wording matters, quote it verbatim in double quotes after the colon and cut with `...`.
 - Use the applicable paragraph from the authoritative Matter 1.6.1 specifications under [~/GitHub/Matter/1.6.1/specs](../../../../Matter/1.6.1/specs). Do not guess a paragraph number or copy a reference from unrelated code.
 - Read only the Markdown specifications (`Matter-1.6.1-*-Specification.md`, mainly `Matter-1.6.1-Application-Cluster-Specification.md`). Never open the `.html`, `.pdf` or `_files` copies. Locate a section with `grep -n` on its heading, for example `grep -n '^#\+ 1\.5\.7\.4\.3\. ' ~/GitHub/Matter/1.6.1/specs/Matter-1.6.1-Application-Cluster-Specification.md` or `grep -n '^#\+ .*Effect on Receipt' ...`, then read only the lines of that section instead of the whole file.
 - Keep each comment concise and specific to the validation or state update immediately below it. State the observable requirement, including the required status code for validation failures when the specification defines one.
 - Add separate comments when adjacent state assignments enforce different normative requirements. Do not use one generic comment to cover multiple assignments with distinct effects.
 - Place validation and state-update comments both where the rule is implemented and immediately before each call to a helper that performs the validation or state update. At each call site, use the paragraph for that specific command rather than a combined reference covering other callers.
-- Accept a combined paragraph reference only when the same validation or state update implements the same rule for multiple commands, for example `§ 1.8.7.1.2 and § 1.8.7.2.2`.
-- Do not accept method-level JSDoc, a distant block comment, a bare paragraph number, a comment without `Matter 1.6.1`, or a comment that describes implementation mechanics without explaining the specification rule.
+- Accept a combined paragraph reference only when the same validation or state update implements the same rule for multiple commands, for example `§ 1.8.7.1.2, § 1.8.7.2.2`.
+- Do not accept method-level JSDoc, a distant block comment, a bare paragraph number, a comment without `Matter 1.6.1` and the spec name, or a comment that describes implementation mechanics without explaining the specification rule.
 - Report a missing, misplaced, inaccurate, or incomplete specification comment as a Matter specification comment violation.
 
 Compliant example from [onOffServer.ts](../../../packages/core/src/behaviors/onOffServer.ts), showing the narrowed endpoint, the forwarding order and the trailing emission:
@@ -133,7 +134,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
       context: this.context,
     });
     device.log.debug(`MatterbridgeOnOffServer: offWithEffect called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
-    // Matter 1.6.1 § 1.5.7.4.3: On receipt of OffWithEffect, when GlobalSceneControl is TRUE the server SHALL store its settings in the global scene, set GlobalSceneControl to FALSE, set OnOff to FALSE and OnTime to 0; otherwise it SHALL only set OnOff to FALSE.
+    // Matter 1.6.1 Application Cluster § 1.5.7.4.3: "If the GlobalSceneControl attribute is equal to TRUE, the server SHALL store its settings in its global scene then set the GlobalSceneControl attribute to FALSE, then set the OnOff attribute to FALSE and if the OnTime attribute is supported set the OnTime attribute to 0." "If the GlobalSceneControl attribute is equal to FALSE, the server SHALL only set the OnOff attribute to FALSE."
     await super.offWithEffect(request);
     this.endpoint.emitCommand(OnOff, 'offWithEffect', request, this.context);
   }
@@ -143,7 +144,7 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
 Compliant validation and state update shape, adapted from [booleanStateConfigurationServer.ts](../../../packages/core/src/behaviors/booleanStateConfigurationServer.ts):
 
 ```typescript
-// Matter 1.6.1 § 1.8.7.1.2 and § 1.8.7.2.2: Reject the command with CONSTRAINT_ERROR if any requested alarm mode is unsupported.
+// Matter 1.6.1 Application Cluster § 1.8.7.1.2, § 1.8.7.2.2: Reject the command with CONSTRAINT_ERROR if any requested alarm mode is unsupported.
 if ([Boolean(alarms.visual && !this.state.alarmsSupported.visual), Boolean(alarms.audible && !this.state.alarmsSupported.audible)].some(Boolean)) {
   throw new StatusResponseError(
     `MatterbridgeBooleanStateConfigurationServer: requested alarm mode is not supported (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -164,11 +165,11 @@ override async suppressAlarm(request: BooleanStateConfiguration.SuppressAlarmReq
     endpoint: this.endpoint,
     context: this.context,
   });
-  // Matter 1.6.1 § 1.8.7.1.2: Reject the command with CONSTRAINT_ERROR if any requested alarm mode is unsupported.
+  // Matter 1.6.1 Application Cluster § 1.8.7.1.2: Reject the command with CONSTRAINT_ERROR if any requested alarm mode is unsupported.
   this.#assertAlarmModesSupported(request.alarmsToSuppress);
-  // Matter 1.6.1 § 1.8.7.1.2: Reject suppression with INVALID_IN_STATE if a requested alarm mode is inactive or disabled.
+  // Matter 1.6.1 Application Cluster § 1.8.7.1.2: Reject suppression with INVALID_IN_STATE if a requested alarm mode is inactive or disabled.
   this.#assertSuppressAlarmAllowed(request.alarmsToSuppress);
-  // Matter 1.6.1 § 1.8.7.1.2: Set each valid requested mode in AlarmsSuppressed while preserving modes already suppressed.
+  // Matter 1.6.1 Application Cluster § 1.8.7.1.2: Set each valid requested mode in AlarmsSuppressed while preserving modes already suppressed.
   this.state.alarmsSuppressed = this.#mergeAlarmsSuppressed(request.alarmsToSuppress);
   this.endpoint.emitCommand(BooleanStateConfiguration, 'suppressAlarm', request, this.context);
 }

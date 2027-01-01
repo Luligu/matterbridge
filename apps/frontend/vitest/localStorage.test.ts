@@ -1,3 +1,9 @@
+/**
+ * @file apps/frontend/vitest/localStorage.test.ts
+ * @description This file contains the tests for the frontend local storage utilities.
+ * @author Luca Liguori
+ */
+
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { LOCAL_STORAGE_PREFIX, LOCAL_STORAGE_TABLE_KEYS, MbfLsk, resetLocalStorage } from '../src/utils/localStorage';

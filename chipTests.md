@@ -636,8 +636,8 @@ attributes of a cluster whenever its DataVersion changed.
 ### `TC_WEBRTCP_*` and `resetBefore`
 
 The WebRTC Transport Provider tests leave two kinds of residue behind: open WebRTC sessions
-(in-memory, cleared by the container restart alone) and the video/audio streams the DUT
-auto-allocates while serving `SolicitOffer`/`ProvideOffer` (persisted, cleared by
+(in-memory, cleared by the container restart alone) and the video/audio streams allocated
+during the tests (persisted, cleared by
 `resetClusterGlobs`). A `resetBefore` on every entry is far more expensive than it needs to
 be — each one costs a container restart, which dominates the suite's runtime — so it is set
 only on the entries that empirically need a clean slate, verified by running the whole suite
@@ -797,8 +797,7 @@ The validation case uses the standard Matter command sender for stream lists and
 The image's native WebRTC client sends the legacy `AudioStreamID` field for the two positive cases so it can
 register the requestor session and receive the actual SDP Offer and Answer callbacks. Both cases verify audio
 selection, reference counts, rejection of deallocation during use, and cleanup after `EndSession`.
-The entire group runs with the image's strict WebRTC setting. Both commands must reject missing stream IDs
-with `INVALID_COMMAND`. The compatibility fallback is covered in Vitest and Bun.
+Both commands must reject missing stream IDs with `INVALID_COMMAND`.
 
 ## Endpoint 1607
 

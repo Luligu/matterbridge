@@ -1,10 +1,18 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
-  "_comment": "Claude settings v.1.0.13",
+  "_comment": "Claude settings v.1.0.14",
   "sandbox": {
     "enabled": true,
-    "autoAllowBashIfSandboxed": true,
-    "excludedCommands": ["npm run test*", "npm run test:bun*", "bun run test*", "bun run test:bun*"],
+    "excludedCommands": [
+      "npm run test*",
+      "npm run test:bun*",
+      "bun run test*",
+      "bun run test:bun*",
+      "npm run docker:build:local*",
+      "bun run docker:build:local*",
+      "docker pull *",
+      "docker images *"
+    ],
     "network": {
       "allowLocalBinding": true,
       "allowedDomains": [

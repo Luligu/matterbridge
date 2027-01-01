@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-23
- * @version 1.0.0
+ * @version 1.0.1
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -140,15 +140,20 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
    * all Viewport values found in DPTZStreams SHALL be updated to the new values set here."
    *
    * The two reactors watch AllocatedVideoStreams and Viewport rather than hooking VideoStreamAllocate and
-   * VideoStreamDeallocate, so that every writer of those attributes is covered, including
-   * MatterbridgeWebRtcTransportProviderServer, which allocates a video stream of its own when a WebRTC session
-   * provides one.
+   * VideoStreamDeallocate, so that every writer of those attributes is covered.
    */
   override initialize(): void {
     const streamManagement = this.agent.get(MatterbridgeCameraAvStreamManagementServer);
-    // Seed the entries for streams already allocated before this behavior came up: MatterbridgeCameraAvStreamManagementServer
-    // self-allocates a default video stream in its own initialize(), which runs without ever notifying the reactors below.
+    // Seed the entries for the streams already allocated before this behavior came up: AllocatedVideoStreams is
+    // restored from storage at startup without notifying the reactors below.
+    // Matter 1.6.1 Application Cluster § 11.3.6.4: List in DPTZStreams every allocated video stream, starting from the global Viewport.
     this.syncDptzStreams(streamManagement.state.allocatedVideoStreams);
+    const { videoSensorParams, viewport } = streamManagement.state;
+    const isOutside = (entry: Viewport): boolean => entry.x2 > videoSensorParams.sensorWidth || entry.y2 > videoSensorParams.sensorHeight;
+    if (this.state.dptzStreams.some((entry) => isOutside(entry.viewport))) {
+      // Matter 1.6.1 Application Cluster § 11.3.6.4, § 11.3.7.6.3: Each DPTZStreams Viewport lies within the SensorWidth by SensorHeight plane and starts from the global Viewport.
+      this.state.dptzStreams = this.state.dptzStreams.map((entry) => ({ videoStreamId: entry.videoStreamId, viewport: isOutside(entry.viewport) ? viewport : entry.viewport }));
+    }
     // oxlint-disable-next-line typescript/unbound-method
     this.reactTo(streamManagement.events.allocatedVideoStreams$Changed, this.syncDptzStreams);
     // oxlint-disable-next-line typescript/unbound-method
@@ -234,6 +239,7 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
     device.log.info(
       `MatterbridgeCameraAvSettingsUserLevelManagementServer: set mechanical PTZ position to pan ${target.pan}°, tilt ${target.tilt}°, zoom ${target.zoom} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    // Matter 1.6.1 Application Cluster § 11.3.7.1.4: Initiate the movement to the target, then update MPTZPosition once the movement completes.
     this.#startMovement(target);
     this.endpoint.emitCommand(CameraAvSettingsUserLevelManagement, 'mptzSetPosition', request, this.context);
   }
@@ -356,10 +362,11 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
    */
   #completeMovement(): void {
     this.internal.movementTimer = undefined;
-    // Matter 1.6.1 Application Cluster § 11.3.7.1.4, § 11.3.7.2.4, § 11.3.7.3.2: Once the movement completes, update MPTZPosition and set MovementState to Idle.
+    // Matter 1.6.1 Application Cluster § 11.3.7.1.4, § 11.3.7.2.4, § 11.3.7.3.2: Once the movement completes, update MPTZPosition to the target values.
     // v8 ignore next -- #startMovement always sets movementTarget before it starts the timer, so the guard can never be false.
     if (this.internal.movementTarget !== undefined) this.state.mptzPosition = this.internal.movementTarget;
     this.internal.movementTarget = undefined;
+    // Matter 1.6.1 Application Cluster § 11.3.7.1.4, § 11.3.7.2.4, § 11.3.7.3.2: Set MovementState to Idle once the movement completes.
     this.state.movementState = CameraAvSettingsUserLevelManagement.PhysicalMovement.Idle;
   }
 
@@ -405,8 +412,9 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
         Status.ResourceExhausted,
       );
     }
-    // Matter 1.6.1 Application Cluster § 11.3.7.4.2: Create a new entry using the provided PresetID, or a generated one when the field is absent, the provided Name and the current values of MPTZPosition.
+    // Matter 1.6.1 Application Cluster § 11.3.7.4.2: When PresetID is absent, generate a new unique PresetID starting at 1 and monotonically increasing within 1..MaxPresets.
     const newPresetId = presetId ?? this.generatePresetId();
+    // Matter 1.6.1 Application Cluster § 11.3.7.4.2: Create a new entry in MPTZPresets using the provided or generated PresetID, the provided Name, and the current values of MPTZPosition.
     this.state.mptzPresets = [...this.state.mptzPresets, { presetId: newPresetId, name, settings: this.state.mptzPosition }];
     device.log.info(
       `MatterbridgeCameraAvSettingsUserLevelManagementServer: saved preset ${newPresetId} "${name}" with the current mechanical PTZ position (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -455,10 +463,12 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
    * @returns {number} The generated preset id.
    */
   private generatePresetId(): number {
+    // Matter 1.6.1 Application Cluster § 11.3.7.4.2: Generate a new PresetID starting at 1 and monotonically increasing by 1, wrapping past MaxPresets to 1 and incrementing past any ID already in MPTZPresets.
     let presetId = (this.internal.lastGeneratedPresetId % this.state.maxPresets) + 1;
     while (this.state.mptzPresets.some((entry) => entry.presetId === presetId)) {
       presetId = (presetId % this.state.maxPresets) + 1;
     }
+    // Matter 1.6.1 Application Cluster § 11.3.7.4.2: Record the newly generated PresetID so subsequent saved presets monotonically increase from it.
     this.internal.lastGeneratedPresetId = presetId;
     return presetId;
   }
@@ -529,7 +539,7 @@ export class MatterbridgeCameraAvSettingsUserLevelManagementServer extends Camer
         Status.DynamicConstraintError,
       );
     }
-    // Matter 1.6.1 Application Cluster § 11.3.7.6.3: The upper bound of that same allowed range is the sensor Cartesian plane, of size SensorWidth by SensorHeight.
+    // Matter 1.6.1 Application Cluster § 11.3.7.6.3: Reject with DYNAMIC_CONSTRAINT_ERROR when the requested viewport is outside of the allowed range, the upper bound of which is the sensor Cartesian plane of size SensorWidth by SensorHeight.
     if (
       viewport.x2 > videoSensorParams.sensorWidth ||
       viewport.y2 > videoSensorParams.sensorHeight ||
