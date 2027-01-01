@@ -222,14 +222,14 @@ describe('FloodlightCamera', () => {
         'binding(0x1e).clusterRevision(0xfffd)=1',
         'binding(0x1e).featureMap(0xfffc)={  }',
         'binding(0x1e).generatedCommandList(0xfff8)=[  ]',
-        'cameraAvStreamManagement(0x551).acceptedCommandList(0xfff9)=[ 0, 2, 3, 5, 6, 7, 9, 10, 11, 12 ]',
-        'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[ { audioStreamId: 0, streamUsage: 3, audioCodec: 0, channelCount: 1, sampleRate: 48000, bitRate: 32000, bitDepth: 16, referenceCount: 0 } ]',
-        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[ { snapshotStreamId: 0, imageCodec: 0, frameRate: 10, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, quality: 90, referenceCount: 0, encodedPixels: false, hardwareEncoder: false, watermarkEnabled: false, osdEnabled: false } ]',
-        'cameraAvStreamManagement(0x551).allocatedVideoStreams(0xf)=[ { videoStreamId: 0, streamUsage: 3, videoCodec: 0, minFrameRate: 1, maxFrameRate: 60, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, minBitRate: 1000000, maxBitRate: 4000000, keyFrameInterval: 4000, watermarkEnabled: false, osdEnabled: false, referenceCount: 0 } ]',
+        'cameraAvStreamManagement(0x551).acceptedCommandList(0xfff9)=[ 0, 2, 3, 6, 7, 10, 11, 12 ]',
+        'cameraAvStreamManagement(0x551).allocatedAudioStreams(0x10)=[  ]',
+        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[  ]',
+        'cameraAvStreamManagement(0x551).allocatedVideoStreams(0xf)=[  ]',
         'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 24, 29, 30, 31, 32, 33, 39, 40, 65528, 65529, 65531, 65532, 65533 ]',
         'cameraAvStreamManagement(0x551).clusterRevision(0xfffd)=2',
         'cameraAvStreamManagement(0x551).currentFrameRate(0xc)=30',
-        'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: true, video: true, snapshot: true, privacy: true, speaker: false, imageControl: false, watermark: true, onScreenDisplay: true, localStorage: false, highDynamicRange: false, nightVision: false }',
+        'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: true, video: true, snapshot: true, privacy: true, speaker: false, imageControl: false, watermark: false, onScreenDisplay: false, localStorage: false, highDynamicRange: false, nightVision: false }',
         'cameraAvStreamManagement(0x551).generatedCommandList(0xfff8)=[ 1, 4, 8, 13 ]',
         'cameraAvStreamManagement(0x551).maxConcurrentEncoders(0x0)=1',
         'cameraAvStreamManagement(0x551).maxContentBufferSize(0x6)=4194304',
@@ -449,6 +449,26 @@ describe('FloodlightCamera', () => {
     expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
     expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'supportedStreamUsages')).toEqual([StreamUsage.LiveView]);
     expect(cameraChild?.getAttribute(CameraAvStreamManagement, 'streamUsagePriorities')).toEqual([StreamUsage.LiveView]);
+  });
+
+  it('should advertise the fixed video resolution of a floodlight camera as its maximum, unless the capabilities are given', async () => {
+    const weriftOfferOptions: WeriftOfferOptions = { offerVideo: true, offerAudio: false, videoSource: 'test', audioSource: 'none', videoResolution: '640x360' };
+    const videoSensorParams = { sensorWidth: 1280, sensorHeight: 720, maxFps: 30 };
+    for (const [id, options, width, height] of [
+      ['FIXED', { weriftOfferOptions }, 640, 360],
+      ['EXPLICIT', { weriftOfferOptions, videoSensorParams }, 1280, 720],
+    ] as const) {
+      const device = new FloodlightCamera(`FloodlightCamera ${id}`, `FLOODLIGHTCAMERA-${id}`, { cameraOptions: options });
+      expect(await addBridgedDevice(aggregator, device)).toBeTruthy();
+      const endpoint = device.getChildEndpointById('Camera');
+      expect(endpoint?.getAttribute(CameraAvStreamManagement, 'videoSensorParams')).toMatchObject({ sensorWidth: width, sensorHeight: height });
+      expect(endpoint?.getAttribute(CameraAvStreamManagement, 'viewport')).toEqual({ x1: 0, y1: 0, x2: width, y2: height });
+      expect(endpoint?.getAttribute(CameraAvStreamManagement, 'rateDistortionTradeOffPoints')).toMatchObject([
+        { resolution: { width: 640, height: 360 } },
+        { resolution: { width: 320, height: 240 } },
+      ]);
+      expect(endpoint?.getAttribute(CameraAvStreamManagement, 'allocatedVideoStreams')).toEqual([]);
+    }
   });
 
   it('should create a floodlight camera device with custom werift offer options on the camera child', async () => {

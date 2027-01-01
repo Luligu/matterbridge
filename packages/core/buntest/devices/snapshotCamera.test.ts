@@ -91,8 +91,7 @@ describe('SnapshotCamera', () => {
     ]);
     expect(device.getAttribute(CameraAvStreamManagement, 'maxNetworkBandwidth')).toBe(10000);
     expect(device.getAttribute(CameraAvStreamManagement, 'supportedStreamUsages')).toEqual([StreamUsage.Recording]);
-    // A default snapshot stream is self-allocated on construction (see MatterbridgeCameraAvStreamManagementServer#initialize).
-    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams')).toEqual([expect.objectContaining({ snapshotStreamId: 0 })]);
+    expect(device.getAttribute(CameraAvStreamManagement, 'allocatedSnapshotStreams')).toEqual([]);
     expect(device.getAttribute(CameraAvStreamManagement, 'streamUsagePriorities')).toEqual([StreamUsage.Recording]);
   });
 
@@ -149,7 +148,7 @@ describe('SnapshotCamera', () => {
         'bridgedDeviceBasicInformation(0x39).vendorId(0x2)=65521',
         "bridgedDeviceBasicInformation(0x39).vendorName(0x1)='Matterbridge'",
         'cameraAvStreamManagement(0x551).acceptedCommandList(0xfff9)=[ 7, 10, 11, 12 ]',
-        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[ { snapshotStreamId: 0, imageCodec: 0, frameRate: 10, minResolution: { width: 320, height: 240 }, maxResolution: { width: 1920, height: 1080 }, quality: 90, referenceCount: 0, encodedPixels: false, hardwareEncoder: false, watermarkEnabled: undefined, osdEnabled: undefined } ]',
+        'cameraAvStreamManagement(0x551).allocatedSnapshotStreams(0x11)=[  ]',
         'cameraAvStreamManagement(0x551).attributeList(0xfffb)=[ 0, 1, 6, 10, 11, 14, 17, 18, 65528, 65529, 65531, 65532, 65533 ]',
         'cameraAvStreamManagement(0x551).clusterRevision(0xfffd)=2',
         'cameraAvStreamManagement(0x551).featureMap(0xfffc)={ audio: false, video: false, snapshot: true, privacy: false, speaker: false, imageControl: false, watermark: false, onScreenDisplay: false, localStorage: false, highDynamicRange: false, nightVision: false }',

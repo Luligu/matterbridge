@@ -4,8 +4,9 @@
  * @author Luca Liguori
  */
 
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 /* oxlint-disable no-use-before-define */
+
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 // Namespace import: spyOn() on it also intercepts the named node:crypto imports in hex.ts.
 // oxlint-disable-next-line import/no-namespace
 import * as crypto from 'node:crypto';

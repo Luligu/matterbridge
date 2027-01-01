@@ -217,7 +217,9 @@
         "chip/",
         "heap_snapshots",
         "heap_profiles",
-        "TODO.md"
+        "TODO.md",
+        "packages/core/src/behaviors/Matter server camera.md",
+        "packages/core/src/behaviors/SmartThings camera.md"
       ],
       "oxfmt": [
         "chip/**",

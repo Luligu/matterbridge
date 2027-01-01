@@ -4,7 +4,7 @@
  * @author Luca Liguori
  * @contributor Ludovic BOUÉ
  * @created 2026-07-13
- * @version 2.1.0
+ * @version 2.2.0
  * @license Apache-2.0
  *
  * Copyright 2026, 2027, 2028 Luca Liguori.
@@ -56,46 +56,113 @@ const AUDIO_CODECS = numericEnumValues(CameraAvStreamManagement.AudioCodec);
 /** Valid VideoCodecEnum member values; unlike ImageCodec, matter.js does not reject unknown VideoCodec values before the command handler runs. */
 const VIDEO_CODECS = numericEnumValues(CameraAvStreamManagement.VideoCodec);
 
+/** Highest stream identifier allocated before the Matter-mandated wrap to zero (§ 11.2.6.15–17). */
+const MAX_STREAM_ID = 0xfffe;
+
 /**
- * Builds a stream for the codec of the highest-pixel-count point. The dimensions are independent bounds
- * (Matter 1.6.1 Application Cluster § 11.2.6.11.6–7), so the tallest mode need not be the widest one.
+ * Allocates the next video, audio, or snapshot stream identifier according to Matter 1.6.1 Application Cluster
+ * § 11.2.6.15 (VideoStreamID), § 11.2.6.16 (AudioStreamID), and § 11.2.6.17 (SnapshotStreamID).
  *
- * @param {readonly CameraAvStreamManagement.RateDistortionTradeOffPoints[]} points - Nonempty list of advertised encoder modes.
- * @param {StreamUsage} streamUsage - Requested stream usage.
- * @param {number} maxFrameRate - Sensor frame rate limit.
- * @returns {CameraAvStreamManagement.VideoStreamAllocateRequest} Default allocation parameters for the selected codec.
+ * Identifiers start at zero, increase monotonically by 1 for each new allocation, wrap to 0 past 65534, and skip any
+ * identifier currently in use.
+ *
+ * @param {number} nextCandidate - The next monotonically increasing identifier candidate.
+ * @param {ReadonlySet<number>} activeStreamIds - Identifiers belonging to currently allocated streams.
+ * @param {string} [exhaustedMessage] - Error message used when every allocatable identifier is active.
+ * @returns {{ streamId: number; nextCandidate: number }} The allocated identifier and the following candidate.
+ * @throws {StatusResponseError} With status ResourceExhausted if every allocatable identifier is active.
  */
-export function defaultVideoStreamRequest(
-  points: readonly CameraAvStreamManagement.RateDistortionTradeOffPoints[],
-  streamUsage: StreamUsage,
-  maxFrameRate: number,
-): Readonly<CameraAvStreamManagement.VideoStreamAllocateRequest> {
-  let largest = points[0];
-  for (const point of points) {
-    if (point.resolution.width * point.resolution.height > largest.resolution.width * largest.resolution.height) largest = point;
-  }
-  const { codec, minBitRate } = largest;
-  const { width, height } = largest.resolution;
-  const minResolution = { width, height };
-  const maxResolution = { width, height };
-  for (const { codec: candidate, resolution } of points) {
-    if (candidate !== codec) continue;
-    minResolution.width = Math.min(minResolution.width, resolution.width);
-    minResolution.height = Math.min(minResolution.height, resolution.height);
-    maxResolution.width = Math.max(maxResolution.width, resolution.width);
-    maxResolution.height = Math.max(maxResolution.height, resolution.height);
-  }
-  // § 11.2.6.8 defines only a bitrate floor. Keep the existing 4x headroom for variable bitrate encoding.
+export function allocateStreamId(
+  nextCandidate: number,
+  activeStreamIds: ReadonlySet<number>,
+  exhaustedMessage: string = 'No stream identifier is available',
+): { streamId: number; nextCandidate: number } {
+  const firstCandidate = nextCandidate;
+  let candidate = firstCandidate;
+
+  do {
+    const followingCandidate = candidate >= MAX_STREAM_ID ? 0 : candidate + 1;
+    if (!activeStreamIds.has(candidate)) return { streamId: candidate, nextCandidate: followingCandidate };
+    candidate = followingCandidate;
+  } while (candidate !== firstCandidate);
+
+  // Matter 1.6.1 Application Cluster § 11.2.6.15, § 11.2.6.16, § 11.2.6.17: Every allocatable stream ID (0..65534) is active; fail with RESOURCE_EXHAUSTED.
+  throw new StatusResponseError(exhaustedMessage, Status.ResourceExhausted);
+}
+
+/**
+ * Computes the next candidate stream identifier after the highest ID present in a list of restored streams,
+ * wrapping past 65534 to 0. Returns 0 when the list is empty.
+ *
+ * @param {readonly number[]} streamIds - Currently allocated stream identifiers.
+ * @returns {number} The next candidate stream identifier.
+ */
+function nextStreamIdAfter(streamIds: readonly number[]): number {
+  return streamIds.length === 0 ? 0 : (Math.max(...streamIds) + 1) % (MAX_STREAM_ID + 1);
+}
+
+/** Encoder modes advertised by default, largest first: one for each resolution the WebRTC session can send. */
+const DEFAULT_VIDEO_MODES: readonly CameraAvStreamManagement.RateDistortionTradeOffPoints[] = [
+  { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1920, height: 1080 }, minBitRate: 1_000_000 },
+  { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 960 }, minBitRate: 700_000 },
+  { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 1280, height: 720 }, minBitRate: 500_000 },
+  { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 480 }, minBitRate: 250_000 },
+  { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 640, height: 360 }, minBitRate: 200_000 },
+  { codec: CameraAvStreamManagement.VideoCodec.H264, resolution: { width: 320, height: 240 }, minBitRate: 150_000 },
+];
+
+/** Maximum used for an unsupported fixed resolution: the size the WebRTC session falls back to. */
+const FALLBACK_VIDEO_RESOLUTION: CameraAvStreamManagement.VideoResolution = { width: 640, height: 360 };
+
+/** Capabilities advertised for the video sent with a given `videoResolution` setting. */
+export interface DefaultVideoCapabilities {
+  /** Sensor parameters: the maximum resolution, at 60 fps. */
+  videoSensorParams: CameraAvStreamManagement.VideoSensorParams;
+  /** Minimum viewport: the smallest supported resolution. */
+  minViewportResolution: CameraAvStreamManagement.VideoResolution;
+  /** Encoder modes that fit the maximum resolution, largest first. */
+  rateDistortionTradeOffPoints: CameraAvStreamManagement.RateDistortionTradeOffPoints[];
+}
+
+/**
+ * Returns the maximum resolution set by a fixed `videoResolution`.
+ *
+ * @param {string} [videoResolution] - The configured resolution, e.g. "1280x720".
+ * @returns {CameraAvStreamManagement.VideoResolution | undefined} The maximum resolution (640x360 for an unsupported value), or undefined when unset or `auto`.
+ */
+export function maxVideoResolution(videoResolution?: string): CameraAvStreamManagement.VideoResolution | undefined {
+  if (!videoResolution || videoResolution === 'auto') return undefined;
+  return DEFAULT_VIDEO_MODES.find(({ resolution }) => `${resolution.width}x${resolution.height}` === videoResolution)?.resolution ?? FALLBACK_VIDEO_RESOLUTION;
+}
+
+/**
+ * Checks both dimensions of a resolution against a maximum.
+ *
+ * @param {CameraAvStreamManagement.VideoResolution} resolution - The resolution to check.
+ * @param {CameraAvStreamManagement.VideoResolution} [maximum] - The maximum resolution; no limit when omitted.
+ * @returns {boolean} Whether the resolution fits.
+ */
+export function fitsVideoResolution(resolution: CameraAvStreamManagement.VideoResolution, maximum?: CameraAvStreamManagement.VideoResolution): boolean {
+  return maximum === undefined || (resolution.width <= maximum.width && resolution.height <= maximum.height);
+}
+
+/**
+ * Returns the default video capabilities of a camera. A fixed `videoResolution` is the maximum the camera advertises,
+ * so a controller never allocates a stream larger than the video it will receive.
+ *
+ * @param {string} [videoResolution] - The configured resolution; unset or `auto` advertises every supported resolution.
+ * @returns {DefaultVideoCapabilities} The sensor parameters, minimum viewport and encoder modes to advertise.
+ */
+export function defaultVideoCapabilities(videoResolution?: string): DefaultVideoCapabilities {
+  const maximum = maxVideoResolution(videoResolution) ?? DEFAULT_VIDEO_MODES[0].resolution;
   return {
-    streamUsage,
-    videoCodec: codec,
-    minFrameRate: 1,
-    maxFrameRate,
-    minResolution,
-    maxResolution,
-    minBitRate,
-    maxBitRate: minBitRate * 4,
-    keyFrameInterval: 4000,
+    videoSensorParams: { sensorWidth: maximum.width, sensorHeight: maximum.height, maxFps: 60 },
+    minViewportResolution: { width: 320, height: 240 },
+    rateDistortionTradeOffPoints: DEFAULT_VIDEO_MODES.filter(({ resolution }) => fitsVideoResolution(resolution, maximum)).map(({ codec, resolution, minBitRate }) => ({
+      codec,
+      resolution: { width: resolution.width, height: resolution.height },
+      minBitRate,
+    })),
   };
 }
 
@@ -157,31 +224,72 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
   /** The endpoint that owns this behavior. Narrowed to MatterbridgeEndpoint: this server is only ever added to a Matterbridge endpoint. */
   declare readonly endpoint: MatterbridgeEndpoint;
   declare readonly state: MatterbridgeCameraAvStreamManagementServer.State;
+  declare protected internal: MatterbridgeCameraAvStreamManagementServer.Internal;
 
   /**
-   * @param {OverlaySettings} [settings] - Overlay settings requested during allocation.
+   * Allocates the next unique video stream identifier.
+   *
+   * @returns {number} The allocated VideoStreamID.
+   * @throws {StatusResponseError} With status ResourceExhausted if every allocatable identifier is active.
+   */
+  #allocateVideoStreamId(): number {
+    const activeIds = new Set(this.state.allocatedVideoStreams.map((stream) => stream.videoStreamId));
+    // Matter 1.6.1 Application Cluster § 11.2.6.15: Increment VideoStreamID until it matches no allocated stream, wrapping to 0 past 65534.
+    const allocation = allocateStreamId(
+      this.internal.nextVideoStreamId,
+      activeIds,
+      `MatterbridgeCameraAvStreamManagementServer: no video stream identifier is available (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+    );
+    this.internal.nextVideoStreamId = allocation.nextCandidate;
+    return allocation.streamId;
+  }
+
+  /**
+   * Allocates the next unique audio stream identifier.
+   *
+   * @returns {number} The allocated AudioStreamID.
+   * @throws {StatusResponseError} With status ResourceExhausted if every allocatable identifier is active.
+   */
+  #allocateAudioStreamId(): number {
+    const activeIds = new Set(this.state.allocatedAudioStreams.map((stream) => stream.audioStreamId));
+    // Matter 1.6.1 Application Cluster § 11.2.6.16: Increment AudioStreamID until it matches no allocated stream, wrapping to 0 past 65534.
+    const allocation = allocateStreamId(
+      this.internal.nextAudioStreamId,
+      activeIds,
+      `MatterbridgeCameraAvStreamManagementServer: no audio stream identifier is available (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+    );
+    this.internal.nextAudioStreamId = allocation.nextCandidate;
+    return allocation.streamId;
+  }
+
+  /**
+   * Allocates the next unique snapshot stream identifier.
+   *
+   * @returns {number} The allocated SnapshotStreamID.
+   * @throws {StatusResponseError} With status ResourceExhausted if every allocatable identifier is active.
+   */
+  #allocateSnapshotStreamId(): number {
+    const activeIds = new Set(this.state.allocatedSnapshotStreams.map((stream) => stream.snapshotStreamId));
+    // Matter 1.6.1 Application Cluster § 11.2.6.17: Increment SnapshotStreamID until it matches no allocated stream, wrapping to 0 past 65534.
+    const allocation = allocateStreamId(
+      this.internal.nextSnapshotStreamId,
+      activeIds,
+      `MatterbridgeCameraAvStreamManagementServer: no snapshot stream identifier is available (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
+    );
+    this.internal.nextSnapshotStreamId = allocation.nextCandidate;
+    return allocation.streamId;
+  }
+
+  /**
+   * @param {OverlaySettings} settings - Overlay settings requested during allocation.
    * @returns {OverlaySettings} Supported overlay fields, initially off unless requested.
    */
-  #overlaySettings(settings: OverlaySettings = {}): OverlaySettings {
+  #overlaySettings(settings: OverlaySettings): OverlaySettings {
     const { watermarkEnabled = false, osdEnabled = false } = settings;
     return {
       ...(this.features.watermark && { watermarkEnabled }),
       ...(this.features.onScreenDisplay && { osdEnabled }),
     };
-  }
-
-  /**
-   * Whether {@link initialize}'s default stream self-allocation is skipped entirely. Set via the
-   * `MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT` environment variable (`1` to skip), for the CHIP
-   * WebRTC/AVSM conformance test suite: `TC_AVSM_2_2`/`TC_AVSM_2_5` assert `AllocatedSnapshotStreams`/
-   * `AllocatedAudioStreams` are empty immediately after commissioning, which self-allocation would otherwise violate
-   * — the certification suite models allocation as purely commissioner-driven and never anticipates a device
-   * pre-allocating on its own. Left unset (the default), self-allocation runs normally.
-   *
-   * @returns {boolean} True if self-allocation should be skipped.
-   */
-  #isAutoAllocateSkipped(): boolean {
-    return process.env.MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT === '1';
   }
 
   /**
@@ -196,103 +304,61 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
    */
   #resetReferenceCounts(): void {
     if (this.features.video) {
+      // Matter 1.6.1 Application Cluster § 11.2.6.11.13: Recompute ReferenceCount after a restart; no session is using a restored video stream.
       for (const stream of this.state.allocatedVideoStreams) if (stream.referenceCount > 0) stream.referenceCount = 0;
     }
     if (this.features.audio) {
+      // Matter 1.6.1 Application Cluster § 11.2.6.12.8: Recompute ReferenceCount after a restart; no session is using a restored audio stream.
       for (const stream of this.state.allocatedAudioStreams) if (stream.referenceCount > 0) stream.referenceCount = 0;
     }
     if (this.features.snapshot) {
+      // Matter 1.6.1 Application Cluster § 11.2.6.13.7: Recompute ReferenceCount after a restart; nothing is using a restored snapshot stream.
       for (const stream of this.state.allocatedSnapshotStreams) if (stream.referenceCount > 0) stream.referenceCount = 0;
     }
   }
 
   /**
-   * Self-allocates a default video/audio/snapshot stream for any feature this endpoint supports that has none
-   * allocated yet, so `AllocatedVideoStreams`/`AllocatedAudioStreams`/`AllocatedSnapshotStreams` are never
-   * unexpectedly empty for a client that assumes the Matter 1.6.1 Application Cluster § 11.2.1.1 "Stream Lifecycle" recommendation
-   * holds (a Commissioner allocates once at commissioning time, and the resulting streams then have very long
-   * lifetimes) but never actually calls `VideoStreamAllocate`/`AudioStreamAllocate`/`SnapshotStreamAllocate` itself
-   * (e.g. SmartThings, observed in production only ever sending `ProvideOffer` with a guessed stream id and no prior
-   * allocation — see `chipTests.md`'s "Real-World Client Traces"). Also a safety net against
-   * `AllocatedVideoStreams`/`AllocatedAudioStreams`/`AllocatedSnapshotStreams` (`N`-quality, i.e. Matter-mandated
-   * non-volatile per Matter 1.6.1 Application Cluster § 11.2.7) being legitimately reset by matter.js when this cluster's `FeatureMap` changes between
-   * restarts, since a passive client has no reason to notice or reallocate after that.
+   * Drops the restored video streams that no encoder mode can serve anymore, since the advertised modes change with
+   * the `videoResolution` setting. Every other stream is kept, as AllocatedVideoStreams is non-volatile
+   * (Matter 1.6.1 Application Cluster § 11.2.7).
+   */
+  #dropStaleVideoStreams(): void {
+    const { allocatedVideoStreams, rateDistortionTradeOffPoints: points } = this.state;
+    if (points.length === 0) return;
+    const kept = allocatedVideoStreams.filter((stream) => points.some((point) => matchesVideoStream(point, stream)));
+    // Matter 1.6.1 Application Cluster § 11.2.7.6, § 11.2.8.4.12: Keep in AllocatedVideoStreams only streams supported by RateDistortionTradeOffPoints.
+    if (kept.length < allocatedVideoStreams.length) this.state.allocatedVideoStreams = kept;
+  }
+
+  /**
+   * Prepares the state restored from storage: recomputes the ReferenceCount of every restored stream (see
+   * {@link #resetReferenceCounts}), resets a Viewport that lies outside the sensor, drops the video streams that no
+   * encoder mode can serve (see {@link #dropStaleVideoStreams}) and continues the stream ids past the restored ones.
    *
-   * Runs once per endpoint construction, after persisted state (if any) has already been loaded — so this only ever
-   * populates streams that are genuinely absent, never overwrites a real allocation (including one restored from
-   * storage). Bypasses the `videoStreamAllocate`/`audioStreamAllocate`/`snapshotStreamAllocate` command handlers
-   * entirely (calling a command on this same behavior from within its own `initialize()`, before construction
-   * finishes, is not safe) and instead constructs the same struct shape those handlers build, directly. Skipped
-   * entirely when {@link #isAutoAllocateSkipped} is true.
-   *
-   * Before that, and regardless of {@link #isAutoAllocateSkipped}, recomputes the ReferenceCount of every restored
-   * stream (see {@link #resetReferenceCounts}).
+   * It never allocates a stream: only the controller does, with VideoStreamAllocate, AudioStreamAllocate and
+   * SnapshotStreamAllocate (Matter 1.6.1 Application Cluster § 11.2.1.1).
    */
   override initialize(): void {
+    // Matter 1.6.1 Application Cluster § 11.2.6.11.13, § 11.2.6.12.8, § 11.2.6.13.7: Recompute every ReferenceCount restored from a persisted value.
     this.#resetReferenceCounts();
 
-    if (this.#isAutoAllocateSkipped()) return;
-
-    if (this.features.video && this.state.allocatedVideoStreams.length === 0 && this.state.rateDistortionTradeOffPoints.length > 0 && this.state.streamUsagePriorities.length > 0) {
-      const { rateDistortionTradeOffPoints } = this.state;
-      this.state.allocatedVideoStreams = [
-        {
-          videoStreamId: 0,
-          ...defaultVideoStreamRequest(rateDistortionTradeOffPoints, this.state.streamUsagePriorities[0], this.state.videoSensorParams.maxFps),
-          ...this.#overlaySettings(),
-          referenceCount: 0,
-        },
-      ];
+    if (this.features.video) {
+      const { viewport, videoSensorParams } = this.state;
+      const { sensorWidth, sensorHeight } = videoSensorParams;
+      // Matter 1.6.1 Application Cluster § 11.2.7.25: Viewport lies within the SensorWidth x SensorHeight plane.
+      if (viewport.x2 > sensorWidth || viewport.y2 > sensorHeight) this.state.viewport = { x1: 0, y1: 0, x2: sensorWidth, y2: sensorHeight };
+      // Matter 1.6.1 Application Cluster § 11.2.7.6, § 11.2.8.4.12: Drop restored AllocatedVideoStreams entries no longer supported by RateDistortionTradeOffPoints.
+      this.#dropStaleVideoStreams();
+      // Matter 1.6.1 Application Cluster § 11.2.6.15: Continue VideoStreamID allocation past any restored stream IDs.
+      this.internal.nextVideoStreamId = nextStreamIdAfter(this.state.allocatedVideoStreams.map((stream) => stream.videoStreamId));
     }
-
-    if (
-      this.features.audio &&
-      this.state.allocatedAudioStreams.length === 0 &&
-      this.state.microphoneCapabilities.supportedCodecs.length > 0 &&
-      this.state.streamUsagePriorities.length > 0
-    ) {
-      const { microphoneCapabilities } = this.state;
-      this.state.allocatedAudioStreams = [
-        {
-          audioStreamId: 0,
-          streamUsage: this.state.streamUsagePriorities[0],
-          audioCodec: microphoneCapabilities.supportedCodecs[0],
-          channelCount: microphoneCapabilities.maxNumberOfChannels,
-          sampleRate: microphoneCapabilities.supportedSampleRates[0],
-          bitRate: 32_000,
-          bitDepth: microphoneCapabilities.supportedBitDepths[0],
-          referenceCount: 0,
-        },
-      ];
+    if (this.features.audio) {
+      // Matter 1.6.1 Application Cluster § 11.2.6.16: Continue AudioStreamID allocation past any restored stream IDs.
+      this.internal.nextAudioStreamId = nextStreamIdAfter(this.state.allocatedAudioStreams.map((stream) => stream.audioStreamId));
     }
-
-    if (this.features.snapshot && this.state.allocatedSnapshotStreams.length === 0 && this.state.snapshotCapabilities.length > 0) {
-      const { snapshotCapabilities } = this.state;
-      // Span the full supported resolution range (smallest to largest capability) rather than a single fixed point, so
-      // that a real client's request for any of the device's own advertised snapshotCapabilities entries (not just the
-      // smallest one) dedup-matches this default stream in snapshotStreamAllocate (Matter 1.6.1 Application Cluster § 11.2.8.8.8) instead of
-      // spawning an unwanted duplicate allocation.
-      let smallestCapability = snapshotCapabilities[0];
-      let largestCapability = snapshotCapabilities[0];
-      for (const capability of snapshotCapabilities) {
-        if (capability.resolution.width * capability.resolution.height < smallestCapability.resolution.width * smallestCapability.resolution.height)
-          smallestCapability = capability;
-        if (capability.resolution.width * capability.resolution.height > largestCapability.resolution.width * largestCapability.resolution.height) largestCapability = capability;
-      }
-      this.state.allocatedSnapshotStreams = [
-        {
-          snapshotStreamId: 0,
-          imageCodec: largestCapability.imageCodec,
-          frameRate: largestCapability.maxFrameRate,
-          minResolution: smallestCapability.resolution,
-          maxResolution: largestCapability.resolution,
-          quality: 90,
-          referenceCount: 0,
-          encodedPixels: false,
-          hardwareEncoder: false,
-          ...this.#overlaySettings(),
-        },
-      ];
+    if (this.features.snapshot) {
+      // Matter 1.6.1 Application Cluster § 11.2.6.17: Continue SnapshotStreamID allocation past any restored stream IDs.
+      this.internal.nextSnapshotStreamId = nextStreamIdAfter(this.state.allocatedSnapshotStreams.map((stream) => stream.snapshotStreamId));
     }
   }
 
@@ -432,10 +498,8 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
       );
     }
 
-    let videoStreamId = 0;
-    for (const stream of this.state.allocatedVideoStreams) {
-      videoStreamId = Math.max(videoStreamId, stream.videoStreamId + 1);
-    }
+    // Matter 1.6.1 Application Cluster § 11.2.6.15: Allocate VideoStreamID monotonically starting at 0, wrapping past 65534, and skipping allocated IDs.
+    const videoStreamId = this.#allocateVideoStreamId();
     // Matter 1.6.1 Application Cluster § 11.2.8.4.12: Allocate a new VideoStreamID and append its VideoStreamStruct to AllocatedVideoStreams.
     this.state.allocatedVideoStreams = [
       ...this.state.allocatedVideoStreams,
@@ -468,23 +532,26 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
    */
   override videoStreamModify(request: CameraAvStreamManagement.VideoStreamModifyRequest): void {
     const device = this.endpoint.stateOf(MatterbridgeServer);
-    // Matter 1.6.1 § 11.2.8.6.4: Only existing, non-internal streams can be modified.
     const stream = this.state.allocatedVideoStreams.find((entry) => entry.videoStreamId === request.videoStreamId);
+    // Matter 1.6.1 Application Cluster § 11.2.8.6.4: Fail VideoStreamModify with NOT_FOUND if VideoStreamID does not match an entry in AllocatedVideoStreams.
     if (!stream)
       throw new StatusResponseError(
         `MatterbridgeCameraAvStreamManagementServer: video stream ${request.videoStreamId} not found (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
         Status.NotFound,
       );
+    // Matter 1.6.1 Application Cluster § 11.2.8.6.4: Fail VideoStreamModify with DYNAMIC_CONSTRAINT_ERROR if the StreamUsage of the stream is Internal.
     if (stream.streamUsage === StreamUsage.Internal) {
       throw new StatusResponseError(
         `MatterbridgeCameraAvStreamManagementServer: video stream ${request.videoStreamId} is internal (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
         Status.DynamicConstraintError,
       );
     }
+    // Matter 1.6.1 Application Cluster § 11.2.8.6: Reject with INVALID_COMMAND; WatermarkEnabled and OSDEnabled carry a choice conformance, so at least one supported overlay is required.
     this.#validateOverlaySettings(request);
     device.log.info(
       `MatterbridgeCameraAvStreamManagementServer: modifying video stream ${request.videoStreamId} (watermarkEnabled ${request.watermarkEnabled}, osdEnabled ${request.osdEnabled}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    // Matter 1.6.1 Application Cluster § 11.2.8.6.4: Modify the fields of the video stream corresponding to VideoStreamID.
     this.#modifyOverlays(stream, request);
     this.endpoint.emitCommand(CameraAvStreamManagement, 'videoStreamModify', request, this.context);
   }
@@ -596,10 +663,8 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
       return { audioStreamId: existingStream.audioStreamId };
     }
 
-    let audioStreamId = 0;
-    for (const stream of this.state.allocatedAudioStreams) {
-      audioStreamId = Math.max(audioStreamId, stream.audioStreamId + 1);
-    }
+    // Matter 1.6.1 Application Cluster § 11.2.6.16: Allocate AudioStreamID monotonically starting at 0, wrapping past 65534, and skipping allocated IDs.
+    const audioStreamId = this.#allocateAudioStreamId();
     // Matter 1.6.1 Application Cluster § 11.2.8.1.7: Allocate a new AudioStreamID and append its AudioStreamStruct to AllocatedAudioStreams.
     this.state.allocatedAudioStreams = [
       ...this.state.allocatedAudioStreams,
@@ -703,10 +768,8 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
       this.endpoint.emitCommand(CameraAvStreamManagement, 'snapshotStreamAllocate', request, this.context);
       return { snapshotStreamId: existingStream.snapshotStreamId };
     }
-    let snapshotStreamId = 0;
-    for (const stream of this.state.allocatedSnapshotStreams) {
-      snapshotStreamId = Math.max(snapshotStreamId, stream.snapshotStreamId + 1);
-    }
+    // Matter 1.6.1 Application Cluster § 11.2.6.17: Allocate SnapshotStreamID monotonically starting at 0, wrapping past 65534, and skipping allocated IDs.
+    const snapshotStreamId = this.#allocateSnapshotStreamId();
     // Matter 1.6.1 Application Cluster § 11.2.8.8.8: Allocate a new SnapshotStreamID and append its SnapshotStreamStruct to AllocatedSnapshotStreams.
     this.state.allocatedSnapshotStreams = [
       ...this.state.allocatedSnapshotStreams,
@@ -735,15 +798,16 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
    */
   snapshotStreamModify(request: SnapshotStreamModifyRequest): void {
     const device = this.endpoint.stateOf(MatterbridgeServer);
-    // Matter 1.6.1 § 11.2.8.11: The .c+ choice requires at least one overlay before checking the stream.
+    // Matter 1.6.1 Application Cluster § 11.2.8.11: Reject with INVALID_COMMAND; WatermarkEnabled and OSDEnabled carry a choice conformance, so at least one supported overlay is required.
     this.#validateOverlaySettings(request);
-    // Matter 1.6.1 § 11.2.8.11.4: Software snapshots cannot be modified independently.
     const stream = this.state.allocatedSnapshotStreams.find((entry) => entry.snapshotStreamId === request.snapshotStreamId);
+    // Matter 1.6.1 Application Cluster § 11.2.8.11.4: Fail SnapshotStreamModify with NOT_FOUND if SnapshotStreamID does not match an entry in AllocatedSnapshotStreams.
     if (!stream)
       throw new StatusResponseError(
         `MatterbridgeCameraAvStreamManagementServer: snapshot stream ${request.snapshotStreamId} not found (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
         Status.NotFound,
       );
+    // Matter 1.6.1 Application Cluster § 11.2.8.11.4: Fail SnapshotStreamModify with DYNAMIC_CONSTRAINT_ERROR if the stream does not require a hardware encoder.
     if (!stream.hardwareEncoder) {
       throw new StatusResponseError(
         `MatterbridgeCameraAvStreamManagementServer: snapshot stream ${request.snapshotStreamId} requires a hardware encoder (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -753,11 +817,13 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
     device.log.info(
       `MatterbridgeCameraAvStreamManagementServer: modifying snapshot stream ${request.snapshotStreamId} (watermarkEnabled ${request.watermarkEnabled}, osdEnabled ${request.osdEnabled}) (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
     );
+    // Matter 1.6.1 Application Cluster § 11.2.8.11.4: Modify the fields of the snapshot stream corresponding to SnapshotStreamID.
     this.#modifyOverlays(stream, request);
     this.endpoint.emitCommand(MatterbridgeCameraAvStreamManagementServer.id, 'snapshotStreamModify', request, this.context);
   }
 
   #validateOverlaySettings(request: OverlaySettings): void {
+    // Matter 1.6.1 Application Cluster § 11.2.8.6, § 11.2.8.11: Reject with INVALID_COMMAND; WatermarkEnabled and OSDEnabled carry a choice conformance, so at least one supported overlay is required.
     if (
       (request.watermarkEnabled === undefined && request.osdEnabled === undefined) ||
       (request.watermarkEnabled !== undefined && !this.features.watermark) ||
@@ -771,7 +837,9 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
   }
 
   #modifyOverlays(stream: OverlaySettings, request: OverlaySettings): void {
+    // Matter 1.6.1 Application Cluster § 11.2.8.6.4, § 11.2.8.11.4: Modify WatermarkEnabled on the stream when the field is present.
     if (request.watermarkEnabled !== undefined) stream.watermarkEnabled = request.watermarkEnabled;
+    // Matter 1.6.1 Application Cluster § 11.2.8.6.4, § 11.2.8.11.4: Modify OSDEnabled on the stream when the field is present.
     if (request.osdEnabled !== undefined) stream.osdEnabled = request.osdEnabled;
   }
 
@@ -852,6 +920,7 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
   #checkSnapshotPrivacy(): void {
     const state: Pick<CameraAvStreamManagement.BaseAttributes, 'hardPrivacyModeOn'> & Partial<CameraAvStreamManagement.PrivacyAttributes> =
       this.endpoint.stateOf(CameraAvStreamManagementServer);
+    // Matter 1.6.1 Application Cluster § 11.2.8.13.3: Fail CaptureSnapshot with INVALID_IN_STATE if either SoftLivestreamPrivacyModeEnabled or HardPrivacyModeOn is true.
     if (state.hardPrivacyModeOn || state.softLivestreamPrivacyModeEnabled) {
       throw new StatusResponseError(
         `MatterbridgeCameraAvStreamManagementServer: privacy blocks snapshot capture (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -885,8 +954,8 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
         Status.NotFound,
       );
     }
-    // Matter 1.6.1 Application Cluster § 11.2.8.13.3 checks privacy after stream lookup and before capture.
     // First check: fail before starting ffmpeg when privacy is already on.
+    // Matter 1.6.1 Application Cluster § 11.2.8.13.3: After the stream lookup, fail with INVALID_IN_STATE if either SoftLivestreamPrivacyModeEnabled or HardPrivacyModeOn is true.
     this.#checkSnapshotPrivacy();
     device.log.info(
       `MatterbridgeCameraAvStreamManagementServer: capturing snapshot ${snapshotStreamId ?? 'auto'} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -906,8 +975,9 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
     }
     // Second check: the ffmpeg capture can take seconds, and privacy may have turned on meanwhile.
     // Discard the frame instead of delivering an image taken while privacy was being enabled.
+    // Matter 1.6.1 Application Cluster § 11.2.8.13.3: Fail with INVALID_IN_STATE if either SoftLivestreamPrivacyModeEnabled or HardPrivacyModeOn is true.
     this.#checkSnapshotPrivacy();
-    // Matter 1.6.1 Application Cluster § 11.2.8.14.3 requires the dimensions of the supplied JPEG.
+    // Matter 1.6.1 Application Cluster § 11.2.8.14.3: Return in Resolution the resolution of the supplied image.
     const resolution = { width: captured.width, height: captured.height };
     device.log.info(
       `MatterbridgeCameraAvStreamManagementServer: captured snapshot ${captured.byteLength}B at ${resolution.width}x${resolution.height}, quality ${captured.quality}${captured.downgraded ? ' (downgraded)' : ''} (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`,
@@ -927,6 +997,16 @@ export class MatterbridgeCameraAvStreamManagementServer extends MatterbridgeCame
  */
 // oxlint-disable-next-line typescript-eslint/no-namespace
 export namespace MatterbridgeCameraAvStreamManagementServer {
+  /** Internal state for MatterbridgeCameraAvStreamManagementServer. */
+  export class Internal {
+    /** Next candidate VideoStreamID (Matter 1.6.1 Application Cluster § 11.2.6.15). */
+    nextVideoStreamId = 0;
+    /** Next candidate AudioStreamID (Matter 1.6.1 Application Cluster § 11.2.6.16). */
+    nextAudioStreamId = 0;
+    /** Next candidate SnapshotStreamID (Matter 1.6.1 Application Cluster § 11.2.6.17). */
+    nextSnapshotStreamId = 0;
+  }
+
   /** Snapshot capture configuration in addition to the standard CameraAvStreamManagement attributes. */
   export class State extends MatterbridgeCameraAvStreamManagementServerBase.State {
     /**
@@ -947,9 +1027,9 @@ export namespace MatterbridgeCameraAvStreamManagementServer {
 export interface CameraAvStreamManagementClusterOptions {
   /** Enable both soft privacy controls. */
   privacy?: boolean;
-  /** Advertise watermark control. */
+  /** Advertise watermark control (WMARK). Default: false. */
   watermark?: boolean;
-  /** Advertise on-screen display control. */
+  /** Advertise on-screen display control (OSD). Default: false. */
   osd?: boolean;
   /** Advertise night vision control (NV). Default: false. */
   nightVision?: boolean;
@@ -1001,8 +1081,8 @@ export interface CameraAvStreamManagementClusterOptions {
 export function createDefaultCameraAvStreamManagementClusterServer(endpoint: MatterbridgeEndpoint, options: CameraAvStreamManagementClusterOptions): MatterbridgeEndpoint {
   const {
     privacy = true,
-    watermark = true,
-    osd = true,
+    watermark = false,
+    osd = false,
     nightVision = false,
     storage = false,
     imageControl = false,

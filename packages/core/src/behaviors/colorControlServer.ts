@@ -375,7 +375,7 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(
     )
       return;
     if (this.state.enhancedColorMode === enhancedColorMode) return;
-    // Matter 1.6.1 Application Cluster § 3.2.7.13: If the ColorMode attribute is changed, its new value SHALL be copied to the EnhancedColorMode attribute.
+    // Matter 1.6.1 Application Cluster § 3.2.7.13: "If the ColorMode attribute is changed, its new value SHALL be copied to the EnhancedColorMode attribute."
     this.state.enhancedColorMode = enhancedColorMode;
   }
 

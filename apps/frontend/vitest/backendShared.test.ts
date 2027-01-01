@@ -1,3 +1,9 @@
+/**
+ * @file apps/frontend/vitest/backendShared.test.ts
+ * @description This file contains the tests for the frontend backend shared utilities.
+ * @author Luca Liguori
+ */
+
 import { describe, expect, it } from 'vitest';
 
 import { isApiResponse, MATTER_STORAGE_DIR, NODE_STORAGE_DIR } from '../src/utils/backendShared';

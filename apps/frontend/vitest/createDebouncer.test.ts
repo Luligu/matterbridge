@@ -1,3 +1,9 @@
+/**
+ * @file apps/frontend/vitest/createDebouncer.test.ts
+ * @description This file contains the tests for the debouncer utility.
+ * @author Luca Liguori
+ */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDebouncer } from '../src/utils/createDebouncer';

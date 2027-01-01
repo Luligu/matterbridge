@@ -152,16 +152,25 @@
 <p>The format is based on <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>, and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semantic Versioning</a>.</p>
 <p>If you like this project and find it useful, please consider giving it a star on <a href="https://github.com/Luligu/matterbridge">GitHub</a> and sponsoring it.</p>
 <p><a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="120"></a></p>
+<hr>
 <h2 id="31110-2027-01-01">[3.11.10] - 2027-01-01</h2>
 <h3 id="added">Added</h3>
 <ul>
 <li>[utils]: Add <code>isValidStringUtf8()</code> to check string length in UTF-8 bytes.</li>
 <li>[chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.</li>
 <li>[core]: Copy <code>ColorMode</code> to <code>EnhancedColorMode</code> on every <code>ColorMode</code> change, not only for the matter.js commands and at startup, keeping <code>EnhancedColorMode</code> 3 for the enhanced hue commands.</li>
+<li>[demoDevices]: Add a Camera for each fixed resolution: <code>640x360</code> on endpoint 16012, <code>320x240</code> on 16013, <code>640x480</code> on 16014, <code>1280x720</code> on 16015, <code>1280x960</code> on 16016 and <code>1920x1080</code> on 16017.</li>
+<li>[webrtc]: Use the client&#39;s <code>ICEServers</code> and <code>ICETransportPolicy</code> in <code>SolicitOffer</code> and <code>ProvideOffer</code>, waiting at most 3 seconds for the servers.</li>
+<li>[webrtc]: Include the <code>ICEServers</code> and <code>ICETransportPolicy</code> of <code>SolicitOffer</code> in the <code>Offer</code> command.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
 <li>[camera]: Make rotation and flip controls opt-in with <code>imageControl</code> (default <code>false</code>) on Camera, VideoDoorbell and FloodlightCamera. Demo cameras 1601 and 16011 opt in.</li>
+<li>[camera]: Make <code>Watermark</code> and <code>OnScreenDisplay</code> opt-in with <code>watermark</code> and <code>osd</code> (default <code>false</code>) on Camera, VideoDoorbell and FloodlightCamera, since Matterbridge does not draw the overlays. Demo camera 1601 opts in.</li>
+<li>[camera]: Use a fixed <code>videoResolution</code> as the maximum on Camera, VideoDoorbell and FloodlightCamera: the camera advertises no larger size and follows a smaller allocated stream.</li>
+<li>[camera]: Stop allocating default streams at startup: the controller allocates them, as Matter requires. Streams already saved are kept.</li>
+<li>[webrtc]: Reject a <code>SolicitOffer</code> or <code>ProvideOffer</code> without stream fields or with streams that are not allocated, instead of selecting or allocating a stream.</li>
+<li>[camera]: Remove the <code>MATTERBRIDGE_SKIP_AUTO_ALLOCATE_CAMERA_AV_STREAM_MANAGEMENT</code> and <code>MATTERBRIDGE_STRICT_WEBRTCTRANSPORT</code> environment variables: their behavior is now the only one.</li>
 <li>[matterbridge]: Bump <code>marked</code> to v.18.4.4.</li>
 <li>[matterbridge]: Bump <code>oxlint</code> to v.1.99.0.</li>
 <li>[matterbridge]: Bump <code>oxfmt</code> to v.0.84.0.</li>
@@ -171,12 +180,16 @@
 <li>[thread]: Bump <code>@zip.js/zip.js</code> to v.2.29.0.</li>
 <li>[agents]: Use <code>AGENTS.md</code> directly for Claude Code, Gemini and Copilot and remove their repository instruction pointers.</li>
 <li>[docs]: Link to generated HTML pages or GitHub source files and preserve filenames, code and external URLs.</li>
+<li>[docs]: Update the camera guide for the stream allocation of the OHF Matter Server 1.6.2 dashboard.</li>
 <li>[bun]: Enforce 100% line and function coverage in <code>bunfig.toml</code>.</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
 <li>[core]: Fix WebRTC audio stream selection, privacy checks and reference counts for Intercom and AudioDoorbell.</li>
 <li>[core]: Keep unselected media inactive when answering WebRTC offers.</li>
+<li>[core]: Apply remote ICE candidates with null <code>SDPMid</code> and <code>SDPMLineIndex</code> instead of dropping them.</li>
+<li>[core]: Reject WebRTC commands for a session of another fabric or node with <code>NOT_FOUND</code>.</li>
+<li>[webrtc]: Limit the video RTP packets to 1200 bytes, to avoid fragmentation and packet loss on mobile networks and TURN relays.</li>
 <li>[core]: Truncate the Basic Information strings of bridged devices, virtual devices and server nodes to their UTF-8 byte length. Devices with a multibyte name (e.g. Korean) over 32 bytes were not added. Thanks dohun0310 (<a href="https://github.com/Luligu/matterbridge/pull/706">https://github.com/Luligu/matterbridge/pull/706</a>).</li>
 <li>[frontend]: Check the 32-byte UTF-8 limit for controller names in the frontend and backend. Thanks dohun0310 (<a href="https://github.com/Luligu/matterbridge/pull/706">https://github.com/Luligu/matterbridge/pull/706</a>).</li>
 </ul>

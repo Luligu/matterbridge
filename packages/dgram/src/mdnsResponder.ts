@@ -22,7 +22,6 @@
  */
 
 /* oxlint-disable no-bitwise */
-
 /* oxlint-disable max-lines -- Keep the single-interface RFC 6762 state machine together. */
 
 // Node.js imports
