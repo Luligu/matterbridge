@@ -35,6 +35,8 @@ If you like this project and find it useful, please consider giving it a star on
 
 ### Added
 
+- [thermostat]: Update `SetpointHoldExpiryTimestamp`, when a plugin enables it, on every change of `TemperatureSetpointHold` or `TemperatureSetpointHoldDuration`.
+
 ### Changed
 
 - [matterbridge]: Bump `marked` to v.18.4.5.
@@ -54,7 +56,6 @@ If you like this project and find it useful, please consider giving it a star on
 - [utils]: Add `isValidStringUtf8()` to check string length in UTF-8 bytes.
 - [chip-test]: Add AudioDoorbell PICS and tests for audio-only WebRTC, stream management and the momentary switch.
 - [core]: Copy `ColorMode` to `EnhancedColorMode` on every `ColorMode` change, not only for the matter.js commands and at startup, keeping `EnhancedColorMode` 3 for the enhanced hue commands.
-- [thermostat]: Update `SetpointHoldExpiryTimestamp`, when a plugin enables it, on every change of `TemperatureSetpointHold` or `TemperatureSetpointHoldDuration`.
 - [demoDevices]: Add a Camera for each fixed resolution: `640x360` on endpoint 16012, `320x240` on 16013, `640x480` on 16014, `1280x720` on 16015, `1280x960` on 16016 and `1920x1080` on 16017.
 - [webrtc]: Use the client's `ICEServers` and `ICETransportPolicy` in `SolicitOffer` and `ProvideOffer`, waiting at most 3 seconds for the servers.
 - [webrtc]: Include the `ICEServers` and `ICETransportPolicy` of `SolicitOffer` in the `Offer` command.
