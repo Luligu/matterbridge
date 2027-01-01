@@ -1,8 +1,8 @@
 {
-  "latest": "3.11.10",
-  "latestDate": "2027-01-01",
-  "dev": "3.11.10-dev-123456",
-  "devDate": "2027-01-01",
+  "latest": "3.11.11",
+  "latestDate": "2027-01-08",
+  "dev": "3.11.11-dev-123456",
+  "devDate": "2027-01-08",
   "latestMessage": "",
   "latestMessageSeverity": "info",
   "devMessage": "",

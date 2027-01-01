@@ -24,20 +24,20 @@ globalStore = false
 # Directory entries end in /** so they match the directory's contents, the same form the coverage list
 # below needs.
 pathIgnorePatterns = [
-  '**/.cache/**',
-  '**/apps/**',
-  '**/build/**',
-  '**/coverage/**',
-  '**/dist/**',
-  '**/node_modules/**',
-  '**/screenshots/**',
-  '**/scripts/**',
-  '**/src/mock/**',
-  '**/temp/**',
-  '**/tmp/**',
-  '**/test/**',
-  '**/vitest/**',
-  '**/test-utils/**',
+  "**/.cache/**",
+  "**/apps/**",
+  "**/build/**",
+  "**/coverage/**",
+  "**/dist/**",
+  "**/node_modules/**",
+  "**/screenshots/**",
+  "**/scripts/**",
+  "**/src/mock/**",
+  "**/temp/**",
+  "**/tmp/**",
+  "**/test/**",
+  "**/vitest/**",
+  "**/test-utils/**",
 ]
 
 # Source files kept out of the coverage report. pathIgnorePatterns above decides which files are
@@ -46,32 +46,32 @@ pathIgnorePatterns = [
 # Each pattern is matched against every source file path after the run, never against a directory,
 # so a directory entry must end in /** ('**/dist/**').
 coveragePathIgnorePatterns = [
-  '**/.cache/**',
-  '**/apps/**',
-  '**/build/**',
-  '**/coverage/**',
-  '**/dist/**',
-  '**/node_modules/**',
-  '**/screenshots/**',
-  '**/scripts/**',
-  '**/src/mock/**',
-  '**/temp/**',
-  '**/tmp/**',
-  '**/test/**',
-  '**/buntest/**',
-  '**/vitest/**',
+  "**/.cache/**",
+  "**/apps/**",
+  "**/build/**",
+  "**/coverage/**",
+  "**/dist/**",
+  "**/node_modules/**",
+  "**/screenshots/**",
+  "**/scripts/**",
+  "**/src/mock/**",
+  "**/temp/**",
+  "**/tmp/**",
+  "**/test/**",
+  "**/buntest/**",
+  "**/vitest/**",
   # packages/core: measure only the files that have a buntest (exclude the barrel-only folders and the files without a buntest)
-  '**/packages/core/src/{dgram,matter,utils}/**',
-  '**/packages/core/src/{chipTests,demoDevices,export,matterbridgeEndpointTypes,frontend,matterbridge}.ts',
-  '**/packages/test-utils/**',
-  '**/src/**/*.d.ts',
-  '**/src/**/*.{spec,test}.{ts,mts,cts}',
+  "**/packages/core/src/{dgram,matter,utils}/**",
+  "**/packages/core/src/{chipTests,demoDevices,export,matterbridgeEndpointTypes,frontend,matterbridge}.ts",
+  "**/packages/test-utils/**",
+  "**/src/**/*.d.ts",
+  "**/src/**/*.{spec,test}.{ts,mts,cts}",
 ]
 
 # 'text' prints the table at the end of the run, 'lcov' writes coverageDir/lcov.info for CI and
 # editor gutters. Keep 'text': outside --parallel the coverageThreshold check below only runs when
 # the text reporter is enabled, and an lcov-only run exits 0 however low the coverage is.
-coverageReporter = ['lcov', 'text']
+coverageReporter = ["lcov", "text"]
 
 # Where the lcov reporter writes. Covered by the '**/coverage/**' entries in both ignore lists above,
 # so the report never measures itself.

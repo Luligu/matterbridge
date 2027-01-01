@@ -41,7 +41,7 @@ export async function expectClusterRegistration(id: number, load: () => Promise<
     expect(clusterDefinitionIndex(id)).toBe(-1);
     expect(Matter.clusters(id)).toBeUndefined();
     const module = await load();
-    expect(MatterDefinition.children.some((child) => child === module[`${name}Definition`])).toBe(true);
+    expect(Array.prototype.includes.call(MatterDefinition.children, module[`${name}Definition`])).toBe(true);
     expect(Matter.clusters(id) === module[`${name}Model`]).toBe(true);
   } finally {
     // Remove the fresh registrations and put back the originals at their places

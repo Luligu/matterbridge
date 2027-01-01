@@ -21,7 +21,7 @@ import type { MatterbridgeEndpoint } from '../../src/matterbridgeEndpoint.js';
  */
 export async function allocateStreams(endpoint: MatterbridgeEndpoint, kinds: ('video' | 'audio' | 'snapshot')[] = ['video', 'audio', 'snapshot']): Promise<void> {
   const [streamUsage] = endpoint.getAttribute(CameraAvStreamManagement, 'streamUsagePriorities') ?? [StreamUsage.LiveView];
-  const supports = (kind: string, attribute: string): boolean => kinds.some((name) => name === kind) && endpoint.hasAttributeServer(CameraAvStreamManagement, attribute);
+  const supports = (kind: 'video' | 'audio' | 'snapshot', attribute: string): boolean => kinds.includes(kind) && endpoint.hasAttributeServer(CameraAvStreamManagement, attribute);
   if (supports('video', 'allocatedVideoStreams')) {
     const points = endpoint.getAttribute(CameraAvStreamManagement, 'rateDistortionTradeOffPoints') ?? [];
     const area = ({ resolution }: CameraAvStreamManagement.RateDistortionTradeOffPoints): number => resolution.width * resolution.height;

@@ -194,7 +194,7 @@ export class MatterbridgeValveConfigurationAndControlServer extends Matterbridge
    */
   #hasFault(): boolean {
     const fault = this.state.valveFault;
-    return fault !== undefined && Object.values(fault).some((bit) => bit === true);
+    return fault !== undefined && Object.values(fault).includes(true);
   }
 
   /**
