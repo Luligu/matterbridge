@@ -31,6 +31,22 @@ If you like this project and find it useful, please consider giving it a star on
 
 ---
 
+## [3.11.11] - Dev branch
+
+### Added
+
+### Changed
+
+- [matterbridge]: Bump `marked` to v.18.4.5.
+- [matterbridge]: Bump `oxlint` to v.1.100.0.
+- [matterbridge]: Bump `oxfmt` to v.0.85.0.
+- [thread]: Bump `@zip.js/zip.js` to v.2.33.0.
+- [core]: Bump `werift` to v.0.29.5.
+
+### Fixed
+
+<a href="https://www.buymeacoffee.com/luligugithub"><img src="https://matterbridge.io/assets/bmc-button.svg" alt="Buy me a coffee" width="80"></a>
+
 ## [3.11.10] - 2027-01-01
 
 ### Added
